@@ -1,9 +1,22 @@
 {
   "name": "application",
-  "tags": ["scope:core", "type:lib", "layer:application"],
-  "implicitDependencies": ["project-model", "commands"],
+  "tags": [
+    "scope:core",
+    "type:lib",
+    "layer:application"
+  ],
+  "implicitDependencies": [
+    "project-model",
+    "commands",
+    "rules",
+    "compiler-core"
+  ],
   "targets": {
-    "test": { "command": "vitest run packages/application" },
-    "typecheck": { "command": "tsc --noEmit" }
+    "test": {
+      "command": "vitest run packages/application"
+    },
+    "typecheck": {
+      "command": "tsc --noEmit"
+    }
   }
 }

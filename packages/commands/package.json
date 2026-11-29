@@ -9,6 +9,7 @@
     "ajv": "8.17.1"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts"
   }
 }

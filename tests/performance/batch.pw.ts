@@ -76,7 +76,7 @@ test('Phase 4 100-icon batch dry-run stays within the worker compute budget', as
     if (index % 2 === 0) icon.nodes[0]!.locked = true;
   }
   const mixedReply = await page.evaluate(({ project, command, workerFile }) => new Promise<{
-    ok: boolean; patches?: unknown[]; iconIds?: string[]; notApplicable?: unknown[];
+    ok: boolean; patches?: unknown[]; iconIds?: string[]; notApplicable?: unknown[]; rejected?: boolean;
     computeMs?: number; error?: string;
   }>((resolve, reject) => {
     const worker = new Worker(`/${workerFile}`, { type: 'module' });
@@ -85,7 +85,9 @@ test('Phase 4 100-icon batch dry-run stays within the worker compute budget', as
     worker.postMessage({ project, command });
   }), { project: mixed, command, workerFile });
   expect(mixedReply.error).toBeUndefined();
-  expect(mixedReply.patches).toHaveLength(50);
+  // I-11: the whole batch is rejected; the 50 eligible icons are reported for a separate proposal.
+  expect(mixedReply.rejected).toBe(true);
+  expect(mixedReply.patches).toHaveLength(0);
   expect(mixedReply.iconIds).toHaveLength(50);
   expect(mixedReply.notApplicable).toHaveLength(50);
   expect(mixedReply.computeMs).toBeLessThanOrEqual(500);

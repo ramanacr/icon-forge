@@ -12,6 +12,8 @@ export interface SavedProject {
 export interface IProjectRepository {
   load(id: string): Promise<SavedProject | null>;
   append(id: string, expectedRevision: number, nextRevision: number, entry: JournalEntry): Promise<void>;
+  /** Append a multi-command transaction's entries atomically (revision advances by entries.length). */
+  appendTransaction(id: string, expectedRevision: number, entries: JournalEntry[]): Promise<void>;
   appendImport(id: string, expectedRevision: number, nextRevision: number, entry: JournalEntry, originalSvg: Uint8Array): Promise<void>;
   loadOriginals(id: string): Promise<Record<string, Uint8Array>>;
   compact(id: string, expectedRevision: number, snapshot: ProjectV1, checkpoint?: DispatcherCheckpoint): Promise<void>;

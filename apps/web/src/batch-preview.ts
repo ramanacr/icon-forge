@@ -5,13 +5,13 @@ type BatchCommand = Extract<ProjectCommand, { type: 'set.applyStyle' }>;
 type IconPreview = { iconId: string; beforeSvg: string; afterSvg: string };
 type Inapplicable = { iconId: string; reason: string };
 type Reply = { ok: true; patches: StructuralPatch[]; icons: IconPreview[];
-  iconIds: string[]; notApplicable: Inapplicable[]; computeMs: number }
+  iconIds: string[]; notApplicable: Inapplicable[]; rejected: boolean; computeMs: number }
   | { ok: false; error: string };
 
 /** One isolated dry-run per worker, with bounded lifetime and no document mutation. */
 export function previewBatchInWorker(project: ProjectV1, command: BatchCommand):
   Promise<{ patches: StructuralPatch[]; icons: IconPreview[];
-    iconIds: string[]; notApplicable: Inapplicable[]; computeMs: number }> {
+    iconIds: string[]; notApplicable: Inapplicable[]; rejected: boolean; computeMs: number }> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./batch-preview.worker.js', import.meta.url), { type: 'module' });
     let settled = false;
@@ -26,7 +26,7 @@ export function previewBatchInWorker(project: ProjectV1, command: BatchCommand):
     worker.onmessage = (event: MessageEvent<Reply>) => {
       const reply = event.data;
       finish(() => reply?.ok ? resolve({ patches: reply.patches, icons: reply.icons,
-        iconIds: reply.iconIds, notApplicable: reply.notApplicable, computeMs: reply.computeMs })
+        iconIds: reply.iconIds, notApplicable: reply.notApplicable, rejected: reply.rejected, computeMs: reply.computeMs })
         : reject(new TypeError(reply?.error ?? 'batch.preview.worker-error')));
     };
     worker.onerror = () => finish(() => reject(new TypeError('batch.preview.worker-error')));

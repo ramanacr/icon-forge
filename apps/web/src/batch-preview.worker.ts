@@ -7,7 +7,7 @@ type Request = { project: ProjectV1; command: BatchCommand };
 type IconPreview = { iconId: string; beforeSvg: string; afterSvg: string };
 type Inapplicable = { iconId: string; reason: string };
 type Reply = { ok: true; patches: StructuralPatch[]; icons: IconPreview[];
-  iconIds: string[]; notApplicable: Inapplicable[]; computeMs: number }
+  iconIds: string[]; notApplicable: Inapplicable[]; rejected: boolean; computeMs: number }
   | { ok: false; error: string };
 
 const reasons: Record<string, string> = {
@@ -27,9 +27,13 @@ self.addEventListener('message', (event: MessageEvent<Request>) => {
     let iconIds = command.payload.iconIds;
     const notApplicable: Inapplicable[] = [];
     let applied: ReturnType<typeof applyProjectCommand> | null;
+    let rejected = false;
     try { applied = applyProjectCommand(project, command); }
     catch (error) {
       if (!(error instanceof Error) || !(error.message in reasons)) throw error;
+      // SC §7: the batch is atomic, so the requested set is rejected as a whole. The eligible subset is
+      // reported so the UI can offer it as a separate, explicitly previewed proposal (I-11).
+      rejected = true;
       iconIds = [];
       for (const iconId of command.payload.iconIds) {
         try {
@@ -40,8 +44,7 @@ self.addEventListener('message', (event: MessageEvent<Request>) => {
           notApplicable.push({ iconId, reason: reasons[candidateError.message]! });
         }
       }
-      applied = iconIds.length ? applyProjectCommand(project, { ...command,
-        payload: { ...command.payload, iconIds } }) : null;
+      applied = null;
     }
     const changedIndices = [...new Set((applied?.patches ?? []).map(patch => Number(patch.path[1])))];
     const options = { precision: 3 as const, paintMode: 'resolved' as const,
@@ -53,7 +56,7 @@ self.addEventListener('message', (event: MessageEvent<Request>) => {
         afterSvg: serializeIconSvg(applied!.project, after, options) };
     });
     reply = { ok: true, patches: applied?.patches ?? [], icons, iconIds,
-      notApplicable, computeMs: performance.now() - start };
+      notApplicable, rejected, computeMs: performance.now() - start };
   } catch (error) {
     reply = { ok: false, error: error instanceof Error ? error.message : 'batch.preview.failed' };
   }

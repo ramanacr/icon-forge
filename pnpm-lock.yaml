@@ -132,9 +132,15 @@ importers:
       '@iconforge/commands':
         specifier: workspace:*
         version: link:../commands
+      '@iconforge/compiler-core':
+        specifier: workspace:*
+        version: link:../compiler-core
       '@iconforge/project-model':
         specifier: workspace:*
         version: link:../project-model
+      '@iconforge/rules':
+        specifier: workspace:*
+        version: link:../rules
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0

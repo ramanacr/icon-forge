@@ -33,6 +33,12 @@ export class DexieProjectRepository implements IProjectRepository {
     await this.appendEntry(id, expectedRevision, nextRevision, entry);
   }
 
+  async appendTransaction(id: string, expectedRevision: number, entries: JournalEntry[]): Promise<void> {
+    if (!entries.length || entries.some((entry, index) => entry.command.type === 'icon.importSvg'
+      || (index === 0) === (entry.joinsPrevious === true))) throw new TypeError('journal.append.invalid');
+    await this.appendEntries(id, expectedRevision, expectedRevision + entries.length, entries);
+  }
+
   async appendImport(id: string, expectedRevision: number, nextRevision: number,
     entry: JournalEntry, originalSvg: Uint8Array): Promise<void> {
     if (entry.command.type !== 'icon.importSvg' || !(originalSvg instanceof Uint8Array)
@@ -53,7 +59,14 @@ export class DexieProjectRepository implements IProjectRepository {
 
   private async appendEntry(id: string, expectedRevision: number, nextRevision: number,
     entry: JournalEntry, original?: { key: string; projectId: string; path: string; bytes: Uint8Array }): Promise<void> {
-    if (nextRevision !== expectedRevision + 1 || entry.command.projectId !== id || entry.command.dryRun) {
+    if (entry.joinsPrevious) throw new TypeError('journal.append.invalid');
+    await this.appendEntries(id, expectedRevision, nextRevision, [entry], original);
+  }
+
+  private async appendEntries(id: string, expectedRevision: number, nextRevision: number,
+    entries: JournalEntry[], original?: { key: string; projectId: string; path: string; bytes: Uint8Array }): Promise<void> {
+    if (nextRevision !== expectedRevision + entries.length
+      || entries.some(entry => entry.command.projectId !== id || entry.command.dryRun)) {
       throw new TypeError('journal.append.invalid');
     }
     try {
@@ -62,8 +75,8 @@ export class DexieProjectRepository implements IProjectRepository {
         const revision = row?.revision ?? 0;
         if (revision !== expectedRevision) throw new TypeError('revision.conflict');
         const next: SavedProject = row
-          ? { ...row, revision: nextRevision, journal: [...row.journal, structuredClone(entry)] }
-          : { id, revision: nextRevision, snapshot: null, journal: [structuredClone(entry)] };
+          ? { ...row, revision: nextRevision, journal: [...row.journal, ...structuredClone(entries)] }
+          : { id, revision: nextRevision, snapshot: null, journal: structuredClone(entries) };
         await this.database.projects.put(next);
         if (original) await this.database.originals.put(original);
       });

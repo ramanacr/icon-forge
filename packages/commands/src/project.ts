@@ -1,4 +1,4 @@
-import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorTokenV1, type ComponentV1, type DesignSystemV1, type ExportProfileV1, type IconV1, type MatrixV1, type PaintV1, type ProjectV1, type ProvenanceRecordV1, type StrokeV1,
+import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorTokenV1, type ComponentV1, type DesignSystemV1, type ExportProfileV1, type IconV1, type MatrixV1, type PaintV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type StrokeV1,
   type SceneNodeV1, type UUID, type VariantV1 } from '@iconforge/project-model';
 import { duplicateIcon } from './duplicate.js';
 import { findNodePath, hasLockedAncestor, nodeArrayAt, removalOrder } from './scene-path.js';
@@ -38,6 +38,8 @@ export type ProjectCommand = EnvelopeBase & (
   | { type: 'component.add'; payload: { component: ComponentV1 } }
   | { type: 'component.update'; payload: { component: ComponentV1 } }
   | { type: 'component.remove'; payload: { componentId: UUID } }
+  | { type: 'component.instantiate'; payload: { iconId: UUID; parentId?: UUID; index: number; nodeId: UUID; componentId: UUID;
+    arguments: Record<string, ParamValueV1>; transform?: MatrixV1 } }
   | { type: 'node.add'; payload: { iconId: UUID; parentId?: UUID; index: number; node: SceneNodeV1 } }
   | { type: 'node.update'; payload: { iconId: UUID; nodeId: UUID; ops: NodeUpdateOp[] } }
   | { type: 'node.remove'; payload: { iconId: UUID; nodeIds: UUID[] } }
@@ -326,6 +328,22 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
     return { project: next, patches: [patch], inversePatches: [inversePatch],
       result: { commandId: command.commandId, status: command.dryRun ? 'dry-run' : 'applied', revision: next.revision,
         changedIds: [profileId], patchSummary: { ...count, iconsAffected: [] }, diagnostics: [] } };
+  }
+  if (command.type === 'component.instantiate') {
+    const { iconId, parentId, index, nodeId, componentId, transform } = command.payload;
+    const component = project.components.find(candidate => candidate.id === componentId);
+    if (!component) throw new TypeError('component.not-found');
+    for (const name of Object.keys(command.payload.arguments)) {
+      if (!component.parameters.some(parameter => parameter.name === name)) throw new TypeError('component.instantiate.unknown-argument');
+    }
+    const node: SceneNodeV1 = { id: nodeId, type: 'instance', componentId, visible: true, locked: false,
+      arguments: structuredClone(command.payload.arguments), ...(transform === undefined ? {} : { transform: quantizeMatrix(transform) }) };
+    const { confirmsDryRun, expectedRevision, dryRun } = command;
+    return applyProjectCommand(project, { commandVersion: '1.0', commandId: command.commandId, projectId: project.id,
+      issuedAt: command.issuedAt, actor: command.actor,
+      ...(expectedRevision === undefined ? {} : { expectedRevision }), ...(dryRun === undefined ? {} : { dryRun }),
+      ...(confirmsDryRun === undefined ? {} : { confirmsDryRun }),
+      type: 'node.add', payload: { iconId, index, node, ...(parentId === undefined ? {} : { parentId }) } });
   }
   if (command.type === 'component.add' || command.type === 'component.update' || command.type === 'component.remove') {
     const componentId = command.type === 'component.remove' ? command.payload.componentId : command.payload.component.id;

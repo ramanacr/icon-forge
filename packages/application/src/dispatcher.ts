@@ -18,8 +18,24 @@ export interface JournalEntry {
   command: CommandEnvelopeV1;
   patches: StructuralPatch[];
   inversePatches: StructuralPatch[];
+  /** Present on the 2nd..nth entry of a multi-command transaction: undo/redo treat the run as one unit. */
+  joinsPrevious?: true;
   checksum: string;
 }
+
+/** Non-interactive actors (AC principle 4) whose batch/destructive applies need a confirmed dry-run. */
+export const NON_INTERACTIVE_ACTORS: readonly CommandEnvelopeV1['actor']['kind'][] = ['cli', 'mcp', 'webmcp', 'ai-proposal'];
+/** Batch and destructive command types covered by the default confirmation policy. */
+export const CONFIRMATION_REQUIRED_COMMANDS: readonly CommandEnvelopeV1['type'][] = ['set.applyStyle', 'icon.remove',
+  'node.remove', 'token.remove', 'variant.remove', 'component.remove', 'exportProfile.remove'];
+export const DRY_RUN_CONFIRMATION_WINDOW_MS = 10 * 60 * 1000;
+
+export interface DispatcherOptions {
+  /** Host clock used only by the confirmation policy; handlers never read time. */
+  now?: () => number;
+}
+
+interface DryRunRecord { type: string; payloadHash: string; revision: number; at: number; actor: string }
 export interface RecoveryDiagnostic { severity: 'warning'; code: 'journal.corrupt-tail'; message: string }
 
 function hashCanonical(value: unknown): string {
@@ -38,9 +54,12 @@ export class ProjectDispatcher {
   private readonly results = new Map<string, CommandResult>();
   private readonly undoStack: Transaction[] = [];
   private readonly redoStack: Transaction[] = [];
+  private readonly dryRuns = new Map<string, DryRunRecord>();
+  private readonly now: () => number;
   readonly recoveryDiagnostics: RecoveryDiagnostic[] = [];
 
-  constructor(snapshot: ProjectV1 | null = null, checkpoint?: DispatcherCheckpoint) {
+  constructor(snapshot: ProjectV1 | null = null, checkpoint?: DispatcherCheckpoint, options: DispatcherOptions = {}) {
+    this.now = options.now ?? Date.now;
     this.current = snapshot === null ? null : assertProject(structuredClone(snapshot));
     this.currentRevision = snapshot?.revision ?? 0;
     if (checkpoint) {
@@ -76,6 +95,57 @@ export class ProjectDispatcher {
   }
 
   dispatch(command: CommandEnvelopeV1): CommandResult {
+    return this.dispatchOne(command, { enforcePolicy: true, joinsPrevious: false });
+  }
+
+  /**
+   * One user gesture made of several commands: all apply or none do, each is journalled (one revision per
+   * command, preserving the append-only journal contract), and undo/redo treat the run as a single transaction.
+   */
+  dispatchTransaction(commands: readonly CommandEnvelopeV1[]): CommandResult[] {
+    if (commands.length === 0) throw new TypeError('transaction.empty');
+    for (const command of commands) assertCommandEnvelope(command);
+    if (new Set(commands.map(command => command.commandId)).size !== commands.length) throw new TypeError('transaction.duplicate-command');
+    const dryRun = commands[0]!.dryRun === true;
+    if (commands.some(command => (command.dryRun === true) !== dryRun)) throw new TypeError('transaction.mixed-dry-run');
+    if (commands.some(command => command.type === 'history.undo' || command.type === 'history.redo')) {
+      throw new TypeError('transaction.history-unsupported');
+    }
+    const seen = commands.filter(command => this.results.has(command.commandId));
+    if (!dryRun && seen.length === commands.length) return commands.map(command => structuredClone(this.results.get(command.commandId)!));
+    if (!dryRun && seen.length) throw new TypeError('transaction.partially-applied');
+    // Validate the whole run on a scratch dispatcher first so a late failure leaves no trace.
+    const scratch = new ProjectDispatcher(this.current === null ? null : { ...this.current, revision: this.currentRevision },
+      undefined, { now: this.now });
+    scratch.currentRevision = this.currentRevision;
+    for (const [id, record] of this.dryRuns) scratch.dryRuns.set(id, record);
+    const results = commands.map(command =>
+      scratch.dispatchOne({ ...command, dryRun: false }, { enforcePolicy: !dryRun, joinsPrevious: false }));
+    if (dryRun) {
+      const at = this.now();
+      return commands.map((command, index) => {
+        this.dryRuns.set(command.commandId, { type: command.type, payloadHash: hashCanonical(command.payload),
+          revision: this.currentRevision + index, at, actor: command.actor.kind });
+        return { ...results[index]!, status: 'dry-run' as const, revision: this.currentRevision + index };
+      });
+    }
+    return commands.map((command, index) => this.dispatchOne(command, { enforcePolicy: true, joinsPrevious: index > 0 }));
+  }
+
+  private enforceConfirmation(command: CommandEnvelopeV1): void {
+    if (command.dryRun || !NON_INTERACTIVE_ACTORS.includes(command.actor.kind)
+      || !CONFIRMATION_REQUIRED_COMMANDS.includes(command.type)) return;
+    if (command.confirmsDryRun === undefined) throw new TypeError('confirmation.required');
+    const record = this.dryRuns.get(command.confirmsDryRun);
+    if (!record) throw new TypeError('confirmation.unknown-dry-run');
+    if (this.now() - record.at > DRY_RUN_CONFIRMATION_WINDOW_MS) throw new TypeError('confirmation.expired');
+    if (command.expectedRevision === undefined || command.expectedRevision !== record.revision
+      || record.revision !== this.currentRevision) throw new TypeError('confirmation.revision-mismatch');
+    if (record.type !== command.type || record.payloadHash !== hashCanonical(command.payload)
+      || record.actor !== command.actor.kind) throw new TypeError('confirmation.command-mismatch');
+  }
+
+  private dispatchOne(command: CommandEnvelopeV1, options: { enforcePolicy: boolean; joinsPrevious: boolean }): CommandResult {
     assertCommandEnvelope(command);
     if (!command.dryRun) {
       const previous = this.results.get(command.commandId);
@@ -84,6 +154,7 @@ export class ProjectDispatcher {
     if (command.expectedRevision !== undefined && command.expectedRevision !== this.currentRevision) {
       throw new TypeError('revision.conflict');
     }
+    if (options.enforcePolicy) this.enforceConfirmation(command);
     if (command.type === 'history.undo' || command.type === 'history.redo') {
       const undo = command.type === 'history.undo';
       const source = undo ? this.undoStack : this.redoStack;
@@ -112,20 +183,29 @@ export class ProjectDispatcher {
     }
     const applied = applyProjectCommand(this.current, command);
     if (command.dryRun) {
+      this.dryRuns.set(command.commandId, { type: command.type, payloadHash: hashCanonical(command.payload),
+        revision: this.currentRevision, at: this.now(), actor: command.actor.kind });
       return { ...applied.result, revision: this.currentRevision, status: 'dry-run' };
     }
     this.currentRevision++;
     this.current = assertProject({ ...applied.project, revision: this.currentRevision });
-    const transaction = { patches: applied.patches, inversePatches: applied.inversePatches };
-    this.undoStack.push(transaction);
+    const previous = this.undoStack.at(-1);
+    if (options.joinsPrevious) {
+      if (!previous) throw new TypeError('transaction.join-without-start');
+      this.undoStack[this.undoStack.length - 1] = { patches: [...previous.patches, ...applied.patches],
+        inversePatches: [...applied.inversePatches, ...previous.inversePatches] };
+    } else {
+      this.undoStack.push({ patches: applied.patches, inversePatches: applied.inversePatches });
+    }
     this.redoStack.length = 0;
     const result = { ...applied.result, revision: this.currentRevision };
-    this.record(command, result, applied.patches, applied.inversePatches);
+    this.record(command, result, applied.patches, applied.inversePatches, options.joinsPrevious);
     return structuredClone(result);
   }
 
-  private record(command: CommandEnvelopeV1, result: CommandResult, patches: StructuralPatch[], inversePatches: StructuralPatch[]): void {
-    const entry = structuredClone({ command, patches, inversePatches });
+  private record(command: CommandEnvelopeV1, result: CommandResult, patches: StructuralPatch[],
+    inversePatches: StructuralPatch[], joinsPrevious = false): void {
+    const entry = structuredClone({ command, patches, inversePatches, ...(joinsPrevious ? { joinsPrevious: true as const } : {}) });
     this.entries.push({ ...entry, checksum: checksum(entry) });
     this.results.set(command.commandId, structuredClone(result));
   }
@@ -137,7 +217,11 @@ export class ProjectDispatcher {
       try {
         const { checksum: storedChecksum, ...payload } = entry;
         if (checksum(payload) !== storedChecksum) throw new TypeError('Checksum mismatch');
-        dispatcher.dispatch(entry.command);
+        if (entry.joinsPrevious !== undefined && (entry.joinsPrevious !== true || index === 0 && !checkpoint)) {
+          throw new TypeError('Journal transaction mismatch');
+        }
+        // Policy was enforced when the entry was first applied; dry-run confirmations are not journalled.
+        dispatcher.dispatchOne(entry.command, { enforcePolicy: false, joinsPrevious: entry.joinsPrevious === true });
         const generated = dispatcher.entries.at(-1)!;
         if (canonicalJson(generated.patches) !== canonicalJson(entry.patches)
           || canonicalJson(generated.inversePatches) !== canonicalJson(entry.inversePatches)) {

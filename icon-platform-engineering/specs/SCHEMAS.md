@@ -226,7 +226,7 @@ Handler contract: `(project: ProjectV1, cmd: CommandEnvelope) → { project, pat
 | `node.outlineStroke` | `{ iconId, nodeIds, resultIds }` | Uses `IOutlineEngine` (ADR-022). |
 | `source.replaceIcon` | `{ iconId, source, idHints }` | Live SVG editor; ID-preserving reconciliation. |
 | `variant.add` / `variant.update` / `variant.remove` | | |
-| `component.add` / `component.update` / `component.remove` / `component.instantiate` | | |
+| `component.add` / `component.update` / `component.remove` / `component.instantiate` | instantiate: `{ iconId, parentId?, index, nodeId, componentId, arguments, transform? }` | Instantiate inserts one instance node; unknown components or argument names are rejected. |
 | `set.applyStyle` | `{ iconIds, changes: StyleChange[] }` | The batch command. Expected to be run with `dryRun: true` first by every UI. |
 | `rule.applyFix` | `{ diagnostic }` | Executes a current stroke diagnostic's `node.update` fix after revalidating its proposed payload and revision; stale or altered fixes are rejected. |
 | `exportProfile.upsert` / `exportProfile.remove` | | |
@@ -234,7 +234,7 @@ Handler contract: `(project: ProjectV1, cmd: CommandEnvelope) → { project, pat
 
 `NodeUpdateOp` includes `setFill`, `setStroke`, `setCornerRadius`, `setVisible`, and `setLocked`. The corner-radius operation is `{ op: "setCornerRadius", radius: number }`; it applies only to an unlocked rectangle, sets both `rx` and `ry`, and rejects values outside `0 ≤ radius ≤ min(width, height)/2`. Visibility and lock operations use `{ op, value: boolean }`. A locked node accepts only `setLocked` with `value: false`; other edits remain blocked. Operations remain one reversible node patch.
 
-The first supported `StyleChange` is `{ op: "setStrokePolicy" }`. It copies the set stroke width, cap, join and miter limit to painted scene strokes in the selected icons while preserving paint and other stroke fields. A target with a component instance or variant is rejected until those batch behaviors are defined; locked mismatches reject the whole batch. The UI previews a per-node before/after diff in viewBox units and applies the result as one undoable transaction.
+The first supported `StyleChange` is `{ op: "setStrokePolicy" }`. It copies the set stroke width, cap, join and miter limit to painted scene strokes in the selected icons while preserving paint and other stroke fields. A target with a component instance or variant is rejected until those batch behaviors are defined; locked mismatches reject the whole batch. A UI may then offer the eligible subset only as a separate, explicitly previewed proposal (its own dry-run `commandId`); it never narrows the requested set silently. The UI previews a per-node before/after diff in viewBox units and applies the result as one undoable transaction.
 
 **Queries** (no revision change, not journaled): `project.summary`, `icon.list`, `icon.get`, `rule.validate`, `compile.run`, `compile.capabilities`, `exportProfile.list`, `command.schemas`. `compile.run` is a query: it never mutates the project (ADR-008).
 

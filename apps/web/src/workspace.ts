@@ -20,6 +20,11 @@ export interface BatchStylePreview {
   changes: { iconName: string; nodeName: string; before: string; after: string }[];
   icons: { iconName: string; before: string; after: string }[];
   notApplicable: { iconName: string; reason: string }[];
+  /** The requested set was rejected as a whole (SC §7); `eligibleIconIds` may be proposed separately. */
+  rejected: boolean;
+  /** True when this preview covers an explicitly chosen subset rather than the whole set. */
+  subset: boolean;
+  eligibleIconIds: string[];
 }
 
 function uuidV7(): string {
@@ -285,6 +290,35 @@ export class BrowserWorkspace {
     }
   }
 
+  private async persistTransaction(commands: CommandEnvelopeV1[]): Promise<void> {
+    if (!this.writable || this.recovery) throw new TypeError('Project is read only until recovery is complete');
+    const projectId = commands[0]!.projectId;
+    if (this.idleCompaction) clearTimeout(this.idleCompaction);
+    this.idleCompaction = null;
+    const before = this.dispatcher.revision;
+    try { this.dispatcher.dispatchTransaction(commands); }
+    catch (error) { await this.scheduleCompaction(projectId); throw error; }
+    const entries = this.dispatcher.journal.slice(-commands.length);
+    const write = this.repository.appendTransaction(projectId, before, entries);
+    this.pendingSave = write;
+    try {
+      await write;
+      if (this.lock?.mode === 'writer') this.lock.publishRevision(this.dispatcher.revision);
+      this.saveStatus = this.savedStatus();
+      this.error = '';
+    } catch (error) {
+      const row = await this.repository.load(projectId);
+      this.dispatcher = row ? ProjectDispatcher.replay(row.snapshot, row.journal, row.checkpoint) : new ProjectDispatcher();
+      this.error = error instanceof Error ? error.message : String(error);
+      this.saveStatus = 'Save failed';
+      await this.scheduleCompaction(projectId);
+      throw error;
+    } finally {
+      if (this.pendingSave === write) this.pendingSave = null;
+    }
+    await this.scheduleCompaction(projectId);
+  }
+
   private async persist(command: CommandEnvelopeV1, originalSvg?: Uint8Array): Promise<void> {
     if (!this.writable || this.recovery) throw new TypeError('Project is read only until recovery is complete');
     if (command.type === 'icon.importSvg' && !originalSvg) throw new TypeError('import.original-required');
@@ -329,16 +363,19 @@ export class BrowserWorkspace {
     this.selection.clear();
     this.currentIconId = null;
     this.storageDurability = null;
-    await this.persist({ ...this.base(id), type: 'project.create', payload: {
-      id, name: 'Untitled project', designSystem: defaultDesignSystem(gridSize),
-    } });
+    // One gesture, one undo unit (I-9): the project and its default export profiles commit as a transaction.
+    const commands: CommandEnvelopeV1[] = [
+      { ...this.base(id), expectedRevision: 0, type: 'project.create', payload: {
+        id, name: 'Untitled project', designSystem: defaultDesignSystem(gridSize) } },
+      { ...this.base(id), expectedRevision: 1, type: 'exportProfile.upsert',
+        payload: { profile: { id: uuidV7(), name: 'web-svg', target: 'svg',
+          options: { precision: 3, sizeAttrs: true, paintMode: 'currentColor', metadata: false } } } },
+      { ...this.base(id), expectedRevision: 2, type: 'exportProfile.upsert',
+        payload: { profile: { id: uuidV7(), name: 'web-sprite', target: 'sprite',
+          options: { idPrefix: 'if-', precision: 3 } } } },
+    ];
+    await this.persistTransaction(commands);
     localStorage.setItem(POINTER, id);
-    await this.persist({ ...this.base(id), type: 'exportProfile.upsert',
-      payload: { profile: { id: uuidV7(), name: 'web-svg', target: 'svg',
-        options: { precision: 3, sizeAttrs: true, paintMode: 'currentColor', metadata: false } } } });
-    await this.persist({ ...this.base(id), type: 'exportProfile.upsert',
-      payload: { profile: { id: uuidV7(), name: 'web-sprite', target: 'sprite',
-        options: { idPrefix: 'if-', precision: 3 } } } });
     void this.refreshStorageDurability(id, true);
   }
 
@@ -408,10 +445,14 @@ export class BrowserWorkspace {
     } } });
   }
 
-  async previewBatchStrokePolicy(): Promise<BatchStylePreview> {
+  async previewBatchStrokePolicy(subsetIconIds?: string[]): Promise<BatchStylePreview> {
     const project = this.project;
     if (!project || !this.writable || !project.icons.length) throw new TypeError('Add icons before applying a set style');
-    const iconIds = project.icons.map(icon => icon.id);
+    if (subsetIconIds && (!subsetIconIds.length
+      || subsetIconIds.some(iconId => !project.icons.some(icon => icon.id === iconId)))) {
+      throw new TypeError('Batch preview is stale; preview again');
+    }
+    const iconIds = subsetIconIds ?? project.icons.map(icon => icon.id);
     const base = this.base(project.id);
     const preview = await previewBatchInWorker(project, { ...base, dryRun: true,
       type: 'set.applyStyle', payload: { iconIds, changes: [{ op: 'setStrokePolicy' }] } });
@@ -433,13 +474,15 @@ export class BrowserWorkspace {
     const notApplicable = preview.notApplicable.map(item => ({
       iconName: project.icons.find(icon => icon.id === item.iconId)!.name, reason: item.reason }));
     return { revision: project.revision, commandId: base.commandId,
-      iconIds: preview.iconIds, changes, icons, notApplicable };
+      iconIds: preview.rejected ? iconIds : preview.iconIds, changes, icons, notApplicable,
+      rejected: preview.rejected, subset: subsetIconIds !== undefined,
+      eligibleIconIds: preview.rejected ? preview.iconIds : iconIds };
   }
 
   async applyBatchStrokePolicy(preview: BatchStylePreview): Promise<void> {
     const project = this.project;
     if (!project || !this.writable || project.revision !== preview.revision
-      || !preview.changes.length || !preview.iconIds.length
+      || preview.rejected || !preview.changes.length || !preview.iconIds.length
       || new Set(preview.iconIds).size !== preview.iconIds.length
       || preview.iconIds.some(iconId => !project.icons.some(icon => icon.id === iconId))) {
       throw new TypeError('Batch preview is stale; preview again');

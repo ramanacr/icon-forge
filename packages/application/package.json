@@ -5,10 +5,13 @@
   "type": "module",
   "dependencies": {
     "@iconforge/commands": "workspace:*",
+    "@iconforge/compiler-core": "workspace:*",
     "@iconforge/project-model": "workspace:*",
+    "@iconforge/rules": "workspace:*",
     "@noble/hashes": "2.4.0"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./queries": "./src/queries.ts"
   }
 }

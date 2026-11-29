@@ -155,7 +155,12 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             [disabled]="!canEdit() || !hasIcon()">Preview matching stroke policy</button>
           @if (batchPreview(); as preview) {
             <section class="batch-preview" aria-label="Batch style preview">
-              <p>{{ preview.changes.length }} shape changes across the set</p>
+              @if (preview.rejected) {
+                <p role="alert">The set change is rejected as a whole: every icon must accept the stroke policy.</p>
+              } @else {
+                <p>{{ preview.changes.length }} shape changes across
+                  {{ preview.subset ? preview.iconIds.length + ' eligible icons' : 'the set' }}</p>
+              }
               <ul>
                 @for (change of preview.changes; track $index) {
                   <li>{{ change.iconName }} / {{ change.nodeName }}: {{ change.before }} → {{ change.after }}</li>
@@ -180,8 +185,12 @@ import type { RuleDiagnostic } from '@iconforge/rules';
                   }
                 </ul>
               }
+              @if (preview.rejected && preview.eligibleIconIds.length) {
+                <button type="button" (click)="runPreviewBatchStrokePolicy(preview.eligibleIconIds)"
+                  [disabled]="!canEdit()">Preview eligible icons only ({{ preview.eligibleIconIds.length }})</button>
+              }
               <button type="button" (click)="runApplyBatchStrokePolicy()"
-                [disabled]="!canEdit() || !preview.changes.length">Apply stroke policy to set</button>
+                [disabled]="!canEdit() || preview.rejected || !preview.changes.length">Apply stroke policy to set</button>
             </section>
           }
           <h2>Icon</h2>
@@ -611,12 +620,12 @@ export class App implements OnInit, OnDestroy {
     void this.run(() => this.workspace.updateSetStyle(
       style as 'outline' | 'filled' | 'duotone' | 'custom', Number(width), Number(roundness)));
   }
-  runPreviewBatchStrokePolicy(): void {
+  runPreviewBatchStrokePolicy(subsetIconIds?: string[]): void {
     if (this.busy() || this.previewOnly()) return;
     this.busy.set(true);
     this.canEdit.set(false);
     this.status.set('Preparing preview…');
-    void this.workspace.previewBatchStrokePolicy().then(preview => {
+    void this.workspace.previewBatchStrokePolicy(subsetIconIds).then(preview => {
       this.batchPreview.set(preview);
       this.workspace.error = '';
     }).catch(error => {

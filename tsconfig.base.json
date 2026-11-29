@@ -7,6 +7,7 @@
       "@iconforge/application": ["./packages/application/src/index.ts"],
       "@iconforge/application/queries": ["./packages/application/src/queries.ts"],
       "@iconforge/persistence": ["./packages/persistence/src/index.ts"],
+      "@iconforge/import-svg/export-reparse": ["./packages/import-svg/src/export-reparse.ts"],
       "@iconforge/export-svg": ["./packages/export-svg/src/index.ts"],
       "@iconforge/compiler-core": ["./packages/compiler-core/src/index.ts"],
       "@iconforge/editor-core": ["./packages/editor-core/src/index.ts"],

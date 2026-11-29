@@ -16,7 +16,7 @@ export default [
           { sourceTag: 'layer:commands', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry', 'layer:rules', 'layer:commands'] },
           { sourceTag: 'layer:application', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:rules', 'layer:compiler-core', 'layer:application'] },
           { sourceTag: 'layer:export-svg', onlyDependOnLibsWithTags: ['layer:model', 'layer:export-svg'] },
-          { sourceTag: 'layer:compiler-core', onlyDependOnLibsWithTags: ['layer:model', 'layer:export-svg', 'layer:compiler-core'] },
+          { sourceTag: 'layer:compiler-core', onlyDependOnLibsWithTags: ['layer:model', 'layer:export-svg', 'layer:import-svg', 'layer:compiler-core'] },
           { sourceTag: 'layer:editor-core', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:application', 'layer:editor-core'] },
           { sourceTag: 'layer:cli', onlyDependOnLibsWithTags: ['layer:model', 'layer:compiler-core', 'layer:persistence', 'layer:cli'] },
           { sourceTag: 'layer:geometry', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry'] },

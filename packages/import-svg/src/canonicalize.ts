@@ -9,6 +9,8 @@ export interface CanonicalizeOptions {
   provenanceId: UUID;
   name: string;
   nextNodeId(): UUID;
+  /** Accept `var(--if-<token>)` paints as design tokens (compiler export self-check only). */
+  tokenPaint?: boolean;
 }
 
 export interface CanonicalSvgImport {
@@ -112,9 +114,13 @@ function functionalPaint(value: string): string | undefined {
   return `#${bytes.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
 }
 
-function paint(value: string): PaintV1 {
+function paint(value: string, tokenPaint = false): PaintV1 {
   if (value === 'none') return { kind: 'none' };
   if (value === 'currentColor') return { kind: 'token', token: 'currentColor' };
+  if (tokenPaint) {
+    const token = /^var\(--if-([A-Za-z0-9_-]+)\)$/.exec(value);
+    if (token) return { kind: 'token', token: token[1]! };
+  }
   if (value.toLowerCase() === 'transparent') return { kind: 'color', value: '#00000000' };
   const key = value.toLowerCase();
   const named = Object.hasOwn(colorName, key) ? colorName[key as keyof typeof colorName] : undefined;
@@ -134,7 +140,7 @@ function paint(value: string): PaintV1 {
   throw new TypeError('import.paint-unsupported');
 }
 
-function styled(parent: Style, attributes: Record<string, string>, diagonal: number): Style {
+function styled(parent: Style, attributes: Record<string, string>, diagonal: number, tokenPaint = false): Style {
   const fillOpacity = attributes['fill-opacity'] === undefined ? parent.fillOpacity : Number(attributes['fill-opacity']);
   const strokeOpacity = attributes['stroke-opacity'] === undefined ? parent.strokeOpacity : Number(attributes['stroke-opacity']);
   if (fillOpacity < 0 || fillOpacity > 1 || strokeOpacity < 0 || strokeOpacity > 1) {
@@ -152,8 +158,8 @@ function styled(parent: Style, attributes: Record<string, string>, diagonal: num
   const dash = attributes['stroke-dasharray'] === undefined ? parent.dash
     : attributes['stroke-dasharray'].trim() === 'none' ? undefined : list(attributes['stroke-dasharray']);
   if (dash?.some(value => value < 0)) throw new TypeError('import.stroke-unsupported');
-  return { fill: attributes.fill === undefined ? parent.fill : paint(attributes.fill), fillOpacity, fillRule,
-    stroke: attributes.stroke === undefined ? parent.stroke : paint(attributes.stroke),
+  return { fill: attributes.fill === undefined ? parent.fill : paint(attributes.fill, tokenPaint), fillOpacity, fillRule,
+    stroke: attributes.stroke === undefined ? parent.stroke : paint(attributes.stroke, tokenPaint),
     strokeOpacity, strokeWidth, cap, join, miterLimit, ...(dash ? { dash } : {}) };
 }
 
@@ -234,7 +240,7 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     for (const attribute of Object.keys(element.attributes)) {
       if (!COMMON.includes(attribute) && !allowed.includes(attribute)) throw new TypeError('import.attribute-unsupported');
     }
-    const style = styled(inherited, element.attributes, viewportDiagonal);
+    const style = styled(inherited, element.attributes, viewportDiagonal, options.tokenPaint);
     const matrix = transform(element.attributes.transform);
     const base = { id: options.nextNodeId(), visible: true, locked: false,
       ...(element.attributes.id ? { name: element.attributes.id } : {}),
@@ -312,7 +318,7 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
         || Math.abs(rootWidth * viewBox[3]! - rootHeight * viewBox[2]!) > 1e-6)) {
     throw new TypeError('import.viewport-aspect-unsupported');
   }
-  const rootStyle = styled(initial, ast.attributes, viewportDiagonal);
+  const rootStyle = styled(initial, ast.attributes, viewportDiagonal, options.tokenPaint);
   const nodes = ast.children.map(child => convert(child, rootStyle)).filter((node): node is SceneNodeV1 => node !== null);
   return { icon: { id: options.iconId, name: options.name, aliases: [], tags: [],
     viewBox: viewBox as IconV1['viewBox'], nodes, variants: [],

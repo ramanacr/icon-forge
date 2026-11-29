@@ -141,7 +141,11 @@ function validate(node: SvgElement, ids: Map<string, SvgElement>, limits: Import
 /** Data-only import AST. `use-instance` retains placement attributes for later canonical conversion. */
 export function parseSvgAst(source: string, requestedLimits: Partial<ImportLimits> = {}): SvgElement {
   const limits = resolveImportLimits(requestedLimits);
-  const root = readSvgXml(source, limits);
+  return validateSvgAst(readSvgXml(source, limits), limits);
+}
+
+/** Allowlist validation and `use` expansion for an already-read XML tree. */
+export function validateSvgAst(root: SvgElement, limits: ImportLimits): SvgElement {
   const ids = new Map<string, SvgElement>();
   validate(root, ids, limits);
   let expandedCount = 0;

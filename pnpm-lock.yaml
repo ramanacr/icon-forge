@@ -162,6 +162,9 @@ importers:
       '@iconforge/export-svg':
         specifier: workspace:*
         version: link:../export-svg
+      '@iconforge/import-svg':
+        specifier: workspace:*
+        version: link:../import-svg
       '@iconforge/project-model':
         specifier: workspace:*
         version: link:../project-model

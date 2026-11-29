@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileSpriteProfile, compileSvgProfile } from '../../../packages/compiler-core/src/index.js';
 import { assertProject, canonicalJson } from '../../../packages/project-model/src/index.js';
 import { GOLDEN_CASES } from './golden.js';
 
 export interface GoldenDigest { manifestSha256: string; artifacts: Record<string, string> }
-const hashesPath = fileURLToPath(new URL('./golden-hashes.json', import.meta.url));
+const hashesPath = resolve('tests/fixtures/compiler/golden-hashes.json');
 const hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 function compile(name: string, profile: string): ReturnType<typeof compileSvgProfile> {

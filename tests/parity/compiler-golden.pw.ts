@@ -52,7 +52,7 @@ async function browserBuilds(page: import('@playwright/test').Page): Promise<Rec
   await page.goto(baseUrl);
   return page.evaluate(async () => {
     const module = await import(new URL('/golden.js', location.origin).href);
-    const hex = async (bytes: Uint8Array): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+    const hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
       byte => byte.toString(16).padStart(2, '0')).join('');
     const b64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
     const out: Record<string, Record<string, BrowserBuild>> = {};
@@ -64,7 +64,7 @@ async function browserBuilds(page: import('@playwright/test').Page): Promise<Rec
           : module.compileSvgProfile(golden.project, profile);
         const artifacts: BrowserBuild['artifacts'] = {};
         for (const [path, bytes] of Object.entries(compiled.artifacts as Record<string, Uint8Array>)) {
-          artifacts[path] = { sha256: await hex(bytes), base64: b64(bytes) };
+          artifacts[path] = { sha256: await hex(bytes as Uint8Array<ArrayBuffer>), base64: b64(bytes) };
         }
         out[name]![profile] = { manifestSha256: await hex(compiled.manifestBytes), manifestBase64: b64(compiled.manifestBytes), artifacts };
       }

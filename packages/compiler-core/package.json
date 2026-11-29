@@ -6,6 +6,7 @@
   "dependencies": {
     "@iconforge/project-model": "workspace:*",
     "@iconforge/export-svg": "workspace:*",
+    "@iconforge/import-svg": "workspace:*",
     "@noble/hashes": "2.4.0"
   },
   "exports": { ".": "./src/index.ts" }

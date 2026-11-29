@@ -72,7 +72,7 @@ Firefox/WebKit failures: stale tests (I-2) on both; S-03 curve fixture is `test.
 | I-10 (FIXED, WU-07) | Confirmation policy not enforced. | `confirmsDryRun` is carried but `ProjectDispatcher` never checks it (10-minute window, same `expectedRevision`, non-user actors) — `AC` principle 4, `SC` §6. | WU-07. |
 | I-11 (DECIDED, WU-07: whole-set preview is rejected per `SC` §7; eligible subset only as an explicit, separately dry-run proposal) | Spec tension on batch locked mismatches. | `SC` §7 says "locked mismatches reject the whole batch"; UI now silently narrows `iconIds` to the eligible subset (matches `UX` Batch workflow "not applicable" list). The pure command still rejects. | Record the interpretation in `SC`/status (UI narrows selection; command semantics unchanged) — per `CAI` "stop and report conflicts". |
 | I-12 | Outline↔filled toggle contradicts the capability matrix. | `PRD` §5 matrix: "Style outline↔filled — (reported as not convertible)" for all columns; `workspace.ts:597 setSelectedAppearance` converts primitives. | Product decision: either document it as a paint toggle (not a geometry style conversion) in PRD/status, or replace with the disabled-with-reason control. |
-| I-13 | SVG compiler output is not re-parsed through the importer. | `CE` SVG: "Every output is re-parsed through the importer as a self-check." Not present in `compiler-core`. | WU-11. |
+| I-13 (FIXED, WU-11) | SVG compiler output is not re-parsed through the importer. | `CE` SVG: "Every output is re-parsed through the importer as a self-check." Not present in `compiler-core`. | WU-11. |
 | I-14 | Structure drift (low). | `packages/import-svg` vs `RS` `svg-import`; archive lives in `persistence` not `archive`; no `security`, `workers`, `test-fixtures`, `automation` packages; Rust crate under `packages/` not `crates/`. | Accept and note in an ADR, or move when touched. Do not block. |
 | I-15 | Starter library has 5 icons; PRD requires ≥ 300. | `apps/web/src/starter-library.ts`; `PRD` §6. | WU-12. |
 
@@ -104,7 +104,7 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 | ID | Title | Spec refs | Acceptance criteria | Key files | Dep |
 | --- | --- | --- | --- | --- | --- |
 | WU-10 | Import corpus + nested viewports | `FC` SVG import/security; `SEC` SVG import | Every listed valid/reject case is a committed fixture with expected diagnostics; nested `svg`/`symbol` viewBox mapping; mask/filter rejected with original preserved; source line/column on diagnostics (needed by WU-26) | `packages/import-svg`, `tests/import` | WU-01 |
-| WU-11 | Export self-check re-parse | `CE` SVG; I-13 | Every SVG/sprite artifact re-imported in compiler; mismatch → compile error, no partial package; covered by goldens | `packages/compiler-core`, `packages/import-svg` | WU-10 |
+| WU-11 (DONE) | Export self-check re-parse | `CE` SVG; I-13 | Every SVG/sprite artifact re-imported in compiler; mismatch → compile error, no partial package; covered by goldens | `packages/compiler-core`, `packages/import-svg` | WU-10 |
 | WU-12 | Clip-path flattening (B-10) | `SEC` SVG import; `FC` simple clip-path | Simple `clipPath` children intersected via `IGeometryEngine` with `import.clip-flattened`; unsupported clips rejected atomically; raster IoU ≥ 0.995; 3 engines | `packages/import-svg`, `packages/geometry-paper` | WU-03 |
 
 ### Phase 3 — beginner product

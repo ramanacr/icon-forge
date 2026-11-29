@@ -10,7 +10,8 @@
     "svgpath": "2.6.0"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./export-reparse": "./src/export-reparse.ts"
   },
   "devDependencies": {
     "@types/color-name": "2.0.0"

@@ -7,6 +7,10 @@ const ZIP_EPOCH = new Date('1980-01-01T00:00:00Z');
 const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 10_000;
+const MAX_RATIO = 100;
+/** The 100:1 ratio limit applies above this size; below it ZIP framing overhead dominates and totals are already bounded. */
+const RATIO_MIN_BYTES = 4096;
+const NESTED_ARCHIVE_EXTENSION = /\.(?:zip|iconproj|jar|apk|docx|xlsx|pptx|odt|gz|tgz|tar|7z|rar|bz2|xz|zst)$/i;
 
 export interface ProjectArchive {
   project: ProjectV1;
@@ -65,8 +69,81 @@ export async function encodeProjectArchive(
   return archive;
 }
 
+function startsWithArchiveMagic(data: Uint8Array): boolean {
+  const [a, b, c, d] = data;
+  return (a === 0x50 && b === 0x4b && (c === 3 || c === 5 || c === 7) && (d === 4 || d === 6 || d === 8))
+    || (a === 0x1f && b === 0x8b) || (a === 0x37 && b === 0x7a && c === 0xbc && d === 0xaf)
+    || (a === 0x52 && b === 0x61 && c === 0x72 && d === 0x21) || (a === 0x42 && b === 0x5a && c === 0x68)
+    || (a === 0xfd && b === 0x37 && c === 0x7a && d === 0x58) || (a === 0x28 && b === 0xb5 && c === 0x2f && d === 0xfd);
+}
+
+/**
+ * Validates the central directory from raw bytes before any entry is decompressed. This covers properties
+ * fflate's filter callback cannot see: symlinks, encryption, ZIP64, backslash and drive-letter names,
+ * case-colliding names, compression ratio and malformed directory structure.
+ */
+export function assertSafeArchiveStructure(bytes: Uint8Array): void {
+  if (bytes.length < 22) throw new TypeError('project-archive.corrupt');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 22 - 0xffff); at--) {
+    if (view.getUint32(at, true) === 0x06054b50) { eocd = at; break; }
+  }
+  if (eocd < 0) throw new TypeError('project-archive.corrupt');
+  const count = view.getUint16(eocd + 10, true);
+  const directorySize = view.getUint32(eocd + 12, true);
+  const directoryOffset = view.getUint32(eocd + 16, true);
+  if (count === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
+    throw new TypeError('project-archive.zip64');
+  }
+  if (count > MAX_ENTRIES) throw new TypeError('project-archive.size-limit');
+  if (directoryOffset + directorySize > eocd) throw new TypeError('project-archive.corrupt');
+  const exact = new Set<string>();
+  const folded = new Set<string>();
+  let total = 0;
+  let at = directoryOffset;
+  for (let index = 0; index < count; index++) {
+    if (at + 46 > eocd || view.getUint32(at, true) !== 0x02014b50) throw new TypeError('project-archive.corrupt');
+    const madeBy = view.getUint16(at + 4, true);
+    const flags = view.getUint16(at + 8, true);
+    const compressed = view.getUint32(at + 20, true);
+    const original = view.getUint32(at + 24, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const next = at + 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    const externalAttributes = view.getUint32(at + 38, true);
+    if (next > eocd) throw new TypeError('project-archive.corrupt');
+    const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    if ((flags & 0x2041) !== 0) throw new TypeError('project-archive.encrypted');
+    if (compressed === 0xffffffff || original === 0xffffffff) throw new TypeError('project-archive.zip64');
+    // Unix host (3): the high 16 bits are st_mode. Only regular files are accepted.
+    if ((madeBy >> 8) === 3) {
+      const type = (externalAttributes >>> 16) & 0o170000;
+      if (type === 0o120000) throw new TypeError('project-archive.symlink');
+      if (type !== 0 && type !== 0o100000) throw new TypeError('project-archive.special-file');
+    }
+    if (name.includes('\\') || name.startsWith('/') || /^[A-Za-z]:/.test(name) || name.includes('\0')
+      || name.split('/').some(part => part === '..' || part === '.' || part === '')) {
+      throw new TypeError('project-archive.path');
+    }
+    if (exact.has(name)) throw new TypeError('project-archive.duplicate-entry');
+    exact.add(name);
+    const key = name.normalize('NFC').toLowerCase();
+    if (folded.has(key)) throw new TypeError('project-archive.case-collision');
+    folded.add(key);
+    if (NESTED_ARCHIVE_EXTENSION.test(name)) throw new TypeError('project-archive.nested-archive');
+    if (original > MAX_ENTRY_BYTES) throw new TypeError('project-archive.size-limit');
+    total += original;
+    if (total > MAX_ARCHIVE_BYTES) throw new TypeError('project-archive.size-limit');
+    if (original > RATIO_MIN_BYTES && original > MAX_RATIO * Math.max(compressed, 1)) {
+      throw new TypeError('project-archive.ratio');
+    }
+    at = next;
+  }
+}
+
 export async function openProjectArchive(bytes: Uint8Array, migrations: readonly MigrationStep[] = []): Promise<ProjectArchiveOpen> {
   if (bytes.length > MAX_ARCHIVE_BYTES) throw new TypeError('project-archive.size-limit');
+  assertSafeArchiveStructure(bytes);
   const names = new Set<string>();
   let totalSize = 0;
   const files = unzipSync(bytes, { filter: info => {
@@ -99,6 +176,7 @@ export async function openProjectArchive(bytes: Uint8Array, migrations: readonly
   const attachments: Record<string, Uint8Array> = {};
   for (const [path, data] of Object.entries(files)) {
     if (path !== 'manifest.json' && path !== 'project.json') {
+      if (startsWithArchiveMagic(data)) throw new TypeError('project-archive.nested-archive');
       await assertOriginalHash(path, data);
       attachments[path] = data;
     }

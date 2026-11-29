@@ -25,6 +25,11 @@ describe('persistent browser storage', () => {
     expect(await requestPersistentStorage({ persisted: async () => { throw new Error('blocked'); }, persist: async () => true })).toBe('best-effort');
   });
 
+  it('does not block when persist() never settles (Firefox)', async () => {
+    const hung = new Promise<boolean>(() => {});
+    expect(await requestPersistentStorage({ persisted: async () => false, persist: () => hung }, 20)).toBe('best-effort');
+  });
+
   it('reports unsupported browsers', async () => {
     expect(await requestPersistentStorage(undefined)).toBe('unsupported');
   });

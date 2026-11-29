@@ -237,6 +237,14 @@ test('S-03 closed, reversal, dot and overlap contours match Canvas at 96 px', as
       expected.lineWidth = 2; expected.lineCap = fixture.cap; expected.lineJoin = fixture.join;
       expected.beginPath();
       for (const path of fixture.paths) {
+        // Zero-length subpath with round caps: Canvas engines disagree (WebKit paints nothing), so the
+        // reference is the specified result, a filled disc of the stroke radius (SVG 2 / Canvas spec).
+        const zeroLength = path.segments.every(segment => segment.to[0] === path.start[0] && segment.to[1] === path.start[1]);
+        if (zeroLength && fixture.cap === 'round') {
+          const disc = new Path2D(); disc.arc(path.start[0], path.start[1], 1, 0, Math.PI * 2);
+          expected.fill(disc);
+          continue;
+        }
         expected.moveTo(...path.start);
         for (const segment of path.segments) expected.lineTo(...segment.to);
         if (path.closed) expected.closePath();

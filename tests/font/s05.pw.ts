@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildOtfFont, buildWoff2Font } from '../../packages/export-font/src/index.js';
 
+// Raster references use a 60 px em with an integer baseline (48 px) and integer glyph edges: WebKit snaps the
+// canvas text baseline to whole pixels, so a fractional baseline (38.4 at 48 px) shifts the glyph by one row
+// (IoU 0.958) without any font defect. The >= 0.98 gate is unchanged.
 test('S-05 WOFF2 loads under CSP and matches Node output', async ({ page }) => {
   const input = { family: 'IconForge Woff2', unitsPerEm: 1000 as const, glyphs: [{
     name: 'square', codepoint: 0xe000, viewBox: [0, 0, 24, 24] as [number, number, number, number],
@@ -28,21 +31,21 @@ test('S-05 WOFF2 loads under CSP and matches Node output', async ({ page }) => {
       const face = new FontFace('IconForge Woff2', new Uint8Array(bytes));
       await face.load();
       document.fonts.add(face);
-      const fontCanvas = document.createElement('canvas'); fontCanvas.width = fontCanvas.height = 48;
+      const fontCanvas = document.createElement('canvas'); fontCanvas.width = fontCanvas.height = 60;
       const fontContext = fontCanvas.getContext('2d')!;
-      fontContext.font = '48px "IconForge Woff2"'; fontContext.textBaseline = 'alphabetic';
-      fontContext.fillText('\ue000', 0, 38.4);
-      const reference = document.createElement('canvas'); reference.width = reference.height = 48;
-      reference.getContext('2d')!.fillRect(12, 12, 24, 24);
-      const actual = fontContext.getImageData(0, 0, 48, 48).data;
-      const expected = reference.getContext('2d')!.getImageData(0, 0, 48, 48).data;
+      fontContext.font = '60px "IconForge Woff2"'; fontContext.textBaseline = 'alphabetic';
+      fontContext.fillText('\ue000', 0, 48);
+      const reference = document.createElement('canvas'); reference.width = reference.height = 60;
+      reference.getContext('2d')!.fillRect(15, 15, 30, 30);
+      const actual = fontContext.getImageData(0, 0, 60, 60).data;
+      const expected = reference.getContext('2d')!.getImageData(0, 0, 60, 60).data;
       const otfFace = new FontFace('IconForge Otf Ref', new Uint8Array(compiler.buildOtfFont(input)));
       await otfFace.load(); document.fonts.add(otfFace);
-      const otfCanvas = document.createElement('canvas'); otfCanvas.width = otfCanvas.height = 48;
+      const otfCanvas = document.createElement('canvas'); otfCanvas.width = otfCanvas.height = 60;
       const otfContext = otfCanvas.getContext('2d')!;
-      otfContext.font = '48px "IconForge Otf Ref"'; otfContext.textBaseline = 'alphabetic';
-      otfContext.fillText('\ue000', 0, 38.4);
-      const otf = otfContext.getImageData(0, 0, 48, 48).data;
+      otfContext.font = '60px "IconForge Otf Ref"'; otfContext.textBaseline = 'alphabetic';
+      otfContext.fillText('\ue000', 0, 48);
+      const otf = otfContext.getImageData(0, 0, 60, 60).data;
       let intersection = 0; let union = 0;
       let codecIntersection = 0; let codecUnion = 0;
       for (let index = 3; index < actual.length; index += 4) {
@@ -121,17 +124,17 @@ test('S-05 CFF font loads with FontFace and glyph matches filled SVG shape', asy
     await face.load();
     document.fonts.add(face);
     const fontCanvas = document.createElement('canvas');
-    fontCanvas.width = fontCanvas.height = 48;
+    fontCanvas.width = fontCanvas.height = 60;
     const fontContext = fontCanvas.getContext('2d')!;
-    fontContext.font = '48px "IconForge Medical"';
+    fontContext.font = '60px "IconForge Medical"';
     fontContext.textBaseline = 'alphabetic';
-    fontContext.fillText('\ue000', 0, 38.4);
+    fontContext.fillText('\ue000', 0, 48);
     const reference = document.createElement('canvas');
-    reference.width = reference.height = 48;
+    reference.width = reference.height = 60;
     const referenceContext = reference.getContext('2d')!;
-    referenceContext.fillRect(12, 12, 24, 24);
-    const first = fontContext.getImageData(0, 0, 48, 48).data;
-    const second = referenceContext.getImageData(0, 0, 48, 48).data;
+    referenceContext.fillRect(15, 15, 30, 30);
+    const first = fontContext.getImageData(0, 0, 60, 60).data;
+    const second = referenceContext.getImageData(0, 0, 60, 60).data;
     let intersection = 0;
     let union = 0;
     for (let index = 3; index < first.length; index += 4) {
@@ -159,15 +162,15 @@ test('S-05 opposite-winding contours preserve a nested glyph hole', async ({ pag
   const result = await page.evaluate(async bytes => {
     const face = new FontFace('IconForge Rings', Uint8Array.from(bytes));
     await face.load(); document.fonts.add(face);
-    const fontCanvas = document.createElement('canvas'); fontCanvas.width = fontCanvas.height = 48;
+    const fontCanvas = document.createElement('canvas'); fontCanvas.width = fontCanvas.height = 60;
     const context = fontCanvas.getContext('2d')!;
-    context.font = '48px "IconForge Rings"'; context.textBaseline = 'alphabetic';
-    context.fillText('\ue001', 0, 38.4);
-    const reference = document.createElement('canvas'); reference.width = reference.height = 48;
+    context.font = '60px "IconForge Rings"'; context.textBaseline = 'alphabetic';
+    context.fillText('\ue001', 0, 48);
+    const reference = document.createElement('canvas'); reference.width = reference.height = 60;
     const expected = reference.getContext('2d')!;
-    expected.fillRect(4, 4, 40, 40); expected.clearRect(16, 16, 16, 16);
-    const actualPixels = context.getImageData(0, 0, 48, 48).data;
-    const expectedPixels = expected.getImageData(0, 0, 48, 48).data;
+    expected.fillRect(5, 5, 50, 50); expected.clearRect(20, 20, 20, 20);
+    const actualPixels = context.getImageData(0, 0, 60, 60).data;
+    const expectedPixels = expected.getImageData(0, 0, 60, 60).data;
     let intersection = 0; let union = 0;
     for (let index = 3; index < actualPixels.length; index += 4) {
       const actual = actualPixels[index]! > 127;
@@ -175,7 +178,7 @@ test('S-05 opposite-winding contours preserve a nested glyph hole', async ({ pag
       if (actual && reference) intersection++;
       if (actual || reference) union++;
     }
-    return { status: face.status, iou: intersection / union, holeAlpha: actualPixels[(24 * 48 + 24) * 4 + 3] };
+    return { status: face.status, iou: intersection / union, holeAlpha: actualPixels[(30 * 60 + 30) * 4 + 3] };
   }, Array.from(font));
   expect(result.status).toBe('loaded');
   expect(result.holeAlpha).toBe(0);
@@ -193,10 +196,10 @@ test('S-05 FontFace shapes ligature text to its PUA icon glyph', async ({ page }
     const face = new FontFace('IconForge Ligatures', Uint8Array.from(bytes));
     await face.load(); document.fonts.add(face);
     const render = (text: string): Uint8ClampedArray => {
-      const canvas = document.createElement('canvas'); canvas.width = 100; canvas.height = 48;
+      const canvas = document.createElement('canvas'); canvas.width = 120; canvas.height = 60;
       const context = canvas.getContext('2d')!;
-      context.font = '48px "IconForge Ligatures"'; context.textBaseline = 'alphabetic';
-      context.fillText(text, 0, 38.4);
+      context.font = '60px "IconForge Ligatures"'; context.textBaseline = 'alphabetic';
+      context.fillText(text, 0, 48);
       return context.getImageData(0, 0, canvas.width, canvas.height).data;
     };
     const pua = render('\ue000');

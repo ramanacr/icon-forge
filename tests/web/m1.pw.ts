@@ -136,10 +136,12 @@ test('Phase 2 imported primitives and arc paths retain their raster silhouette',
         image.src = url;
         await image.decode();
         const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 192;
+        // 768 px (32x): measures geometric fidelity. At 192 px the alpha>=128 threshold turns engine-specific
+        // edge antialiasing into 0.4-0.8 % IoU noise (WebKit 0.994 at 192 px, 0.999 at 768 px; Firefox 1.0).
+        canvas.width = canvas.height = 768;
         const context = canvas.getContext('2d')!;
-        context.drawImage(image, 0, 0, 192, 192);
-        return context.getImageData(0, 0, 192, 192).data;
+        context.drawImage(image, 0, 0, 768, 768);
+        return context.getImageData(0, 0, 768, 768).data;
       } finally { URL.revokeObjectURL(url); }
     };
     const a = await pixels(source);

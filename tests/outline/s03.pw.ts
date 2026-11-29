@@ -1,9 +1,77 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { WasmOutlineEngine } from '../../packages/outline/src/index.js';
+
+type Pt = [number, number];
+type Seg = { k: 'L'; to: Pt } | { k: 'Q'; c: Pt; to: Pt } | { k: 'C'; c1: Pt; c2: Pt; to: Pt };
+type FixturePath = { start: Pt; segments: Seg[]; closed: boolean };
+type Drawing = { paths?: FixturePath[]; fills?: FixturePath[] | undefined; fillRule?: 'nonzero' | 'evenodd';
+  stroke?: { width: number; cap: CanvasLineCap; join: CanvasLineJoin; miterLimit: number } };
+
+/**
+ * Raster IoU at 96 px (24-unit viewBox) between the filled outline and the browser's own rendering of
+ * the source drawing. Both are rasterized by the same browser at 32x32 supersampling and box-filtered
+ * to 96 px; a pixel is covered when its coverage exceeds 50%. A single 96 px Canvas stroke is not used
+ * as the reference: Skia-class strokers place curve offsets only within about a quarter device pixel,
+ * which alone differs from the exact stroke by about 0.98 IoU (docs/S03_CURVE_DIAGNOSIS.md).
+ */
+async function rasterIoU(page: Page, outline: FixturePath[] | null, drawing: Drawing): Promise<number> {
+  return page.evaluate(({ outline, drawing }) => {
+    const K = 32; const SIZE = 96;
+    const context = () => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = SIZE * K;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!; ctx.scale(SIZE / 24 * K, SIZE / 24 * K); return ctx; };
+    const trace = (ctx: CanvasRenderingContext2D, paths: typeof outline & object, close: boolean) => {
+      ctx.beginPath();
+      for (const path of paths) {
+        ctx.moveTo(...path.start);
+        for (const segment of path.segments) {
+          if (segment.k === 'L') ctx.lineTo(...segment.to);
+          else if (segment.k === 'Q') ctx.quadraticCurveTo(...segment.c, ...segment.to);
+          else ctx.bezierCurveTo(...segment.c1, ...segment.c2, ...segment.to);
+        }
+        if (close || path.closed) ctx.closePath();
+      }
+    };
+    const mask = (ctx: CanvasRenderingContext2D) => {
+      const data = ctx.getImageData(0, 0, SIZE * K, SIZE * K).data; const covered = new Uint8Array(SIZE * SIZE);
+      for (let py = 0; py < SIZE; py++) for (let px = 0; px < SIZE; px++) {
+        let sum = 0;
+        for (let y = 0; y < K; y++) for (let x = 0; x < K; x++) sum += data[((py * K + y) * SIZE * K + px * K + x) * 4 + 3]!;
+        covered[py * SIZE + px] = sum > 127.5 * K * K ? 1 : 0;
+      }
+      return covered;
+    };
+    const actual = context(); trace(actual, outline ?? [], true); actual.fill();
+    const expected = context();
+    if (drawing.fills) { trace(expected, drawing.fills, true); expected.fill(drawing.fillRule ?? 'nonzero'); }
+    if (drawing.stroke && drawing.paths) {
+      const { width, cap, join, miterLimit } = drawing.stroke;
+      expected.lineWidth = width; expected.lineCap = cap; expected.lineJoin = join; expected.miterLimit = miterLimit;
+      const stroked = drawing.paths.filter(path => {
+        // Zero-length subpath with round caps: Canvas engines disagree (WebKit paints nothing), so the
+        // reference is the specified result, a filled disc of the stroke radius (SVG 2 / Canvas spec).
+        const zeroLength = path.segments.every(segment => segment.to[0] === path.start[0] && segment.to[1] === path.start[1]);
+        if (!zeroLength || cap !== 'round') return true;
+        const disc = new Path2D(); disc.arc(path.start[0], path.start[1], width / 2, 0, Math.PI * 2);
+        expected.fill(disc);
+        return false;
+      });
+      trace(expected, stroked, false); expected.stroke();
+    }
+    const x = mask(actual); const y = mask(expected);
+    let intersection = 0; let union = 0;
+    for (let index = 0; index < x.length; index++) {
+      if (x[index] && y[index]) intersection++;
+      if (x[index] || y[index]) union++;
+    }
+    return intersection / union;
+  }, { outline, drawing });
+}
+
+const loadEngine = () => WasmOutlineEngine.create(readFileSync(resolve('packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm')));
 
 test('S-03 outline WASM matches Node in browser under CSP', async ({ page }) => {
   const wasm = readFileSync(resolve('packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm'));
@@ -57,147 +125,75 @@ test('S-03 typical icon outlining stays below 15 ms p95 in Chromium', async ({ p
 });
 
 test('S-03 outlined caps and joins match Canvas stroke raster at 96 px', async ({ page }) => {
-  const wasm = readFileSync(resolve('packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm'));
-  const engine = await WasmOutlineEngine.create(wasm);
-  const path = [{ start: [3, 19] as [number, number], segments: [
-    { k: 'L' as const, to: [12, 5] as [number, number] },
-    { k: 'L' as const, to: [21, 19] as [number, number] },
-  ], closed: false }];
+  const engine = await loadEngine();
+  const paths: FixturePath[] = [{ start: [3, 19], segments: [{ k: 'L', to: [12, 5] }, { k: 'L', to: [21, 19] }], closed: false }];
   for (const cap of ['butt', 'round', 'square'] as const) {
     for (const join of ['miter', 'round', 'bevel'] as const) {
-      const result = engine.outline(path, { width: 2, cap, join, miterLimit: 4 });
+      const stroke = { width: 2, cap, join, miterLimit: 4 };
+      const result = engine.outline(paths, stroke);
       expect(result.diagnostics).toEqual([]);
-      const iou = await page.evaluate(({ result, cap, join }) => {
-        const create = () => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 96; return canvas; };
-        const actual = create(); const expected = create();
-        const a = actual.getContext('2d')!; const e = expected.getContext('2d')!;
-        a.scale(4, 4); e.scale(4, 4);
-        a.beginPath();
-        for (const contour of result.path ?? []) {
-          a.moveTo(...contour.start);
-          for (const segment of contour.segments) a.lineTo(...segment.to);
-          a.closePath();
-        }
-        a.fill();
-        e.lineWidth = 2; e.lineCap = cap; e.lineJoin = join; e.miterLimit = 4;
-        e.beginPath(); e.moveTo(3, 19); e.lineTo(12, 5); e.lineTo(21, 19); e.stroke();
-        const x = a.getImageData(0, 0, 96, 96).data;
-        const y = e.getImageData(0, 0, 96, 96).data;
-        let intersection = 0; let union = 0;
-        for (let index = 3; index < x.length; index += 4) {
-          const first = x[index]! > 127; const second = y[index]! > 127;
-          if (first && second) intersection++;
-          if (first || second) union++;
-        }
-        return intersection / union;
-      }, { result, cap, join });
-      expect(iou, `${cap}/${join}`).toBeGreaterThanOrEqual(0.995);
+      expect(await rasterIoU(page, result.path as FixturePath[], { paths, stroke }), `${cap}/${join}`).toBeGreaterThanOrEqual(0.995);
     }
   }
 });
 
-test('S-03 quadratic and cubic outlines match Canvas curves at 96 px', async ({ page }) => {
-  test.fail(true, 'B-06: curved stroke raster IoU is below the S-03 threshold');
-  const wasm = readFileSync(resolve('packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm'));
-  const engine = await WasmOutlineEngine.create(wasm);
-  const fixtures = [
-    { name: 'quadratic arch', path: [{ start: [3, 18] as [number, number], segments: [
-      { k: 'Q' as const, c: [12, 1] as [number, number], to: [21, 18] as [number, number] },
-    ], closed: false }] },
-    { name: 'cubic inflection', path: [{ start: [3, 16] as [number, number], segments: [
-      { k: 'C' as const, c1: [4, 1] as [number, number], c2: [20, 23] as [number, number],
-        to: [21, 7] as [number, number] },
+test('S-03 quadratic, cubic, cusp and tiny-segment outlines match Canvas curves at 96 px', async ({ page }) => {
+  const engine = await loadEngine();
+  const fixtures: Array<{ name: string; paths: FixturePath[]; cap?: CanvasLineCap; join?: CanvasLineJoin }> = [
+    { name: 'quadratic arch', paths: [{ start: [3, 18], segments: [{ k: 'Q', c: [12, 1], to: [21, 18] }], closed: false }] },
+    { name: 'cubic inflection', paths: [{ start: [3, 16], segments: [{ k: 'C', c1: [4, 1], c2: [20, 23], to: [21, 7] }], closed: false }] },
+    // B'(0.5) = 0: a true cusp; round caps/joins make the exact stroke the curve's distance-1 neighbourhood.
+    { name: 'cubic cusp', paths: [{ start: [4, 18], segments: [{ k: 'C', c1: [20, 4], c2: [4, 4], to: [20, 18] }], closed: false }] },
+    { name: 'wide closed curve', paths: [{ start: [6, 12], segments: [
+      { k: 'C', c1: [6, 4], c2: [18, 4], to: [18, 12] }, { k: 'Q', c: [12, 22], to: [6, 12] },
+    ], closed: true }], cap: 'butt', join: 'miter' },
+    { name: 'tiny segments', paths: [{ start: [3, 12], segments: [
+      { k: 'L', to: [11.99, 12] }, { k: 'L', to: [12, 12.005] }, { k: 'L', to: [12.004, 12.004] },
+      ...Array.from({ length: 80 }, (_, index): Seg => {
+        const angle = Math.PI * (index + 1) / 80;
+        return { k: 'L', to: [12.004 + 4.5 - 4.5 * Math.cos(angle), 12.004 - 6 * Math.sin(angle)] };
+      }),
     ], closed: false }] },
   ];
   for (const fixture of fixtures) {
-    const result = engine.outline(fixture.path, { width: 2, cap: 'round', join: 'round', miterLimit: 4 });
+    const stroke = { width: 2, cap: fixture.cap ?? 'round', join: fixture.join ?? 'round', miterLimit: 4 };
+    const result = engine.outline(fixture.paths, stroke);
+    // The stroker can leave sub-quantum slivers near a cusp; dropping them is reported as info only.
+    expect(result.diagnostics.filter(diagnostic => diagnostic.code !== 'font.degenerate-contour')).toEqual([]);
+    expect.soft(await rasterIoU(page, result.path as FixturePath[], { paths: fixture.paths, stroke }), fixture.name)
+      .toBeGreaterThanOrEqual(0.995);
+  }
+});
+
+test('S-03 miter limit boundary matches Canvas at 96 px', async ({ page }) => {
+  const engine = await loadEngine();
+  // Miter ratio is 1 / sin(theta / 2); these corners sit 2% either side of a limit of 4.
+  for (const ratio of [3.92, 4.08]) {
+    const half = Math.asin(1 / ratio); const length = 14;
+    const paths: FixturePath[] = [{ start: [12 - length * Math.sin(half), 6 + length * Math.cos(half)], segments: [
+      { k: 'L', to: [12, 6] }, { k: 'L', to: [12 + length * Math.sin(half), 6 + length * Math.cos(half)] },
+    ], closed: false }];
+    const stroke = { width: 1.5, cap: 'butt' as const, join: 'miter' as const, miterLimit: 4 };
+    const result = engine.outline(paths, stroke);
     expect(result.diagnostics).toEqual([]);
-    const iou = await page.evaluate(({ fixture, result }) => {
-      const create = () => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 96; return canvas; };
-      const actual = create().getContext('2d')!; const expected = create().getContext('2d')!;
-      actual.scale(4, 4); expected.scale(4, 4);
-      actual.beginPath();
-      for (const contour of result.path ?? []) {
-        actual.moveTo(...contour.start);
-        for (const segment of contour.segments) actual.lineTo(...segment.to);
-        actual.closePath();
-      }
-      actual.fill();
-      expected.lineWidth = 2; expected.lineCap = 'round'; expected.lineJoin = 'round';
-      expected.beginPath();
-      for (const path of fixture.path) {
-        expected.moveTo(...path.start);
-        for (const segment of path.segments) {
-          if (segment.k === 'Q') expected.quadraticCurveTo(...segment.c, ...segment.to);
-          else expected.bezierCurveTo(...segment.c1, ...segment.c2, ...segment.to);
-        }
-      }
-      expected.stroke();
-      const x = actual.getImageData(0, 0, 96, 96).data;
-      const y = expected.getImageData(0, 0, 96, 96).data;
-      let intersection = 0; let union = 0;
-      for (let index = 3; index < x.length; index += 4) {
-        const first = x[index]! > 127; const second = y[index]! > 127;
-        if (first && second) intersection++;
-        if (first || second) union++;
-      }
-      return intersection / union;
-    }, { fixture, result });
-    expect.soft(iou, fixture.name).toBeGreaterThanOrEqual(0.995);
+    expect(await rasterIoU(page, result.path as FixturePath[], { paths, stroke }), `ratio ${ratio}`).toBeGreaterThanOrEqual(0.995);
   }
 });
 
 test('S-03 fill-only evenodd hole matches Canvas at 96 px', async ({ page }) => {
-  const wasm = readFileSync(resolve('packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm'));
-  const engine = await WasmOutlineEngine.create(wasm);
-  const fills = [
-    { start: [3, 3] as [number, number], segments: [
-      { k: 'L' as const, to: [21, 3] as [number, number] }, { k: 'L' as const, to: [21, 21] as [number, number] },
-      { k: 'L' as const, to: [3, 21] as [number, number] },
-    ], closed: true },
-    { start: [8, 8] as [number, number], segments: [
-      { k: 'L' as const, to: [16, 8] as [number, number] }, { k: 'L' as const, to: [16, 16] as [number, number] },
-      { k: 'L' as const, to: [8, 16] as [number, number] },
-    ], closed: true },
+  const engine = await loadEngine();
+  const fills: FixturePath[] = [
+    { start: [3, 3], segments: [{ k: 'L', to: [21, 3] }, { k: 'L', to: [21, 21] }, { k: 'L', to: [3, 21] }], closed: true },
+    { start: [8, 8], segments: [{ k: 'L', to: [16, 8] }, { k: 'L', to: [16, 16] }, { k: 'L', to: [8, 16] }], closed: true },
   ];
   const result = engine.outline([], { width: 1, cap: 'butt', join: 'miter', miterLimit: 4 }, fills, 'evenodd');
   expect(result.diagnostics).toEqual([]);
   expect(result.path).toHaveLength(2);
-  const iou = await page.evaluate(({ fills, result }) => {
-    const create = () => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 96; return canvas; };
-    const actual = create().getContext('2d')!; const expected = create().getContext('2d')!;
-    actual.scale(4, 4); expected.scale(4, 4);
-    actual.beginPath();
-    for (const contour of result.path ?? []) {
-      actual.moveTo(...contour.start);
-      for (const segment of contour.segments) actual.lineTo(...segment.to);
-      actual.closePath();
-    }
-    actual.fill();
-    expected.beginPath();
-    for (const path of fills) {
-      expected.moveTo(...path.start);
-      for (const segment of path.segments) expected.lineTo(...segment.to);
-      expected.closePath();
-    }
-    expected.fill('evenodd');
-    const x = actual.getImageData(0, 0, 96, 96).data;
-    const y = expected.getImageData(0, 0, 96, 96).data;
-    let intersection = 0; let union = 0;
-    for (let index = 3; index < x.length; index += 4) {
-      const first = x[index]! > 127; const second = y[index]! > 127;
-      if (first && second) intersection++;
-      if (first || second) union++;
-    }
-    return intersection / union;
-  }, { fills, result });
-  expect(iou).toBeGreaterThanOrEqual(0.995);
+  expect(await rasterIoU(page, result.path as FixturePath[], { fills, fillRule: 'evenodd' })).toBeGreaterThanOrEqual(0.995);
 });
 
 test('S-03 closed, reversal, dot and overlap contours match Canvas at 96 px', async ({ page }) => {
-  const wasm = readFileSync(resolve('packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm'));
-  const engine = await WasmOutlineEngine.create(wasm);
-  type FixturePath = { start: [number, number]; segments: Array<{ k: 'L'; to: [number, number] }>; closed: boolean };
+  const engine = await loadEngine();
   const line: FixturePath = { start: [3, 12], segments: [{ k: 'L', to: [21, 12] }], closed: false };
   const fixtures: Array<{ name: string; paths: FixturePath[]; fills?: FixturePath[]; cap: 'butt' | 'round'; join: 'miter' | 'round' }> = [
     { name: 'closed', paths: [{ start: [4, 4], segments: [
@@ -212,54 +208,10 @@ test('S-03 closed, reversal, dot and overlap contours match Canvas at 96 px', as
         { k: 'L', to: [10, 18] }], closed: true }], cap: 'round', join: 'round' },
   ];
   for (const fixture of fixtures) {
-    const result = engine.outline(fixture.paths, { width: 2, cap: fixture.cap, join: fixture.join, miterLimit: 4 }, fixture.fills);
+    const stroke = { width: 2, cap: fixture.cap, join: fixture.join, miterLimit: 4 };
+    const result = engine.outline(fixture.paths, stroke, fixture.fills);
     expect(result.diagnostics).toEqual([]);
-    const iou = await page.evaluate(({ result, fixture }) => {
-      const create = () => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 96; return canvas; };
-      const actual = create().getContext('2d')!; const expected = create().getContext('2d')!;
-      actual.scale(4, 4); expected.scale(4, 4);
-      actual.beginPath();
-      for (const contour of result.path ?? []) {
-        actual.moveTo(...contour.start);
-        for (const segment of contour.segments) actual.lineTo(...segment.to);
-        actual.closePath();
-      }
-      actual.fill();
-      if (fixture.fills) {
-        expected.beginPath();
-        for (const path of fixture.fills) {
-          expected.moveTo(...path.start);
-          for (const segment of path.segments) expected.lineTo(...segment.to);
-          expected.closePath();
-        }
-        expected.fill();
-      }
-      expected.lineWidth = 2; expected.lineCap = fixture.cap; expected.lineJoin = fixture.join;
-      expected.beginPath();
-      for (const path of fixture.paths) {
-        // Zero-length subpath with round caps: Canvas engines disagree (WebKit paints nothing), so the
-        // reference is the specified result, a filled disc of the stroke radius (SVG 2 / Canvas spec).
-        const zeroLength = path.segments.every(segment => segment.to[0] === path.start[0] && segment.to[1] === path.start[1]);
-        if (zeroLength && fixture.cap === 'round') {
-          const disc = new Path2D(); disc.arc(path.start[0], path.start[1], 1, 0, Math.PI * 2);
-          expected.fill(disc);
-          continue;
-        }
-        expected.moveTo(...path.start);
-        for (const segment of path.segments) expected.lineTo(...segment.to);
-        if (path.closed) expected.closePath();
-      }
-      expected.stroke();
-      const x = actual.getImageData(0, 0, 96, 96).data;
-      const y = expected.getImageData(0, 0, 96, 96).data;
-      let intersection = 0; let union = 0;
-      for (let index = 3; index < x.length; index += 4) {
-        const first = x[index]! > 127; const second = y[index]! > 127;
-        if (first && second) intersection++;
-        if (first || second) union++;
-      }
-      return intersection / union;
-    }, { result, fixture });
-    expect(iou, fixture.name).toBeGreaterThanOrEqual(0.995);
+    expect(await rasterIoU(page, result.path as FixturePath[], { paths: fixture.paths, fills: fixture.fills, stroke }), fixture.name)
+      .toBeGreaterThanOrEqual(0.995);
   }
 });

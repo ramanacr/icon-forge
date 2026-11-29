@@ -274,3 +274,151 @@ fn evenodd_fills_normalize_nested_hole_winding() {
     };
     assert!(area(&contours[0]) * area(&contours[1]) < 0.0);
 }
+
+fn cubic_point(p: [Point; 4], t: f64) -> Point {
+    let s = 1.0 - t;
+    let w = [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t];
+    Point(
+        (0..4).map(|i| w[i] * p[i].0).sum(),
+        (0..4).map(|i| w[i] * p[i].1).sum(),
+    )
+}
+
+/// Distance from `q` to a densely sampled polyline of the curve (sampling error < 1e-5).
+fn distance_to_curve(samples: &[Point], q: Point) -> f64 {
+    samples
+        .windows(2)
+        .map(|w| {
+            let (a, b) = (w[0], w[1]);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let t = (((q.0 - a.0) * dx + (q.1 - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (a.0 + t * dx - q.0).hypot(a.1 + t * dy - q.1)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// A round-cap, round-join stroke is exactly the set of points within half the width of the
+/// curve, so every outline vertex and chord midpoint must lie on that offset within tolerance.
+fn assert_round_stroke_error_bound(control: [Point; 4], tolerance: f64) {
+    let path = Subpath {
+        start: control[0],
+        segments: vec![Segment::C {
+            c1: control[1],
+            c2: control[2],
+            to: control[3],
+        }],
+        closed: false,
+    };
+    let output = outline_stroke(&[path], StrokeSpec::new(2.0, "round", "round", 4.0)).unwrap();
+    let samples: Vec<Point> = (0..=20_000)
+        .map(|i| cubic_point(control, i as f64 / 20_000.0))
+        .collect();
+    let mut worst: f64 = 0.0;
+    for contour in output.iter().filter(|contour| {
+        contour.len() > 8 // ignore sub-quantum slivers that the JSON entry point drops
+    }) {
+        for (index, a) in contour.iter().enumerate() {
+            let b = contour[(index + 1) % contour.len()];
+            for q in [*a, Point((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)] {
+                worst = worst.max((distance_to_curve(&samples, q) - 1.0).abs());
+            }
+        }
+    }
+    assert!(worst < tolerance, "max offset error {worst}");
+}
+
+#[test]
+fn curved_stroke_outline_stays_within_offset_tolerance() {
+    // S-03 cubic inflection fixture and a quadratic arch elevated to a cubic.
+    assert_round_stroke_error_bound(
+        [
+            Point(3.0, 16.0),
+            Point(4.0, 1.0),
+            Point(20.0, 23.0),
+            Point(21.0, 7.0),
+        ],
+        0.001,
+    );
+    assert_round_stroke_error_bound(
+        [
+            Point(3.0, 18.0),
+            Point(9.0, 6.666_666_666_666_667),
+            Point(15.0, 6.666_666_666_666_667),
+            Point(21.0, 18.0),
+        ],
+        0.001,
+    );
+}
+
+#[test]
+fn cusp_outline_stays_within_offset_tolerance() {
+    // B'(0.5) = 0 for this control polygon. The stroker closes the cusp with a disc around the
+    // cusp point; the exact boundary bulges past it by about 0.0025 units (0.01 px at 96 px).
+    assert_round_stroke_error_bound(
+        [
+            Point(4.0, 18.0),
+            Point(20.0, 4.0),
+            Point(4.0, 4.0),
+            Point(20.0, 18.0),
+        ],
+        0.003,
+    );
+}
+
+#[test]
+fn tiny_segments_produce_finite_single_outline() {
+    let path = Subpath {
+        start: Point(3.0, 12.0),
+        segments: vec![
+            Segment::L {
+                to: Point(11.99, 12.0),
+            },
+            Segment::L {
+                to: Point(12.0, 12.005),
+            },
+            Segment::L {
+                to: Point(12.0001, 12.005),
+            },
+            Segment::L {
+                to: Point(21.0, 5.0),
+            },
+        ],
+        closed: false,
+    };
+    for join in ["miter", "round", "bevel"] {
+        let output =
+            outline_stroke(&[path.clone()], StrokeSpec::new(2.0, "butt", join, 4.0)).unwrap();
+        assert_eq!(output.len(), 1, "{join}");
+        assert!(output
+            .iter()
+            .flatten()
+            .all(|p| p.0.is_finite() && p.1.is_finite()));
+    }
+}
+
+#[test]
+fn miter_is_kept_just_inside_the_limit_and_bevelled_just_outside() {
+    let corner = |ratio: f64| {
+        let half = (1.0 / ratio).asin();
+        Subpath {
+            start: Point(12.0 - 14.0 * half.sin(), 6.0 + 14.0 * half.cos()),
+            segments: vec![
+                Segment::L {
+                    to: Point(12.0, 6.0),
+                },
+                Segment::L {
+                    to: Point(12.0 + 14.0 * half.sin(), 6.0 + 14.0 * half.cos()),
+                },
+            ],
+            closed: false,
+        }
+    };
+    let tip = |ratio: f64| {
+        let output =
+            outline_stroke(&[corner(ratio)], StrokeSpec::new(1.5, "butt", "miter", 4.0)).unwrap();
+        bounds(&output).1
+    };
+    // Miter length is ratio * width / 2 beyond the corner along the bisector.
+    assert!((tip(3.92) - (6.0 - 3.92 * 0.75)).abs() < 0.002);
+    assert!(tip(4.08) > 5.5);
+}

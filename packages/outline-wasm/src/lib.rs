@@ -33,8 +33,19 @@ impl Segment {
     }
 }
 
+/// Geometry is stroked at this magnification. Tiny-skia's stroker places quadratic offset curves
+/// within `1 / (4 * res_scale)` and approximates round caps and joins (conics) within 0.25 path
+/// units; at 256x both bounds are below 0.001 icon units (the canonical quantum).
+const STROKE_SCALE: f64 = 256.0;
+/// Stroker resolution; tightens the offset-curve tolerance a further 4x.
+const STROKE_RES_SCALE: f32 = 4.0;
+/// Maximum distance, in icon units, between a curve and its flattened chords.
+const FLATTEN_TOLERANCE: f64 = 0.0005;
+/// Upper bound on chords per curve so huge coordinates cannot exhaust memory.
+const MAX_CURVE_STEPS: usize = 1024;
+
 impl Subpath {
-    fn to_path(&self, close: bool) -> Result<Option<Path>, &'static str> {
+    fn to_path(&self, close: bool, scale: f64) -> Result<Option<Path>, &'static str> {
         if !self.start.0.is_finite()
             || !self.start.1.is_finite()
             || self.segments.iter().flat_map(Segment::points).any(|p| {
@@ -42,13 +53,18 @@ impl Subpath {
                     || !p.1.is_finite()
                     || !(p.0 - self.start.0).is_finite()
                     || !(p.1 - self.start.1).is_finite()
-                    || (p.0 - self.start.0).abs() > f32::MAX as f64
-                    || (p.1 - self.start.1).abs() > f32::MAX as f64
+                    || ((p.0 - self.start.0) * scale).abs() > f32::MAX as f64
+                    || ((p.1 - self.start.1) * scale).abs() > f32::MAX as f64
             })
         {
             return Err("outline.invalid-path");
         }
-        let local = |p: Point| ((p.0 - self.start.0) as f32, (p.1 - self.start.1) as f32);
+        let local = |p: Point| {
+            (
+                ((p.0 - self.start.0) * scale) as f32,
+                ((p.1 - self.start.1) * scale) as f32,
+            )
+        };
         let mut builder = PathBuilder::new();
         builder.move_to(0.0, 0.0);
         for segment in &self.segments {
@@ -98,10 +114,10 @@ impl StrokeSpec {
         }
     }
 
-    fn to_skia(&self) -> Result<Stroke, &'static str> {
+    fn to_skia(&self, scale: f64) -> Result<Stroke, &'static str> {
         if !self.width.is_finite()
             || self.width <= 0.0
-            || self.width > f32::MAX as f64
+            || self.width * scale > f32::MAX as f64
             || !self.miter_limit.is_finite()
             || self.miter_limit <= 0.0
         {
@@ -120,7 +136,7 @@ impl StrokeSpec {
             _ => return Err("outline.invalid-stroke"),
         };
         Ok(Stroke {
-            width: self.width as f32,
+            width: (self.width * scale) as f32,
             miter_limit: self.miter_limit as f32,
             line_cap,
             line_join,
@@ -145,41 +161,67 @@ fn sample_cubic(a: Point, b: Point, c: Point, d: Point, t: f64) -> Point {
     )
 }
 
-fn flatten(path: &tiny_skia_path::Path, origin: Point) -> Vec<Vec<[f64; 2]>> {
+fn second_difference(a: Point, b: Point, c: Point) -> f64 {
+    (a.0 - 2.0 * b.0 + c.0).hypot(a.1 - 2.0 * b.1 + c.1)
+}
+
+/// Chord count whose flattening error is at most `tolerance` for a curve whose second
+/// derivative is bounded by `second` (uniform steps: error <= |B''| h^2 / 8).
+fn curve_steps(second: f64, tolerance: f64) -> usize {
+    let steps = (second / (8.0 * tolerance)).sqrt().ceil();
+    if steps.is_finite() {
+        (steps as usize).clamp(1, MAX_CURVE_STEPS)
+    } else {
+        MAX_CURVE_STEPS
+    }
+}
+
+/// Converts a path in `scale`-magnified local coordinates back to icon units, flattening
+/// curves adaptively to `FLATTEN_TOLERANCE`.
+fn flatten(path: &tiny_skia_path::Path, origin: Point, scale: f64) -> Vec<Vec<[f64; 2]>> {
+    let tolerance = FLATTEN_TOLERANCE * scale;
     let mut contours = Vec::new();
-    let mut contour = Vec::new();
+    let mut contour: Vec<[f64; 2]> = Vec::new();
     let mut current = Point(0.0, 0.0);
+    let emit = |contour: &mut Vec<[f64; 2]>, p: Point| {
+        contour.push([origin.0 + p.0 / scale, origin.1 + p.1 / scale]);
+    };
+    let point = |p: tiny_skia_path::Point| Point(p.x as f64, p.y as f64);
     for segment in path.segments() {
         match segment {
             PathSegment::MoveTo(p) => {
                 if contour.len() >= 3 {
-                    contours.push(contour);
+                    contours.push(std::mem::take(&mut contour));
                 }
-                contour = vec![[origin.0 + p.x as f64, origin.1 + p.y as f64]];
-                current = Point(p.x as f64, p.y as f64);
+                contour.clear();
+                current = point(p);
+                emit(&mut contour, current);
             }
             PathSegment::LineTo(p) => {
-                current = Point(p.x as f64, p.y as f64);
-                contour.push([origin.0 + current.0, origin.1 + current.1]);
+                current = point(p);
+                emit(&mut contour, current);
             }
             PathSegment::QuadTo(c, p) => {
-                let start = current;
-                let control = Point(c.x as f64, c.y as f64);
-                let end = Point(p.x as f64, p.y as f64);
-                for step in 1..=16 {
-                    let point = sample_quadratic(start, control, end, step as f64 / 16.0);
-                    contour.push([origin.0 + point.0, origin.1 + point.1]);
+                let (start, control, end) = (current, point(c), point(p));
+                // |B''| = 2 |P0 - 2 P1 + P2|
+                let steps = curve_steps(2.0 * second_difference(start, control, end), tolerance);
+                for step in 1..=steps {
+                    let sample = sample_quadratic(start, control, end, step as f64 / steps as f64);
+                    emit(&mut contour, sample);
                 }
                 current = end;
             }
             PathSegment::CubicTo(c1, c2, p) => {
-                let start = current;
-                let first = Point(c1.x as f64, c1.y as f64);
-                let second = Point(c2.x as f64, c2.y as f64);
-                let end = Point(p.x as f64, p.y as f64);
-                for step in 1..=16 {
-                    let point = sample_cubic(start, first, second, end, step as f64 / 16.0);
-                    contour.push([origin.0 + point.0, origin.1 + point.1]);
+                let (start, first, second, end) = (current, point(c1), point(c2), point(p));
+                // |B''| <= 6 max(|P0 - 2 P1 + P2|, |P1 - 2 P2 + P3|)
+                let bound = 6.0
+                    * second_difference(start, first, second)
+                        .max(second_difference(first, second, end));
+                let steps = curve_steps(bound, tolerance);
+                for step in 1..=steps {
+                    let sample =
+                        sample_cubic(start, first, second, end, step as f64 / steps as f64);
+                    emit(&mut contour, sample);
                 }
                 current = end;
             }
@@ -187,8 +229,12 @@ fn flatten(path: &tiny_skia_path::Path, origin: Point) -> Vec<Vec<[f64; 2]>> {
                 if contour.len() >= 3 {
                     contours.push(std::mem::take(&mut contour));
                 }
+                contour.clear();
             }
         }
+    }
+    if contour.len() >= 3 {
+        contours.push(contour);
     }
     contours
 }
@@ -201,16 +247,16 @@ pub fn outline_stroke(
     if !style.dash.is_empty() {
         return Err("font.dash-unsupported");
     }
-    let stroke = style.to_skia()?;
+    let stroke = style.to_skia(STROKE_SCALE)?;
     let mut result: Vec<Vec<[f64; 2]>> = Vec::new();
     for path in paths {
-        let Some(source) = path.to_path(path.closed)? else {
+        let Some(source) = path.to_path(path.closed, STROKE_SCALE)? else {
             continue;
         };
-        let Some(stroked) = source.stroke(&stroke, 1.0) else {
+        let Some(stroked) = source.stroke(&stroke, STROKE_RES_SCALE) else {
             continue;
         };
-        let contours = flatten(&stroked, path.start);
+        let contours = flatten(&stroked, path.start, STROKE_SCALE);
         let mut overlay = FloatOverlay::<[f64; 2], i64>::from_subj_and_clip(&result, &contours);
         result = overlay
             .overlay(OverlayRule::Union, FillRule::NonZero)
@@ -248,8 +294,8 @@ fn outline_icon(input: OutlineRequest) -> Result<Vec<Vec<Point>>, &'static str> 
         if !path.closed {
             return Err("outline.invalid-fill");
         }
-        if let Some(source) = path.to_path(true)? {
-            filled.extend(flatten(&source, path.start));
+        if let Some(source) = path.to_path(true, 1.0)? {
+            filled.extend(flatten(&source, path.start, 1.0));
         }
     }
     let empty: Vec<Vec<[f64; 2]>> = Vec::new();

@@ -97,7 +97,7 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 
 | ID | Title | Spec refs | Acceptance criteria | Key files | Dep |
 | --- | --- | --- | --- | --- | --- |
-| WU-09 | Compiler golden sets + CLI/browser manifest parity | `FC` Compiler, Parity scenario; `CE` Determinism; `AC` Parity gate | Golden projects: 1-icon minimal, 24-icon outline, filled, duotone, tokenized colours, Unicode names, ordering; SVG + sprite hashes identical in Node and 3 engines; `iconforge compile --check` against a browser-produced build | `packages/compiler-core`, `tests/parity`, `apps/cli` | WU-02 |
+| WU-09 (DONE) | Compiler golden sets + CLI/browser manifest parity | `FC` Compiler, Parity scenario; `CE` Determinism; `AC` Parity gate | Golden projects: 1-icon minimal, 24-icon outline, filled, duotone, tokenized colours, Unicode names, ordering; SVG + sprite hashes identical in Node and 3 engines; `iconforge compile --check` against a browser-produced build | `packages/compiler-core`, `tests/parity`, `apps/cli` | WU-02 |
 
 ### Phase 2 — import and security
 

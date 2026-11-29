@@ -1,0 +1,172 @@
+{
+  "minimal-1-icon": {
+    "web-svg": {
+      "manifestSha256": "1d9b215ef8c08c10335eef584b0499f0ff8fc2489c1f17d5cf53b826505376a4",
+      "artifacts": {
+        "box.svg": "06ac60b0b64d56ed08fb6d8ea841f40deec06d6ec5f2d3fae2ff1b08d5a23074"
+      }
+    },
+    "web-sprite": {
+      "manifestSha256": "02cfe19f3ffccd77561f079f58a90b1d33cd848650ebf8883862d40428f50236",
+      "artifacts": {
+        "sprite.svg": "c7d6e9bd4f23af94383d0e138ec203ebabe0659bbd92c4663a348243aaaec354",
+        "usage.html": "33f88a4642d1a386ed1842ed1eb3c4127b99f7562cc87baa1f304c790d510143"
+      }
+    }
+  },
+  "outline-24": {
+    "web-svg": {
+      "manifestSha256": "89264ad8434c5b955d0d160f14453243535f3e6f8fdcacf8e12c564b9c0cc182",
+      "artifacts": {
+        "icon-00.svg": "cee24ff8a17dd2b41342616d58888f9b90f452e1d9400f1ff88f73ed89958896",
+        "icon-01.svg": "088dba8ba2d9d53d6f23e3dd5aacfcd2073e1c42b6e98fd037828d33ed97b88b",
+        "icon-02.svg": "46c85cca083fc0d371334c16e80fa220559501ef26b15e04b8b7882b78a24bad",
+        "icon-03.svg": "24a19582132c7aef22735a72303d478597183e031e75d9b3b42b46828fce05cd",
+        "icon-04.svg": "a6ee876da27c73cd18e491758749d102585808e46879b4a99d949f8433c282d6",
+        "icon-05.svg": "cee24ff8a17dd2b41342616d58888f9b90f452e1d9400f1ff88f73ed89958896",
+        "icon-06.svg": "088dba8ba2d9d53d6f23e3dd5aacfcd2073e1c42b6e98fd037828d33ed97b88b",
+        "icon-07.svg": "46c85cca083fc0d371334c16e80fa220559501ef26b15e04b8b7882b78a24bad",
+        "icon-08.svg": "24a19582132c7aef22735a72303d478597183e031e75d9b3b42b46828fce05cd",
+        "icon-09.svg": "a6ee876da27c73cd18e491758749d102585808e46879b4a99d949f8433c282d6",
+        "icon-10.svg": "cee24ff8a17dd2b41342616d58888f9b90f452e1d9400f1ff88f73ed89958896",
+        "icon-11.svg": "088dba8ba2d9d53d6f23e3dd5aacfcd2073e1c42b6e98fd037828d33ed97b88b",
+        "icon-12.svg": "46c85cca083fc0d371334c16e80fa220559501ef26b15e04b8b7882b78a24bad",
+        "icon-13.svg": "24a19582132c7aef22735a72303d478597183e031e75d9b3b42b46828fce05cd",
+        "icon-14.svg": "a6ee876da27c73cd18e491758749d102585808e46879b4a99d949f8433c282d6",
+        "icon-15.svg": "cee24ff8a17dd2b41342616d58888f9b90f452e1d9400f1ff88f73ed89958896",
+        "icon-16.svg": "088dba8ba2d9d53d6f23e3dd5aacfcd2073e1c42b6e98fd037828d33ed97b88b",
+        "icon-17.svg": "46c85cca083fc0d371334c16e80fa220559501ef26b15e04b8b7882b78a24bad",
+        "icon-18.svg": "24a19582132c7aef22735a72303d478597183e031e75d9b3b42b46828fce05cd",
+        "icon-19.svg": "a6ee876da27c73cd18e491758749d102585808e46879b4a99d949f8433c282d6",
+        "icon-20.svg": "cee24ff8a17dd2b41342616d58888f9b90f452e1d9400f1ff88f73ed89958896",
+        "icon-21.svg": "088dba8ba2d9d53d6f23e3dd5aacfcd2073e1c42b6e98fd037828d33ed97b88b",
+        "icon-22.svg": "46c85cca083fc0d371334c16e80fa220559501ef26b15e04b8b7882b78a24bad",
+        "icon-23.svg": "24a19582132c7aef22735a72303d478597183e031e75d9b3b42b46828fce05cd"
+      }
+    },
+    "web-svg-2": {
+      "manifestSha256": "4e61757f2719ca362d70e422506c57a795bf9b0b01ca6e1f01098c67d25f329a",
+      "artifacts": {
+        "icon-00.svg": "0f53a52c3aa8aeef29b3daa002b2e3cf15ba1abe766faf91a9e7ef1fcb9ae71c",
+        "icon-01.svg": "9e406e2dfdd48906f37a5ebf93f2397a7e998060d4960420ce86d4523fa6e3a1",
+        "icon-02.svg": "5b11f387dd5b025770c15e7938b3872bb58410c7045008a2d12059af16c437fe",
+        "icon-03.svg": "817df76ec6393ea2fe3012b57d6a746be696668c22c321e4cf8b42ddaa5133e8",
+        "icon-04.svg": "ea624e6615e600200b4e7655e62d74e622164e214ff66da9ab19f38f0af1f51a",
+        "icon-05.svg": "0f53a52c3aa8aeef29b3daa002b2e3cf15ba1abe766faf91a9e7ef1fcb9ae71c",
+        "icon-06.svg": "9e406e2dfdd48906f37a5ebf93f2397a7e998060d4960420ce86d4523fa6e3a1",
+        "icon-07.svg": "5b11f387dd5b025770c15e7938b3872bb58410c7045008a2d12059af16c437fe",
+        "icon-08.svg": "817df76ec6393ea2fe3012b57d6a746be696668c22c321e4cf8b42ddaa5133e8",
+        "icon-09.svg": "ea624e6615e600200b4e7655e62d74e622164e214ff66da9ab19f38f0af1f51a",
+        "icon-10.svg": "0f53a52c3aa8aeef29b3daa002b2e3cf15ba1abe766faf91a9e7ef1fcb9ae71c",
+        "icon-11.svg": "9e406e2dfdd48906f37a5ebf93f2397a7e998060d4960420ce86d4523fa6e3a1",
+        "icon-12.svg": "5b11f387dd5b025770c15e7938b3872bb58410c7045008a2d12059af16c437fe",
+        "icon-13.svg": "817df76ec6393ea2fe3012b57d6a746be696668c22c321e4cf8b42ddaa5133e8",
+        "icon-14.svg": "ea624e6615e600200b4e7655e62d74e622164e214ff66da9ab19f38f0af1f51a",
+        "icon-15.svg": "0f53a52c3aa8aeef29b3daa002b2e3cf15ba1abe766faf91a9e7ef1fcb9ae71c",
+        "icon-16.svg": "9e406e2dfdd48906f37a5ebf93f2397a7e998060d4960420ce86d4523fa6e3a1",
+        "icon-17.svg": "5b11f387dd5b025770c15e7938b3872bb58410c7045008a2d12059af16c437fe",
+        "icon-18.svg": "817df76ec6393ea2fe3012b57d6a746be696668c22c321e4cf8b42ddaa5133e8",
+        "icon-19.svg": "ea624e6615e600200b4e7655e62d74e622164e214ff66da9ab19f38f0af1f51a",
+        "icon-20.svg": "0f53a52c3aa8aeef29b3daa002b2e3cf15ba1abe766faf91a9e7ef1fcb9ae71c",
+        "icon-21.svg": "9e406e2dfdd48906f37a5ebf93f2397a7e998060d4960420ce86d4523fa6e3a1",
+        "icon-22.svg": "5b11f387dd5b025770c15e7938b3872bb58410c7045008a2d12059af16c437fe",
+        "icon-23.svg": "817df76ec6393ea2fe3012b57d6a746be696668c22c321e4cf8b42ddaa5133e8"
+      }
+    },
+    "web-sprite": {
+      "manifestSha256": "1c7a9a71c4a4c9ea3a46bf4d88491e76458e62d9a9f8e7f7b8bdf810904e8d2e",
+      "artifacts": {
+        "sprite.svg": "4c5eac276895a8b92be70af920250f9aff23aa5237099a439891c0e6493faa05",
+        "usage.html": "fe28715074377f2c774adfbe78999504a235571d1fb64ac637eca2dce67e2dec"
+      }
+    }
+  },
+  "filled": {
+    "web-svg": {
+      "manifestSha256": "c6d2fdb4ea1e7a72b1d370a03e9e4ed9622b6dd7d3d4a9841199c6e98a077f1e",
+      "artifacts": {
+        "badge.svg": "415150e593990f8484fe7eee97893107d75a5e084c230780fe4c5d1eaacc2208",
+        "heart.svg": "b713ba435c4b8246b9a48bf1a3a2232edd369906ce6a01c4d6d74c3a61ddabf6",
+        "square.svg": "ebf1528053f8324beb7ff8ebeb0142ca7c425278d95f94f43ed5b52b35f0175a"
+      }
+    },
+    "web-svg-p0": {
+      "manifestSha256": "b88e0a3d0599a7c92782509430c58abe4e1fd08234b1eec7c8266373fcd29cb3",
+      "artifacts": {
+        "badge.svg": "415150e593990f8484fe7eee97893107d75a5e084c230780fe4c5d1eaacc2208",
+        "heart.svg": "702d73b271f2a5d62a8598aa22c8d044b51e5967b8c7896437c72f64d4aa2c33",
+        "square.svg": "5997de20cac87b2b4c67895845d3cbd284f3e8a07d6ea4f9a170c4ce88fc439e"
+      }
+    },
+    "web-sprite": {
+      "manifestSha256": "3c2211ffab6160e4b9ce9279e94a20482b80d093ee9a0dabaeee3fe94e07c8ac",
+      "artifacts": {
+        "sprite.svg": "a313083ff46cb3f1f4bd7b470bf270891cd52a0db0e5d5f4dd0950f6528eb910",
+        "usage.html": "9ebc5fc14c7c3b23367f2fbe8b7237b606b3d96794678acd8bec118c6ebd3b20"
+      }
+    }
+  },
+  "duotone": {
+    "web-svg": {
+      "manifestSha256": "e71e85a10c672d10d2e8b73209c96792c563f794f57d044e81420c9bb004bfb8",
+      "artifacts": {
+        "layers.svg": "f85da6dc7c5478facd2cc366a69bea4966943dc2a3087982c1d05fdaccac6b31"
+      }
+    },
+    "web-sprite": {
+      "manifestSha256": "4d3b1d3384f86283288c0094039b996972ff0f80fd3d5377f08b719940ab6033",
+      "artifacts": {
+        "sprite.svg": "71635977dfaa934f7f1c43a3fd8a9a78978c1f99ae7701ca016def73a44d6b85",
+        "usage.html": "cbddfd93fc35ca400a3ae6ade145a0c4e93df77cfc29123673332fe52dd95571"
+      }
+    }
+  },
+  "tokenized-colors": {
+    "web-svg": {
+      "manifestSha256": "7d9340acdbed2a184242daff76487f61b7f26894fde9a9f51e1a1927e5bbb4ff",
+      "artifacts": {
+        "palette.svg": "fb81a7f6c71e272ad1549e085ab0d78074989ac8e761adb620cc057e9961f0a2"
+      }
+    },
+    "web-svg-tokens": {
+      "manifestSha256": "b92a6afa5bb43c3534c3ac4248f766b349634bea56465abf1c5e120fe477a20f",
+      "artifacts": {
+        "palette.svg": "8bc573aa03332872edfae4d4227bfd9ec8ac6dd1907497f061220fc09e3ad991"
+      }
+    },
+    "web-svg-resolved": {
+      "manifestSha256": "111f871f14a8a1d78cbf2b71e2bcc1923544f12becac6d66577349c2c30ff64b",
+      "artifacts": {
+        "palette.svg": "b3820020b3dca48519bd2f1bfaab1ccbd1d4bcc99ceea29e517f3d6710ccbe39"
+      }
+    },
+    "web-sprite": {
+      "manifestSha256": "b266a2752ba8ebea5f1f549d2e4e26ad282a563365759d7fc22825de622b0509",
+      "artifacts": {
+        "sprite.svg": "625bffe9dd8f368c3de7d5e9d0003bf817080de8803423848df0998f041abbbe",
+        "usage.html": "caf6ce522ae5a82df664860785b62dd01bdbc29c985d659ecafdcf56413081b9"
+      }
+    }
+  },
+  "unicode-names-ordering": {
+    "web-svg": {
+      "manifestSha256": "0341b759caa4322b59e0a676ee52bbc352d2cd6ef63ad7729e4f3e4f728d0a24",
+      "artifacts": {
+        "a-1.svg": "1b56c9b2034474180618e74a62e2b69726a8f578e01c468b0d499ecf29c4bc82",
+        "a-b.svg": "ebc8ab309720bb139435f0401e61c701c97d9ed95d756b8cf9dafd3fc7edf5c5",
+        "a1.svg": "7345cc78fd6b4f665e719eacb76c134623901a11ff00f8cf4c4ecdd1e403c024",
+        "ab.svg": "2f9e45fd78384a27c61ee8f595b9c8ed9c04c5f1bdd0637cd8a6b105007bfa9f",
+        "cafe.svg": "61a880a09c35bdc0e919634471e77788fbd85400b36189c4145405088d21b89f",
+        "nihongo.svg": "e71a5f3b770419cbe21285d8745d5b7baa68750faf818bdfd3cbaf37e355e506",
+        "zeta.svg": "e5fcd9a2f80a072689c2d6b12d9de96cb45a8b261ea204d4e8c8f594e33bf692"
+      }
+    },
+    "web-sprite": {
+      "manifestSha256": "2eb6ef2b87e5d5f37f8d9244f4b0453c393321076f7f884e99786e4614ccb4de",
+      "artifacts": {
+        "sprite.svg": "f66a087cdb4e433f6f6f1e14ce37d5b005fe3df8a7857b8d17561e3efeb79e4e",
+        "usage.html": "93cdb35a677bd6e92274cb1fa6d0d75b1ed9307b2a49f459daf05079b1009036"
+      }
+    }
+  }
+}

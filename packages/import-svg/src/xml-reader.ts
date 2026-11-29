@@ -1,4 +1,5 @@
 import { SaxesParser } from 'saxes';
+import { locateError, type SourcePosition } from './errors.js';
 
 export interface SvgElement {
   name: string;
@@ -33,6 +34,14 @@ export function resolveImportLimits(requested: Partial<ImportLimits> = {}): Impo
   return resolved;
 }
 
+/** Start-tag positions of parsed elements (kept outside the data-only AST; copied by `use` expansion). */
+export const elementPositions = new WeakMap<SvgElement, SourcePosition>();
+
+/** Run `action` and attach `node`'s source position to any failure it raises. */
+export function atElement<T>(node: SvgElement, action: () => T): T {
+  try { return action(); } catch (error) { throw locateError(error, elementPositions.get(node)); }
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -45,12 +54,17 @@ export function readSvgXml(source: string, requestedLimits: Partial<ImportLimits
   let root: SvgElement | null = null;
   const stack: SvgElement[] = [];
   let count = 0;
+  let tagStart: SourcePosition = { line: 1, column: 1 };
+  parser.on('opentagstart', tag => { tagStart = { line: parser.line, column: parser.column - tag.name.length - 1 }; });
   parser.on('doctype', () => { throw new TypeError('import.doctype'); });
   parser.on('processinginstruction', () => { throw new TypeError('import.processing-instruction'); });
   parser.on('cdata', () => { throw new TypeError('import.cdata'); });
   parser.on('text', value => { if (value.trim()) throw new TypeError('import.text-unsupported'); });
   parser.on('error', () => { throw new TypeError('import.xml-invalid'); });
   parser.on('opentag', tag => {
+    try { openTag(tag); } catch (error) { throw locateError(error, tagStart); }
+  });
+  const openTag = (tag: Parameters<Parameters<typeof parser.on<'opentag'>>[1]>[0]): void => {
     if (++count > limits.elements) throw new TypeError('import.element-limit');
     if (stack.length >= limits.nesting) throw new TypeError('import.depth-limit');
     if (tag.uri !== '' && tag.uri !== SVG_NS) throw new TypeError('import.namespace');
@@ -65,13 +79,16 @@ export function readSvgXml(source: string, requestedLimits: Partial<ImportLimits
       attributes[attribute.name] = attribute.value;
     }
     const node: SvgElement = { name: tag.local, attributes, children: [] };
+    elementPositions.set(node, tagStart);
     if (stack.length) stack.at(-1)!.children.push(node);
     else if (!root) root = node;
     else throw new TypeError('import.multiple-roots');
     stack.push(node);
-  });
+  };
   parser.on('closetag', () => { stack.pop(); });
-  parser.write(source).close();
+  try { parser.write(source).close(); } catch (error) {
+    throw locateError(error, { line: parser.line, column: parser.column + 1 });
+  }
   const document = root as SvgElement | null;
   if (!document || document.name !== 'svg') throw new TypeError('import.invalid-root');
   return document;

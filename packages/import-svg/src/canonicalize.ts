@@ -3,6 +3,8 @@ import { dHypot, dSinCosDegrees, dTanDegrees, quantize, quantizeMatrix, type Ico
 import colorName from 'color-name';
 import type { SvgElement } from './xml-reader.js';
 import { canonicalizePathData } from './path-data.js';
+import { atElement } from './xml-reader.js';
+import { IDENTITY, multiply, paintedExtent, viewBoxMatrix } from './viewport.js';
 
 export interface CanonicalizeOptions {
   iconId: UUID;
@@ -34,13 +36,16 @@ interface Style {
 const COMMON = ['id', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
   'stroke-miterlimit', 'stroke-dasharray', 'fill-opacity', 'stroke-opacity', 'opacity', 'transform', 'fill-rule'];
 const GEOMETRY: Record<string, string[]> = {
-  svg: ['viewBox', 'width', 'height'], g: [], symbol: [], 'use-instance': ['x', 'y'],
+  svg: ['viewBox', 'width', 'height', 'x', 'y', 'preserveAspectRatio'], g: [],
+  symbol: ['viewBox', 'preserveAspectRatio'], 'use-instance': ['x', 'y', 'width', 'height'],
   rect: ['x', 'y', 'width', 'height', 'rx', 'ry'], circle: ['cx', 'cy', 'r'],
   ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x1', 'y1', 'x2', 'y2'],
   polyline: ['points'], polygon: ['points'], path: ['d'],
 };
 const NUMBERS = /[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/g;
-const IDENTITY: MatrixV1 = [1, 0, 0, 1, 0, 0];
+const ROOT = ['viewBox', 'width', 'height', 'preserveAspectRatio'];
+
+interface Viewport { width: number; height: number; diagonal: number }
 
 function num(value: string | undefined, fallback = 0): number {
   return value === undefined ? fallback : quantize(Number(value));
@@ -163,12 +168,6 @@ function styled(parent: Style, attributes: Record<string, string>, diagonal: num
     strokeOpacity, strokeWidth, cap, join, miterLimit, ...(dash ? { dash } : {}) };
 }
 
-function multiply(a: MatrixV1, b: MatrixV1): MatrixV1 {
-  return [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
-    a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
-    a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
-}
-
 function transform(value: string | undefined): MatrixV1 | undefined {
   if (value === undefined) return undefined;
   let result: MatrixV1 = IDENTITY;
@@ -232,29 +231,69 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     stroke: { kind: 'none' }, strokeOpacity: 1,
     fillRule: 'nonzero', strokeWidth: 1, cap: 'butt', join: 'miter', miterLimit: 4 };
   let arcConverted = false;
-  const convert = (element: SvgElement, inherited: Style): SceneNodeV1 | null => {
+  const convert = (element: SvgElement, inherited: Style, viewport: Viewport,
+    useSize?: { width?: string | undefined; height?: string | undefined }): SceneNodeV1 | null =>
+    atElement(element, () => convertElement(element, inherited, viewport, useSize));
+  const convertElement = (element: SvgElement, inherited: Style, viewport: Viewport,
+    useSize?: { width?: string | undefined; height?: string | undefined }): SceneNodeV1 | null => {
     if (element.name === 'defs') return null;
-    if (element.name === 'svg') throw new TypeError('import.nested-svg-unsupported');
+    // A symbol renders only through `use`; a nested `svg` establishes a new viewport.
+    if (element.name === 'symbol' && !useSize) return null;
     const allowed = GEOMETRY[element.name];
     if (!allowed) throw new TypeError('import.element-unsupported');
     for (const attribute of Object.keys(element.attributes)) {
       if (!COMMON.includes(attribute) && !allowed.includes(attribute)) throw new TypeError('import.attribute-unsupported');
     }
-    const style = styled(inherited, element.attributes, viewportDiagonal, options.tokenPaint);
+    const style = styled(inherited, element.attributes, viewport.diagonal, options.tokenPaint);
     const matrix = transform(element.attributes.transform);
     const base = { id: options.nextNodeId(), visible: true, locked: false,
       ...(element.attributes.id ? { name: element.attributes.id } : {}),
       ...(element.attributes.opacity === undefined ? {} : { opacity: num(element.attributes.opacity) }),
       ...(matrix ? { transform: matrix } : {}) };
     if (base.opacity !== undefined && (base.opacity < 0 || base.opacity > 1)) throw new TypeError('import.opacity-unsupported');
-    if (element.name === 'g' || element.name === 'symbol' || element.name === 'use-instance') {
-      if (element.name === 'symbol' && element.attributes.viewBox !== undefined) throw new TypeError('import.symbol-viewbox-unsupported');
-      const children = element.children.map(child => convert(child, style)).filter((node): node is SceneNodeV1 => node !== null);
-      if (element.name === 'use-instance') {
-        const placement: MatrixV1 = [1, 0, 0, 1,
-          length(element.attributes.x, viewportWidth), length(element.attributes.y, viewportHeight)];
-        base.transform = quantizeMatrix(multiply(base.transform ?? IDENTITY, placement));
+    if (element.name === 'svg' || element.name === 'symbol') {
+      const a = element.attributes;
+      const svgLength = (value: string | undefined, scale: number): number => length(value?.replace(/px$/, ''), scale);
+      const width = svgLength(useSize?.width ?? (element.name === 'svg' ? a.width : undefined) ?? '100%', viewport.width);
+      const height = svgLength(useSize?.height ?? (element.name === 'svg' ? a.height : undefined) ?? '100%', viewport.height);
+      if (width < 0 || height < 0) throw new TypeError('import.geometry-invalid');
+      if (width === 0 || height === 0) return null;
+      const x = element.name === 'svg' ? length(a.x, viewport.width) : 0;
+      const y = element.name === 'svg' ? length(a.y, viewport.height) : 0;
+      const box = a.viewBox === undefined ? [0, 0, width, height] : list(a.viewBox);
+      if (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0) throw new TypeError('import.viewbox-invalid');
+      const mapping = a.viewBox === undefined ? [1, 0, 0, 1, x, y] as MatrixV1
+        : viewBoxMatrix(box, x, y, width, height, a.preserveAspectRatio);
+      const inner: Viewport = { width: box[2]!, height: box[3]!, diagonal: dHypot(box[2]!, box[3]!) / Math.SQRT2 };
+      const children = element.children.map(child => convert(child, style, inner))
+        .filter((node): node is SceneNodeV1 => node !== null);
+      // Nested viewports clip to their viewport rectangle; content must not depend on that clip.
+      const visible = { minX: (x - mapping[4]) / mapping[0], minY: (y - mapping[5]) / mapping[3],
+        maxX: (x + width - mapping[4]) / mapping[0], maxY: (y + height - mapping[5]) / mapping[3] };
+      for (const child of children) {
+        const extent = paintedExtent(child);
+        if (extent && (extent.minX < visible.minX - 1e-3 || extent.minY < visible.minY - 1e-3
+          || extent.maxX > visible.maxX + 1e-3 || extent.maxY > visible.maxY + 1e-3)) {
+          throw new TypeError('import.viewport-overflow');
+        }
       }
+      return { ...base, transform: quantizeMatrix(multiply(base.transform ?? IDENTITY, mapping)), type: 'group', children };
+    }
+    if (element.name === 'g' || element.name === 'use-instance') {
+      if (element.name === 'use-instance') {
+        const target = element.children[0]!;
+        const sized = element.attributes.width !== undefined || element.attributes.height !== undefined;
+        if (sized && target.name !== 'symbol' && target.name !== 'svg') throw new TypeError('import.attribute-unsupported');
+        const placement: MatrixV1 = [1, 0, 0, 1,
+          length(element.attributes.x, viewport.width), length(element.attributes.y, viewport.height)];
+        base.transform = quantizeMatrix(multiply(base.transform ?? IDENTITY, placement));
+        const child = target.name === 'symbol' || target.name === 'svg'
+          ? convert(target, style, viewport, { width: element.attributes.width, height: element.attributes.height })
+          : convert(target, style, viewport);
+        return { ...base, type: 'group', children: child ? [child] : [] };
+      }
+      const children = element.children.map(child => convert(child, style, viewport))
+        .filter((node): node is SceneNodeV1 => node !== null);
       return { ...base, type: 'group', children };
     }
     if (element.children.length) throw new TypeError('import.element-children');
@@ -262,30 +301,30 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
       ...(style.stroke.kind === 'none' ? {} : { stroke: stroke(style) }) };
     if (element.name === 'rect') {
       const a = element.attributes;
-      const rx = length(a.rx, viewportWidth, length(a.ry, viewportHeight));
-      const ry = length(a.ry, viewportHeight, rx);
-      const width = length(a.width, viewportWidth);
-      const height = length(a.height, viewportHeight);
+      const rx = length(a.rx, viewport.width, length(a.ry, viewport.height));
+      const ry = length(a.ry, viewport.height, rx);
+      const width = length(a.width, viewport.width);
+      const height = length(a.height, viewport.height);
       if (width < 0 || height < 0 || rx < 0 || ry < 0) {
         throw new TypeError('import.geometry-invalid');
       }
       const clampedRx = rx > width / 2 ? Math.floor(width * 500) / 1000 : rx;
       const clampedRy = ry > height / 2 ? Math.floor(height * 500) / 1000 : ry;
-      return { ...base, type: 'rect', x: length(a.x, viewportWidth), y: length(a.y, viewportHeight), width, height,
+      return { ...base, type: 'rect', x: length(a.x, viewport.width), y: length(a.y, viewport.height), width, height,
         rx: clampedRx, ry: clampedRy, ...fills };
     }
     if (element.name === 'circle' || element.name === 'ellipse') {
       const a = element.attributes;
-      const rx = element.name === 'circle' ? length(a.r, viewportDiagonal) : length(a.rx, viewportWidth);
-      const ry = element.name === 'circle' ? rx : length(a.ry, viewportHeight);
+      const rx = element.name === 'circle' ? length(a.r, viewport.diagonal) : length(a.rx, viewport.width);
+      const ry = element.name === 'circle' ? rx : length(a.ry, viewport.height);
       if (rx < 0 || ry < 0) throw new TypeError('import.geometry-invalid');
-      return { ...base, type: 'ellipse', cx: length(a.cx, viewportWidth), cy: length(a.cy, viewportHeight),
+      return { ...base, type: 'ellipse', cx: length(a.cx, viewport.width), cy: length(a.cy, viewport.height),
         rx, ry, ...fills };
     }
     if (element.name === 'line') {
       const a = element.attributes;
-      return { ...base, type: 'line', x1: length(a.x1, viewportWidth), y1: length(a.y1, viewportHeight),
-        x2: length(a.x2, viewportWidth), y2: length(a.y2, viewportHeight), stroke: stroke(style) };
+      return { ...base, type: 'line', x1: length(a.x1, viewport.width), y1: length(a.y1, viewport.height),
+        x2: length(a.x2, viewport.width), y2: length(a.y2, viewport.height), stroke: stroke(style) };
     }
     if (element.name === 'polyline' || element.name === 'polygon') {
       const points = list(element.attributes.points ?? '');
@@ -307,7 +346,7 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     return { ...base, type: 'path', path: converted.path, fillRule: style.fillRule, ...fills };
   };
   for (const attribute of Object.keys(ast.attributes)) {
-    if (!COMMON.includes(attribute) && !GEOMETRY.svg!.includes(attribute)) throw new TypeError('import.attribute-unsupported');
+    if (!COMMON.includes(attribute) && !ROOT.includes(attribute)) throw new TypeError('import.attribute-unsupported');
   }
   if (ast.attributes.transform !== undefined || ast.attributes.opacity !== undefined) {
     throw new TypeError('import.root-transform-unsupported');
@@ -319,7 +358,8 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     throw new TypeError('import.viewport-aspect-unsupported');
   }
   const rootStyle = styled(initial, ast.attributes, viewportDiagonal, options.tokenPaint);
-  const nodes = ast.children.map(child => convert(child, rootStyle)).filter((node): node is SceneNodeV1 => node !== null);
+  const rootViewport: Viewport = { width: viewportWidth, height: viewportHeight, diagonal: viewportDiagonal };
+  const nodes = ast.children.map(child => convert(child, rootStyle, rootViewport)).filter((node): node is SceneNodeV1 => node !== null);
   return { icon: { id: options.iconId, name: options.name, aliases: [], tags: [],
     viewBox: viewBox as IconV1['viewBox'], nodes, variants: [],
     accessibility: { kind: 'decorative' }, provenanceIds: [options.provenanceId] },

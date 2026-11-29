@@ -1,6 +1,7 @@
 import { parseSvgAst } from './safe-ast.js';
 import { canonicalizeSvgAst } from './canonicalize.js';
 import type { ImportLimits } from './xml-reader.js';
+import { ImportError } from './errors.js';
 
 function uuidV7(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -39,6 +40,7 @@ self.addEventListener('message', async (event: MessageEvent<{ kind?: string; sou
         ast });
     }
   } catch (error) {
-    self.postMessage({ ok: false, error: error instanceof Error ? error.message : 'import.parse-failed' });
+    const position = error instanceof ImportError && error.line !== undefined ? { line: error.line, column: error.column } : {};
+    self.postMessage({ ok: false, error: error instanceof Error ? error.message : 'import.parse-failed', ...position });
   }
 });

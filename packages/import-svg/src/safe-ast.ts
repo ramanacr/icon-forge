@@ -1,11 +1,14 @@
-import { readSvgXml, resolveImportLimits, type ImportLimits, type SvgElement } from './xml-reader.js';
+import { atElement, elementPositions, readSvgXml, resolveImportLimits, type ImportLimits, type SvgElement } from './xml-reader.js';
 
 const elements = new Set(['svg', 'g', 'defs', 'symbol', 'use', 'rect', 'circle', 'ellipse',
   'line', 'polyline', 'polygon', 'path']);
 const attributes = new Set(['id', 'viewBox', 'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2',
   'cx', 'cy', 'r', 'rx', 'ry', 'points', 'd', 'transform', 'fill', 'fill-rule', 'fill-opacity',
   'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
-  'stroke-opacity', 'stroke-dasharray', 'opacity', 'href', 'xlink:href']);
+  'stroke-opacity', 'stroke-dasharray', 'opacity', 'href', 'xlink:href', 'preserveAspectRatio']);
+/** Reported explicitly (SECURITY_AND_LICENSING: mask/filter are rejected and the original is preserved). */
+const reported: Record<string, string> = { mask: 'import.mask-unsupported', filter: 'import.filter-unsupported' };
+const aspectPattern = /^\s*(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\s+(?:meet|slice))?\s*$/;
 const singleNumbers = new Set(['width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy',
   'r', 'rx', 'ry', 'stroke-width', 'stroke-miterlimit', 'fill-opacity', 'stroke-opacity', 'opacity']);
 const percentageLengths = new Set(['width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2',
@@ -37,15 +40,16 @@ function inlineStyle(value: string): Record<string, string> {
 function checkNumbers(value: string, kind: 'single' | 'list' | 'path', maxCoordinate: number): void {
   if (kind === 'path') {
     if (/,\s*,/.test(value) || /,\s*$/.test(value)) throw new TypeError('import.number-invalid');
-    numberPattern.lastIndex = 0;
+    // A local regex: a shared global one would leak `lastIndex` into later `matchAll` calls after a throw.
+    const pattern = new RegExp(numberPattern.source, 'g');
     let end = 0;
     let found = false;
-    for (let match = numberPattern.exec(value); match !== null; match = numberPattern.exec(value)) {
+    for (let match = pattern.exec(value); match !== null; match = pattern.exec(value)) {
       const gap = value.slice(end, match.index);
       if (!commandPattern.test(gap)) throw new TypeError('import.number-invalid');
       const number = Number(match[0]);
       if (!Number.isFinite(number) || Math.abs(number) > maxCoordinate) throw new TypeError('import.coordinate-limit');
-      end = numberPattern.lastIndex;
+      end = pattern.lastIndex;
       found = true;
     }
     const tail = value.slice(end);
@@ -97,12 +101,19 @@ function checkTransform(value: string, maxCoordinate: number): void {
 }
 
 function validate(node: SvgElement, ids: Map<string, SvgElement>, limits: ImportLimits): void {
+  atElement(node, () => validateElement(node, ids, limits));
+  for (const child of node.children) validate(child, ids, limits);
+}
+
+function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits: ImportLimits): void {
+  if (reported[node.name]) throw new TypeError(reported[node.name]);
   if (!elements.has(node.name)) throw new TypeError('import.element-unsupported');
   if (node.attributes.style !== undefined) {
     const { style, ...presentation } = node.attributes;
     node.attributes = { ...presentation, ...inlineStyle(style) };
   }
   for (const [name, value] of Object.entries(node.attributes)) {
+    if (reported[name]) throw new TypeError(reported[name]);
     if (name.toLowerCase().startsWith('on') || !attributes.has(name)) throw new TypeError('import.attribute-unsupported');
     if (/url\s*\(|javascript\s*:|data\s*:|@import/i.test(value)) throw new TypeError('import.url-unsupported');
     if (name === 'href' || name === 'xlink:href') {
@@ -121,6 +132,7 @@ function validate(node: SvgElement, ids: Map<string, SvgElement>, limits: Import
       if (name === 'viewBox' && [...value.matchAll(numberPattern)].length !== 4) throw new TypeError('import.number-invalid');
       if (name === 'points' && [...value.matchAll(numberPattern)].length % 2) throw new TypeError('import.number-invalid');
     }
+    if (name === 'preserveAspectRatio' && !aspectPattern.test(value)) throw new TypeError('import.aspect-unsupported');
     if (name === 'd') checkNumbers(value, 'path', limits.coordinates);
     if (name === 'transform') checkTransform(value, limits.coordinates);
   }
@@ -135,7 +147,6 @@ function validate(node: SvgElement, ids: Map<string, SvgElement>, limits: Import
       && node.attributes.href !== node.attributes['xlink:href'])) throw new TypeError('import.reference-invalid');
     if (node.children.length) throw new TypeError('import.use-children');
   }
-  for (const child of node.children) validate(child, ids, limits);
 }
 
 /** Data-only import AST. `use-instance` retains placement attributes for later canonical conversion. */
@@ -150,6 +161,12 @@ export function validateSvgAst(root: SvgElement, limits: ImportLimits): SvgEleme
   validate(root, ids, limits);
   let expandedCount = 0;
   const expand = (node: SvgElement, chain: readonly string[], depth: number): SvgElement => {
+    const expanded = atElement(node, () => expandElement(node, chain, depth));
+    const position = elementPositions.get(node);
+    if (position) elementPositions.set(expanded, position);
+    return expanded;
+  };
+  const expandElement = (node: SvgElement, chain: readonly string[], depth: number): SvgElement => {
     if (node.name === 'use') {
       const href = node.attributes.href ?? node.attributes['xlink:href']!;
       const id = href.slice(1);

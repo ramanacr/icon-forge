@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <defs>
+    <symbol id="min" viewBox="0 0 10 10" preserveAspectRatio="xMinYMax meet"><circle cx="5" cy="5" r="5"/></symbol>
+    <symbol id="none" viewBox="0 0 10 10" preserveAspectRatio="none"><circle cx="5" cy="5" r="5"/></symbol>
+    <symbol id="slice" viewBox="0 0 10 20" preserveAspectRatio="xMidYMid slice"><rect x="0" y="8" width="10" height="4"/></symbol>
+  </defs>
+  <use href="#min" width="10" height="6"/>
+  <use href="#none" y="8" width="22" height="6"/>
+  <use href="#slice" x="12" y="16" width="10" height="5"/>
+</svg>

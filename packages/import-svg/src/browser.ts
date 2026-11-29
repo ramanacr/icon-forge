@@ -2,7 +2,9 @@ import type { ImportLimits, SvgElement } from './xml-reader.js';
 import type { IconV1, ProvenanceRecordV1 } from '@iconforge/project-model';
 import type { CanonicalSvgImport } from './canonicalize.js';
 
-type WorkerReply<T> = { ok: true; result: T } | { ok: false; error: string };
+import { ImportError } from './errors.js';
+
+type WorkerReply<T> = { ok: true; result: T } | { ok: false; error: string; line?: number; column?: number };
 
 function runWorker<T>(request: unknown, timeoutMs = 2_000): Promise<T> {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
@@ -22,7 +24,7 @@ function runWorker<T>(request: unknown, timeoutMs = 2_000): Promise<T> {
       Math.min(timeoutMs, 2_000));
     worker.onmessage = (event: MessageEvent<WorkerReply<T>>) => {
       const reply = event.data;
-      finish(() => reply?.ok ? resolve(reply.result) : reject(new TypeError(reply?.error ?? 'import.worker-error')));
+      finish(() => reply?.ok ? resolve(reply.result) : reject(new ImportError(reply?.error ?? 'import.worker-error', reply?.line, reply?.column)));
     };
     worker.onerror = () => finish(() => reject(new TypeError('import.worker-error')));
     worker.onmessageerror = () => finish(() => reject(new TypeError('import.worker-message-error')));

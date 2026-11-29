@@ -238,6 +238,9 @@ importers:
 
   packages/import-svg:
     dependencies:
+      '@iconforge/geometry':
+        specifier: workspace:*
+        version: link:../geometry
       '@iconforge/project-model':
         specifier: workspace:*
         version: link:../project-model

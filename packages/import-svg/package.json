@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@iconforge/geometry": "workspace:*",
     "@iconforge/project-model": "workspace:*",
     "color-name": "2.1.1",
     "saxes": "6.0.0",

@@ -1,0 +1,67 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { serializeIconSvg } from '../../../packages/export-svg/src/index.js';
+import { canonicalizeSvgAst } from '../../../packages/import-svg/src/canonicalize.js';
+import { ImportError } from '../../../packages/import-svg/src/errors.js';
+import { reparseExportedSvg } from '../../../packages/import-svg/src/export-reparse.js';
+import { parseSvgAst } from '../../../packages/import-svg/src/safe-ast.js';
+import type { IconV1, ProjectV1 } from '../../../packages/project-model/src/types.js';
+import { generatedRejects, IMPORT_FIXTURE_ROOT, importFixtureSource, REJECT_IMPORT_FIXTURES, VALID_IMPORT_FIXTURES } from './corpus.js';
+
+
+function importFixture(source: string): ReturnType<typeof canonicalizeSvgAst> {
+  let index = 0;
+  return canonicalizeSvgAst(parseSvgAst(source), { iconId: '0198e09b-a810-7000-8000-000000000001',
+    provenanceId: '0198e09b-a810-7000-8000-000000000002', name: 'fixture',
+    nextNodeId: () => `0198e09b-a810-7000-8000-${(0x100 + ++index).toString(16).padStart(12, '0')}` });
+}
+
+function project(icon: IconV1): ProjectV1 {
+  return { schemaVersion: '1.0', id: '0198e09b-a810-7000-8000-000000000003', name: 'fixtures', revision: 1,
+    designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 0, right: 0, bottom: 0, left: 0 }, style: 'filled',
+      stroke: { width: 2, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 0, defaultPaintToken: 'currentColor',
+      naming: { pattern: 'kebab', reserved: [] }, severities: {} },
+    tokens: [], components: [], provenance: [], exportProfiles: [], icons: [{ ...icon, provenanceIds: [] }] };
+}
+
+describe('SVG import fixture corpus (FIXTURE_CORPUS "SVG import/security")', () => {
+  it('lists every committed fixture exactly once', () => {
+    expect(readdirSync(join(IMPORT_FIXTURE_ROOT, 'valid')).sort()).toEqual(VALID_IMPORT_FIXTURES.map(fixture => fixture.file).sort());
+    expect(readdirSync(join(IMPORT_FIXTURE_ROOT, 'reject')).sort()).toEqual(REJECT_IMPORT_FIXTURES.map(fixture => fixture.file).sort());
+  });
+
+  it.each(VALID_IMPORT_FIXTURES)('imports $file deterministically and survives export re-import', ({ file, diagnostics }) => {
+    const source = importFixtureSource('valid', file);
+    const first = importFixture(source);
+    expect(first.diagnostics.map(diagnostic => diagnostic.code)).toEqual(diagnostics);
+    expect(importFixture(source)).toEqual(first);
+    const icon = { ...first.icon, provenanceIds: [] };
+    const exported = serializeIconSvg(project(icon), icon, { precision: 3, sizeAttrs: false, paintMode: 'currentColor', metadata: false });
+    expect(() => reparseExportedSvg(exported, { iconId: icon.id, name: icon.name, provenanceId: '0198e09b-a810-7000-8000-000000000002' }))
+      .not.toThrow();
+  });
+
+  it.each(REJECT_IMPORT_FIXTURES)('rejects $file with $error at $line:$column', ({ file, error, line, column }) => {
+    let thrown: unknown;
+    try { importFixture(importFixtureSource('reject', file)); } catch (reason) { thrown = reason; }
+    expect(thrown).toBeInstanceOf(ImportError);
+    expect(thrown).toMatchObject({ message: error, line, column });
+  });
+
+  it.each(generatedRejects())('rejects generated $name input', ({ source, error }) => {
+    expect(() => importFixture(source)).toThrow(error);
+  });
+
+  it('maps nested viewports and symbol viewBoxes onto group transforms', () => {
+    const nested = importFixture(importFixtureSource('valid', 'nested-svg.svg')).icon.nodes;
+    expect(nested[0]).toMatchObject({ type: 'group', transform: [0.5, 0, 0, 0.5, 2, 2] });
+    expect(nested[1]).toMatchObject({ type: 'group', transform: [1, 0, 0, 1, 12, 12] });
+    // 10×10 viewBox in a 10×8 viewport, xMaxYMid meet: scale 0.8, right-aligned.
+    expect(nested[2]).toMatchObject({ type: 'group', transform: [0.8, 0, 0, 0.8, 14, 2],
+      children: [{ type: 'group', transform: [1, 0, 0, 1, 5, 5] }] });
+    const symbols = importFixture(importFixtureSource('valid', 'symbol-aspect.svg')).icon.nodes;
+    expect(symbols.map(node => node.type === 'group' ? node.children[0]?.transform : null)).toEqual([
+      [0.6, 0, 0, 0.6, 0, 0], [2.2, 0, 0, 0.6, 0, 0], [1, 0, 0, 1, 0, -7.5]]);
+  });
+});

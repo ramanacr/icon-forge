@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">
+  <defs>
+    <symbol id="dot"><circle cx="2" cy="2" r="2"/></symbol>
+    <g id="pair"><use href="#dot"/><use xlink:href="#dot" x="5"/></g>
+  </defs>
+  <use href="#pair" x="2" y="2"/>
+  <use href="#pair" x="2" y="10" fill="#0a7"/>
+  <use href="#dot" x="18" y="18"/>
+</svg>

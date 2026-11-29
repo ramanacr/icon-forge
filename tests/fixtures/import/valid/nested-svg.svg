@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <svg x="2" y="2" width="10" height="10" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/></svg>
+  <svg x="12" y="12" width="10" height="10"><rect x="1" y="1" width="8" height="8" fill="#c00"/></svg>
+  <svg x="12" y="2" width="10" height="8" viewBox="0 0 10 10" preserveAspectRatio="xMaxYMid meet"><svg width="10" height="10" viewBox="-5 -5 10 10"><circle r="4"/></svg></svg>
+</svg>

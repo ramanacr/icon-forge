@@ -25,9 +25,21 @@ export const VALID_IMPORT_FIXTURES: ValidImportFixture[] = [
   { file: 'styles.svg', diagnostics: [] },
   { file: 'evenodd.svg', diagnostics: [] },
   { file: 'strokes.svg', diagnostics: [] },
+  { file: 'clip-simple.svg', diagnostics: ['import.clip-flattened'] },
+  { file: 'clip-group.svg', diagnostics: ['import.clip-flattened'] },
+  { file: 'clip-transformed.svg', diagnostics: ['import.clip-flattened'] },
+  { file: 'clip-curved.svg', diagnostics: ['import.arc-converted', 'import.clip-flattened'] },
 ];
 
 export const REJECT_IMPORT_FIXTURES: RejectImportFixture[] = [
+  { file: 'clip-external.svg', error: 'import.clip-reference-invalid', line: 2, column: 3 },
+  { file: 'clip-missing.svg', error: 'import.clip-reference-invalid', line: 2, column: 3 },
+  { file: 'clip-nested-clip.svg', error: 'import.clip-unsupported', line: 3, column: 3 },
+  { file: 'clip-nested-viewport.svg', error: 'import.clip-unsupported', line: 3, column: 3 },
+  { file: 'clip-object-bounding-box.svg', error: 'import.clip-unsupported', line: 2, column: 3 },
+  { file: 'clip-root.svg', error: 'import.clip-unsupported', line: 1, column: 1 },
+  { file: 'clip-stroked.svg', error: 'import.clip-unsupported', line: 4, column: 3 },
+  { file: 'clip-use-child.svg', error: 'import.clip-unsupported', line: 2, column: 63 },
   { file: 'animation.svg', error: 'import.element-unsupported', line: 2, column: 32 },
   { file: 'billion-laughs.svg', error: 'import.doctype', line: 5, column: 3 },
   { file: 'data-url.svg', error: 'import.url-unsupported', line: 2, column: 3 },

@@ -6,14 +6,17 @@ import { canonicalizeSvgAst } from '../../../packages/import-svg/src/canonicaliz
 import { ImportError } from '../../../packages/import-svg/src/errors.js';
 import { reparseExportedSvg } from '../../../packages/import-svg/src/export-reparse.js';
 import { parseSvgAst } from '../../../packages/import-svg/src/safe-ast.js';
+import { PaperGeometryEngine } from '../../../packages/geometry-paper/src/index.js';
 import type { IconV1, ProjectV1 } from '../../../packages/project-model/src/types.js';
 import { generatedRejects, IMPORT_FIXTURE_ROOT, importFixtureSource, REJECT_IMPORT_FIXTURES, VALID_IMPORT_FIXTURES } from './corpus.js';
 
 
+const geometry = new PaperGeometryEngine();
+
 function importFixture(source: string): ReturnType<typeof canonicalizeSvgAst> {
   let index = 0;
   return canonicalizeSvgAst(parseSvgAst(source), { iconId: '0198e09b-a810-7000-8000-000000000001',
-    provenanceId: '0198e09b-a810-7000-8000-000000000002', name: 'fixture',
+    provenanceId: '0198e09b-a810-7000-8000-000000000002', name: 'fixture', geometry,
     nextNodeId: () => `0198e09b-a810-7000-8000-${(0x100 + ++index).toString(16).padStart(12, '0')}` });
 }
 
@@ -51,6 +54,18 @@ describe('SVG import fixture corpus (FIXTURE_CORPUS "SVG import/security")', () 
 
   it.each(generatedRejects())('rejects generated $name input', ({ source, error }) => {
     expect(() => importFixture(source)).toThrow(error);
+  });
+
+  it('flattens simple clip paths into filled path intersections and rejects clips without an engine', () => {
+    const simple = importFixture(importFixtureSource('valid', 'clip-simple.svg'));
+    expect(simple.diagnostics).toContainEqual(expect.objectContaining({ code: 'import.clip-flattened', severity: 'warning' }));
+    expect(simple.icon.nodes).toEqual([expect.objectContaining({ type: 'path', fillRule: 'nonzero', fill: { kind: 'color', value: '#000000' } })]);
+    const curved = importFixture(importFixtureSource('valid', 'clip-curved.svg')).icon.nodes;
+    // The off-canvas circle and the fully clipped rectangle disappear; the empty clip removes its element.
+    expect(curved).toHaveLength(1);
+    expect(curved[0]).toMatchObject({ type: 'group', children: [{ type: 'path' }, { type: 'path' }] });
+    expect(() => canonicalizeSvgAst(parseSvgAst(importFixtureSource('valid', 'clip-simple.svg')),
+      { iconId: 'a', provenanceId: 'b', name: 'n', nextNodeId: () => 'c' })).toThrow('import.clip-unsupported');
   });
 
   it('maps nested viewports and symbol viewBoxes onto group transforms', () => {

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <defs>
+    <clipPath id="round"><rect x="2" y="2" width="20" height="20" rx="6"/></clipPath>
+    <clipPath id="ring" clip-rule="evenodd"><path d="M12 3a9 9 0 1 0 0.001 0z M12 8a4 4 0 1 0 0.001 0z"/></clipPath>
+    <clipPath id="empty"></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <ellipse cx="12" cy="12" rx="12" ry="7" clip-path="url(#ring)"/>
+    <circle cx="40" cy="40" r="3"/>
+    <polyline points="0 0 8 0 0 8"/>
+  </g>
+  <rect width="24" height="24" clip-path="url(#empty)"/>
+</svg>

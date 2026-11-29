@@ -1,6 +1,6 @@
 import { parseSvgAst } from './safe-ast.js';
 import { canonicalizeSvgAst } from './canonicalize.js';
-import type { ImportLimits } from './xml-reader.js';
+import type { ImportLimits, SvgElement } from './xml-reader.js';
 import { ImportError } from './errors.js';
 
 function uuidV7(): string {
@@ -16,6 +16,10 @@ function uuidV7(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+function referencesClip(node: SvgElement): boolean {
+  return (node.attributes['clip-path'] ?? 'none').trim() !== 'none' || node.children.some(referencesClip);
+}
+
 self.addEventListener('message', async (event: MessageEvent<{ kind?: string; source?: unknown;
   limits?: Partial<ImportLimits>; bytes?: unknown; iconId?: string; provenanceId?: string; name?: string }>) => {
   const start = performance.now();
@@ -26,8 +30,11 @@ self.addEventListener('message', async (event: MessageEvent<{ kind?: string; sou
         || typeof event.data.name !== 'string') throw new TypeError('import.source-invalid');
       const source = new TextDecoder('utf-8', { fatal: true }).decode(event.data.bytes);
       const ast = parseSvgAst(source);
+      // The Paper.js Boolean engine (S-02) is a lazy chunk, fetched only when the SVG references a clip path.
+      const geometry = referencesClip(ast)
+        ? new (await import('@iconforge/geometry-paper')).PaperGeometryEngine() : undefined;
       const canonical = canonicalizeSvgAst(ast, { iconId: event.data.iconId,
-        provenanceId: event.data.provenanceId, name: event.data.name, nextNodeId: uuidV7 });
+        provenanceId: event.data.provenanceId, name: event.data.name, nextNodeId: uuidV7, geometry });
       const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(event.data.bytes));
       const originalSha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
       self.postMessage({ ok: true, result: { ...canonical, provenance: {

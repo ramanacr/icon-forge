@@ -50,7 +50,8 @@ describe('safe SVG import AST', () => {
     ['mask', '<svg><mask/></svg>'],
     ['filter', '<svg><filter/></svg>'],
     ['animation', '<svg><animate/></svg>'],
-    ['clip path until conversion is available', '<svg><clipPath id="c"><rect width="1"/></clipPath></svg>'],
+    ['external clip reference', '<svg><rect clip-path="url(a.svg#c)"/></svg>'],
+    ['use of a clipPath', '<svg><clipPath id="c"><rect width="1"/></clipPath><use href="#c"/></svg>'],
   ])('rejects %s', (_name, source) => expect(() => parseSvgAst(source)).toThrow());
 
   it('rejects use cycles and expansion limits', () => {

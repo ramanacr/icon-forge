@@ -114,6 +114,28 @@ test('Phase 2 browser imports an SVG file, retains its original, and rejects uns
   await expect(page.getByRole('button', { name: 'unsafe' })).toHaveCount(0);
 });
 
+test('WU-12 browser flattens a simple clip path and rejects an unsupported clip atomically', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const input = page.getByLabel('Import SVG');
+  await expect(input).toBeEnabled();
+  await input.setInputFiles({ name: 'clipped.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><clipPath id="c"><circle cx="12" cy="12" r="9"/></clipPath>'
+    + '<rect x="2" y="2" width="20" height="12" clip-path="url(#c)"/></svg>') });
+  await expect(page.getByRole('button', { name: 'clipped' })).toBeVisible();
+  await expect(page.getByText('Clip paths were flattened into the clipped shapes by Boolean intersection')).toBeVisible();
+  await expect(page.locator('svg path[data-node-id]')).toHaveCount(1);
+  // The first clipped shape is supported, the stroked one is not: nothing from this file may be committed.
+  await input.setInputFiles({ name: 'partial.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><clipPath id="c"><rect width="12" height="24"/></clipPath>'
+    + '<rect width="20" height="20" clip-path="url(#c)"/>'
+    + '<circle cx="12" cy="12" r="6" fill="none" stroke="#000" clip-path="url(#c)"/></svg>') });
+  await expect(page.getByRole('alert')).toContainText('import.clip-unsupported');
+  await expect(page.getByRole('button', { name: 'partial' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'clipped' }).click();
+  await expect(page.locator('svg path[data-node-id]')).toHaveCount(1);
+});
+
 test('Phase 2 imported primitives and arc paths retain their raster silhouette', async ({ page }) => {
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();

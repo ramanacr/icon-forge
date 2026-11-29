@@ -1,11 +1,14 @@
 import { atElement, elementPositions, readSvgXml, resolveImportLimits, type ImportLimits, type SvgElement } from './xml-reader.js';
 
-const elements = new Set(['svg', 'g', 'defs', 'symbol', 'use', 'rect', 'circle', 'ellipse',
+const elements = new Set(['svg', 'g', 'defs', 'symbol', 'use', 'clipPath', 'rect', 'circle', 'ellipse',
   'line', 'polyline', 'polygon', 'path']);
 const attributes = new Set(['id', 'viewBox', 'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2',
   'cx', 'cy', 'r', 'rx', 'ry', 'points', 'd', 'transform', 'fill', 'fill-rule', 'fill-opacity',
   'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
-  'stroke-opacity', 'stroke-dasharray', 'opacity', 'href', 'xlink:href', 'preserveAspectRatio']);
+  'stroke-opacity', 'stroke-dasharray', 'opacity', 'href', 'xlink:href', 'preserveAspectRatio',
+  'clip-path', 'clip-rule', 'clipPathUnits']);
+/** Only a local fragment reference; any other `url()` stays forbidden. */
+const clipReference = /^\s*(?:none|url\(#[^\s#()'"]+\))\s*$/;
 /** Reported explicitly (SECURITY_AND_LICENSING: mask/filter are rejected and the original is preserved). */
 const reported: Record<string, string> = { mask: 'import.mask-unsupported', filter: 'import.filter-unsupported' };
 const aspectPattern = /^\s*(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\s+(?:meet|slice))?\s*$/;
@@ -16,7 +19,7 @@ const percentageLengths = new Set(['width', 'height', 'x', 'y', 'x1', 'y1', 'x2'
 const numberPattern = /[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/g;
 const commandPattern = /^[MLHVCSQTAZmlhvcsqtaz,\s]*$/;
 const styleProperties = new Set(['fill', 'stroke', 'fill-rule', 'fill-opacity', 'stroke-opacity',
-  'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'opacity']);
+  'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'opacity', 'clip-rule']);
 
 function inlineStyle(value: string): Record<string, string> {
   const declarations: Record<string, string> = {};
@@ -115,7 +118,9 @@ function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits:
   for (const [name, value] of Object.entries(node.attributes)) {
     if (reported[name]) throw new TypeError(reported[name]);
     if (name.toLowerCase().startsWith('on') || !attributes.has(name)) throw new TypeError('import.attribute-unsupported');
-    if (/url\s*\(|javascript\s*:|data\s*:|@import/i.test(value)) throw new TypeError('import.url-unsupported');
+    if (name === 'clip-path') {
+      if (!clipReference.test(value)) throw new TypeError('import.clip-reference-invalid');
+    } else if (/url\s*\(|javascript\s*:|data\s*:|@import/i.test(value)) throw new TypeError('import.url-unsupported');
     if (name === 'href' || name === 'xlink:href') {
       if (node.name !== 'use' || !/^#[^\s#]+$/.test(value)) throw new TypeError('import.reference-invalid');
     }
@@ -149,6 +154,13 @@ function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits:
   }
 }
 
+function cloneWithPositions(node: SvgElement): SvgElement {
+  const copy = { name: node.name, attributes: { ...node.attributes }, children: node.children.map(cloneWithPositions) };
+  const position = elementPositions.get(node);
+  if (position) elementPositions.set(copy, position);
+  return copy;
+}
+
 /** Data-only import AST. `use-instance` retains placement attributes for later canonical conversion. */
 export function parseSvgAst(source: string, requestedLimits: Partial<ImportLimits> = {}): SvgElement {
   const limits = resolveImportLimits(requestedLimits);
@@ -174,6 +186,7 @@ export function validateSvgAst(root: SvgElement, limits: ImportLimits): SvgEleme
       if (depth >= limits.useDepth) throw new TypeError('import.use-depth');
       const target = ids.get(id);
       if (!target) throw new TypeError('import.use-missing');
+      if (target.name === 'clipPath') throw new TypeError('import.reference-invalid');
       const { href: _href, 'xlink:href': _xlinkHref, ...placement } = node.attributes;
       if (++expandedCount > limits.expandedNodes) throw new TypeError('import.use-limit');
       return { name: 'use-instance', attributes: placement,
@@ -182,7 +195,7 @@ export function validateSvgAst(root: SvgElement, limits: ImportLimits): SvgEleme
     if (chain.length && ++expandedCount > limits.expandedNodes) throw new TypeError('import.use-limit');
     return { name: node.name, attributes: { ...node.attributes },
       children: node.name === 'defs' && chain.length === 0
-        ? structuredClone(node.children) : node.children.map(child => expand(child, chain, depth)) };
+        ? node.children.map(cloneWithPositions) : node.children.map(child => expand(child, chain, depth)) };
   };
   return expand(root, [], 0);
 }

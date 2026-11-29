@@ -5,6 +5,8 @@ import type { SvgElement } from './xml-reader.js';
 import { canonicalizePathData } from './path-data.js';
 import { atElement } from './xml-reader.js';
 import { IDENTITY, multiply, paintedExtent, viewBoxMatrix } from './viewport.js';
+import { fillPath, intersectAll, invert, transformPath, unionAll, type ClipRegion } from './clip.js';
+import type { IGeometryEngine } from '@iconforge/geometry';
 
 export interface CanonicalizeOptions {
   iconId: UUID;
@@ -13,6 +15,8 @@ export interface CanonicalizeOptions {
   nextNodeId(): UUID;
   /** Accept `var(--if-<token>)` paints as design tokens (compiler export self-check only). */
   tokenPaint?: boolean;
+  /** Boolean engine for `clipPath` flattening; without one, any clip is rejected. */
+  geometry?: IGeometryEngine | undefined;
 }
 
 export interface CanonicalSvgImport {
@@ -34,10 +38,12 @@ interface Style {
 }
 
 const COMMON = ['id', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
-  'stroke-miterlimit', 'stroke-dasharray', 'fill-opacity', 'stroke-opacity', 'opacity', 'transform', 'fill-rule'];
+  'stroke-miterlimit', 'stroke-dasharray', 'fill-opacity', 'stroke-opacity', 'opacity', 'transform', 'fill-rule',
+  'clip-path', 'clip-rule'];
+const CLIP_SHAPES = new Set(['rect', 'circle', 'ellipse', 'polygon', 'polyline', 'path']);
 const GEOMETRY: Record<string, string[]> = {
   svg: ['viewBox', 'width', 'height', 'x', 'y', 'preserveAspectRatio'], g: [],
-  symbol: ['viewBox', 'preserveAspectRatio'], 'use-instance': ['x', 'y', 'width', 'height'],
+  symbol: ['viewBox', 'preserveAspectRatio'], 'use-instance': ['x', 'y', 'width', 'height'], clipPath: ['clipPathUnits'],
   rect: ['x', 'y', 'width', 'height', 'rx', 'ry'], circle: ['cx', 'cy', 'r'],
   ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x1', 'y1', 'x2', 'y2'],
   polyline: ['points'], polygon: ['points'], path: ['d'],
@@ -231,12 +237,35 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     stroke: { kind: 'none' }, strokeOpacity: 1,
     fillRule: 'nonzero', strokeWidth: 1, cap: 'butt', join: 'miter', miterLimit: 4 };
   let arcConverted = false;
+  // Clip bookkeeping for the flattening pass: source element and referenced clip id per scene node.
+  const sourceOf = new WeakMap<SceneNodeV1, SvgElement>();
+  const clipOf = new Map<SceneNodeV1, string>();
+  const clipElements = new Map<string, SvgElement>();
+  const collect = (element: SvgElement): void => {
+    if (element.name === 'clipPath' && element.attributes.id && !clipElements.has(element.attributes.id)) {
+      clipElements.set(element.attributes.id, element);
+    }
+    element.children.forEach(collect);
+  };
+  collect(ast);
   const convert = (element: SvgElement, inherited: Style, viewport: Viewport,
     useSize?: { width?: string | undefined; height?: string | undefined }): SceneNodeV1 | null =>
-    atElement(element, () => convertElement(element, inherited, viewport, useSize));
+    atElement(element, () => {
+      const node = convertElement(element, inherited, viewport, useSize);
+      const reference = element.attributes['clip-path']?.trim();
+      if (node && reference !== undefined && reference !== 'none') {
+        const id = /^url\(#([^\s#()'"]+)\)$/.exec(reference)?.[1];
+        if (!id || !clipElements.has(id)) throw new TypeError('import.clip-reference-invalid');
+        // Engines disagree on the coordinate space of a clip on a nested viewport (Firefox vs Chromium/WebKit).
+        if (element.name === 'svg' || element.name === 'symbol') throw new TypeError('import.clip-unsupported');
+        clipOf.set(node, id);
+      }
+      if (node) sourceOf.set(node, element);
+      return node;
+    });
   const convertElement = (element: SvgElement, inherited: Style, viewport: Viewport,
     useSize?: { width?: string | undefined; height?: string | undefined }): SceneNodeV1 | null => {
-    if (element.name === 'defs') return null;
+    if (element.name === 'defs' || element.name === 'clipPath') return null;
     // A symbol renders only through `use`; a nested `svg` establishes a new viewport.
     if (element.name === 'symbol' && !useSize) return null;
     const allowed = GEOMETRY[element.name];
@@ -345,12 +374,15 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     arcConverted ||= converted.arcConverted;
     return { ...base, type: 'path', path: converted.path, fillRule: style.fillRule, ...fills };
   };
-  for (const attribute of Object.keys(ast.attributes)) {
-    if (!COMMON.includes(attribute) && !ROOT.includes(attribute)) throw new TypeError('import.attribute-unsupported');
-  }
-  if (ast.attributes.transform !== undefined || ast.attributes.opacity !== undefined) {
-    throw new TypeError('import.root-transform-unsupported');
-  }
+  atElement(ast, () => {
+    for (const attribute of Object.keys(ast.attributes)) {
+      if (!COMMON.includes(attribute) && !ROOT.includes(attribute)) throw new TypeError('import.attribute-unsupported');
+    }
+    if (ast.attributes.transform !== undefined || ast.attributes.opacity !== undefined) {
+      throw new TypeError('import.root-transform-unsupported');
+    }
+    if ((ast.attributes['clip-path'] ?? 'none').trim() !== 'none') throw new TypeError('import.clip-unsupported');
+  });
   if ((rootWidth === undefined) !== (rootHeight === undefined)
     || rootWidth !== undefined && rootHeight !== undefined
       && (rootWidth <= 0 || rootHeight <= 0
@@ -359,10 +391,81 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
   }
   const rootStyle = styled(initial, ast.attributes, viewportDiagonal, options.tokenPaint);
   const rootViewport: Viewport = { width: viewportWidth, height: viewportHeight, diagonal: viewportDiagonal };
-  const nodes = ast.children.map(child => convert(child, rootStyle, rootViewport)).filter((node): node is SceneNodeV1 => node !== null);
+  const converted = ast.children.map(child => convert(child, rootStyle, rootViewport)).filter((node): node is SceneNodeV1 => node !== null);
+
+  // Simple clipPath flattening (SECURITY_AND_LICENSING; ADR-011 explicit lossy conversion): each clipped
+  // filled primitive is replaced by its Boolean intersection with the clip region. Anything else rejects the
+  // whole import, so no partially clipped icon is ever produced.
+  const regions = new Map<string, ClipRegion>();
+  const region = (id: string): ClipRegion => {
+    const cached = regions.get(id);
+    if (cached) return cached;
+    const element = clipElements.get(id)!;
+    const built = atElement(element, () => {
+      const a = element.attributes;
+      if ((a.clipPathUnits ?? 'userSpaceOnUse') !== 'userSpaceOnUse' || a['clip-path'] !== undefined) {
+        throw new TypeError('import.clip-unsupported');
+      }
+      const clipRule = (value: string | undefined, fallback: 'nonzero' | 'evenodd'): 'nonzero' | 'evenodd' => {
+        if (value === undefined) return fallback;
+        if (value !== 'nonzero' && value !== 'evenodd') throw new TypeError('import.clip-unsupported');
+        return value;
+      };
+      const ruleOfClip = clipRule(a['clip-rule'], 'nonzero');
+      const outer = transform(a.transform) ?? IDENTITY;
+      const shapes = element.children.map(child => atElement(child, () => {
+        if (!CLIP_SHAPES.has(child.name) || child.attributes['clip-path'] !== undefined) throw new TypeError('import.clip-unsupported');
+        const { 'clip-rule': rule, ...attributes } = child.attributes;
+        const node = convert({ ...child, attributes: { ...attributes, fill: '#000', stroke: 'none',
+          'fill-rule': clipRule(rule, ruleOfClip) } }, initial, rootViewport)!;
+        const shape = fillPath(node);
+        return { path: transformPath(shape.path, multiply(outer, node.transform ?? IDENTITY)), fillRule: shape.fillRule };
+      }));
+      return unionAll(engine(), shapes);
+    });
+    regions.set(id, built);
+    return built;
+  };
+  const engine = (): IGeometryEngine => {
+    if (!options.geometry) throw new TypeError('import.clip-unsupported');
+    return options.geometry;
+  };
+  const flatten = (node: SceneNodeV1, inherited: readonly ClipRegion[]): SceneNodeV1 | null => {
+    const source = sourceOf.get(node);
+    const run = (): SceneNodeV1 | null => {
+      const own = clipOf.get(node);
+      if (!own && !inherited.length) return node;
+      const toContent = node.transform ? invert(node.transform) : IDENTITY;
+      const clips = inherited.map(clip => ({ path: transformPath(clip.path, toContent), fillRule: clip.fillRule }));
+      // An element's own clip is in its user space after its transform, i.e. its content space; `use` x/y
+      // belong to the generated group's transform, so a clip on `use` sees them too (SVG 2 §5.6.3).
+      if (own) clips.push(region(own));
+      if (node.type === 'group') {
+        const children = node.children.map(child => flatten(child, clips)).filter((child): child is SceneNodeV1 => child !== null);
+        // A group whose content is clipped away entirely renders nothing.
+        return children.length || !node.children.length ? { ...node, children } : null;
+      }
+      const stroked = 'stroke' in node && node.stroke !== undefined && node.stroke.paint.kind !== 'none';
+      if (stroked) throw new TypeError('import.clip-unsupported');
+      const fill = 'fill' in node ? node.fill : undefined;
+      if (node.type === 'line' || !fill || fill.kind === 'none') return null;
+      const path = intersectAll(engine(), fillPath(node), clips);
+      if (!path.length) return null;
+      return { id: node.id, visible: node.visible, locked: node.locked, ...(node.name ? { name: node.name } : {}),
+        ...(node.opacity === undefined ? {} : { opacity: node.opacity }), ...(node.transform ? { transform: node.transform } : {}),
+        type: 'path', path, fillRule: 'nonzero', fill };
+    };
+    return source ? atElement(source, run) : run();
+  };
+  const nodes = clipOf.size ? converted.map(node => flatten(node, [])).filter((node): node is SceneNodeV1 => node !== null) : converted;
+  const diagnostics: CanonicalSvgImport['diagnostics'] = [];
+  if (arcConverted) diagnostics.push({ code: 'import.arc-converted', severity: 'info', message: 'SVG arcs were converted to cubic segments' });
+  if (clipOf.size) {
+    diagnostics.push({ code: 'import.clip-flattened', severity: 'warning',
+      message: 'Clip paths were flattened into the clipped shapes by Boolean intersection' });
+  }
   return { icon: { id: options.iconId, name: options.name, aliases: [], tags: [],
     viewBox: viewBox as IconV1['viewBox'], nodes, variants: [],
     accessibility: { kind: 'decorative' }, provenanceIds: [options.provenanceId] },
-  diagnostics: arcConverted ? [{ code: 'import.arc-converted', severity: 'info',
-    message: 'SVG arcs were converted to cubic segments' }] : [] };
+  diagnostics };
 }

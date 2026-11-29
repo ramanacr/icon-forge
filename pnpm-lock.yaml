@@ -241,6 +241,9 @@ importers:
       '@iconforge/geometry':
         specifier: workspace:*
         version: link:../geometry
+      '@iconforge/geometry-paper':
+        specifier: workspace:*
+        version: link:../geometry-paper
       '@iconforge/project-model':
         specifier: workspace:*
         version: link:../project-model

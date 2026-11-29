@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <clipPath id="pair">
+    <rect x="2" y="2" width="10" height="20" rx="3"/>
+    <path clip-rule="evenodd" d="M10 4h12v18H10z M14 8h4v10h-4z" transform="translate(0 -1)"/>
+  </clipPath>
+  <clipPath id="shifted" transform="translate(1 1)"><circle cx="11" cy="11" r="11"/></clipPath>
+  <g transform="translate(0 1)" clip-path="url(#pair)" fill="#1a73e8">
+    <circle cx="12" cy="11" r="10" clip-path="url(#shifted)"/>
+    <path fill-rule="evenodd" d="M0 0h24v6H0z M4 2h4v2H4z"/>
+  </g>
+</svg>

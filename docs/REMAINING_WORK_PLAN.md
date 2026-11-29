@@ -105,7 +105,7 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 | --- | --- | --- | --- | --- | --- |
 | WU-10 (DONE) | Import corpus + nested viewports | `FC` SVG import/security; `SEC` SVG import | Every listed valid/reject case is a committed fixture with expected diagnostics; nested `svg`/`symbol` viewBox mapping; mask/filter rejected with original preserved; source line/column on diagnostics (needed by WU-26) | `packages/import-svg`, `tests/import` | WU-01 |
 | WU-11 (DONE) | Export self-check re-parse | `CE` SVG; I-13 | Every SVG/sprite artifact re-imported in compiler; mismatch → compile error, no partial package; covered by goldens | `packages/compiler-core`, `packages/import-svg` | WU-10 |
-| WU-12 | Clip-path flattening (B-10) | `SEC` SVG import; `FC` simple clip-path | Simple `clipPath` children intersected via `IGeometryEngine` with `import.clip-flattened`; unsupported clips rejected atomically; raster IoU ≥ 0.995; 3 engines | `packages/import-svg`, `packages/geometry-paper` | WU-03 |
+| WU-12 (DONE) | Clip-path flattening (B-10) | `SEC` SVG import; `FC` simple clip-path | Simple `clipPath` children intersected via `IGeometryEngine` with `import.clip-flattened`; unsupported clips rejected atomically; raster IoU ≥ 0.995; 3 engines | `packages/import-svg`, `packages/geometry-paper` | WU-03 |
 
 ### Phase 3 — beginner product
 

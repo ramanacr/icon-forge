@@ -35,8 +35,17 @@ for (const [label, files, limit] of [['JS', scripts, 500], ['CSS', styles, 60]])
   if (bytes > limit * 1024) throw new Error(`Initial shell ${label} exceeds its compressed budget`);
 }
 
-// The current web build contains only the editor runtime outside the initial shell.
-const lazyScripts = readdirSync(root).filter(file => file.endsWith('.js') && !scripts.includes(file));
+// BROWSER_AND_PERFORMANCE_BUDGETS: the Paper.js adapter is its own lazy chunk (≤ 120 KB), loaded by the
+// import worker only for clip-path flattening; everything else outside the shell is the editor runtime.
+const lazyFiles = readdirSync(root).filter(file => file.endsWith('.js') && !scripts.includes(file));
+const paperScripts = lazyFiles.filter(file => readFileSync(resolve(root, file), 'utf8').includes('PaperScope'));
+if (paperScripts.length > 1) throw new Error(`Paper.js is bundled into several chunks: ${paperScripts.join(', ')}`);
+if (paperScripts.length) {
+  const paperBytes = compressedBytes(paperScripts);
+  process.stdout.write(`Paper.js adapter lazy JS: ${(paperBytes / 1024).toFixed(2)} KiB gzip / 120 KiB budget\n`);
+  if (paperBytes > 120 * 1024) throw new Error('Paper.js adapter chunk exceeds its compressed budget');
+}
+const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);
 if (lazyBytes > 350 * 1024) throw new Error('Editor lazy JS exceeds its compressed budget');

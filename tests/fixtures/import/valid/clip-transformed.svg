@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <defs>
+    <clipPath id="half"><rect width="6" height="12"/></clipPath>
+    <clipPath id="tri"><polygon points="0,0 10,0 0,10"/></clipPath>
+    <rect id="tile" width="10" height="10"/>
+  </defs>
+  <rect transform="rotate(20 6 6)" x="0" y="0" width="12" height="12" clip-path="url(#half)"/>
+  <use href="#tile" x="13" y="1" clip-path="url(#tri)"/>
+</svg>

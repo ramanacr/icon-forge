@@ -8,9 +8,10 @@ import { serializeIconSvg } from '@iconforge/export-svg';
 import type { IconV1, ProjectV1, SceneNodeV1 } from '@iconforge/project-model';
 import { canonicalizeSvgAst } from '../../packages/import-svg/src/canonicalize.js';
 import { parseSvgAst } from '../../packages/import-svg/src/safe-ast.js';
+import { PaperGeometryEngine } from '../../packages/geometry-paper/src/index.js';
 import { generatedRejects, importFixtureSource, REJECT_IMPORT_FIXTURES, VALID_IMPORT_FIXTURES } from '../fixtures/import/corpus.js';
 
-/** WU-10: the committed import corpus through the real module worker in every engine, under a strict CSP. */
+/** WU-10/WU-12: the committed import corpus (clip fixtures exercise the lazily loaded Paper.js chunk) through the real module worker in every engine, under a strict CSP. */
 let outputDir: string;
 let server: Server;
 let baseUrl: string;
@@ -53,7 +54,7 @@ function normalizeIds(icon: IconV1): IconV1 {
 function nodeResult(source: string): ReturnType<typeof canonicalizeSvgAst> {
   let index = 0;
   return canonicalizeSvgAst(parseSvgAst(source), { iconId: ICON_ID, provenanceId: PROVENANCE_ID, name: 'fixture',
-    nextNodeId: () => `0198e09b-a810-7000-8000-${(++index).toString(16).padStart(12, '0')}` });
+    geometry: new PaperGeometryEngine(), nextNodeId: () => `0198e09b-a810-7000-8000-${(++index).toString(16).padStart(12, '0')}` });
 }
 
 function exportSvg(icon: IconV1): string {
@@ -119,7 +120,11 @@ test('WU-10 import corpus: valid fixtures match Node output and raster silhouett
 
   const scores = await page.evaluate(async pairs => {
     const pixels = async (svg: string): Promise<Uint8ClampedArray> => {
-      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      // Render at the 768 px measurement size intrinsically: WebKit rasterizes multi-child clip paths as a
+      // mask at the image's intrinsic size, which at 24 px turns curved clip edges into ~1 % IoU noise.
+      const root = /<svg\b[^>]*>/.exec(svg)![0];
+      const sized = svg.replace(root, root.replace(/\s(?:width|height)="[^"]*"/g, '').replace('<svg', '<svg width="768" height="768"'));
+      const url = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml' }));
       try {
         const image = new Image();
         image.src = url;
@@ -147,6 +152,7 @@ test('WU-10 import corpus: valid fixtures match Node output and raster silhouett
     }
     return results;
   }, exported);
+  console.info(`WU-10 import corpus minimum raster IoU: ${Math.min(...scores).toFixed(5)}`);
   for (const [index, score] of scores.entries()) {
     expect(score, VALID_IMPORT_FIXTURES[index]!.file).toBeGreaterThanOrEqual(0.995);
   }

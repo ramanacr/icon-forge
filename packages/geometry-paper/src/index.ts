@@ -1,13 +1,13 @@
 import paperCore from 'paper/dist/paper-core.js';
 import { QUANTUM, quantize, type PathDataV1, type SubpathV1 } from '@iconforge/project-model';
-import type { BooleanOp, BooleanResult, IGeometryEngine } from '@iconforge/geometry';
+import type { BooleanOp, BooleanOptions, BooleanResult, FillRule, IGeometryEngine } from '@iconforge/geometry';
 
 const paper = paperCore as unknown as typeof import('paper');
 type PaperScope = InstanceType<(typeof import('paper'))['PaperScope']>;
 type PathItem = InstanceType<(typeof import('paper'))['PathItem']>;
 type Path = InstanceType<(typeof import('paper'))['Path']>;
 
-function toPaperPath(scope: PaperScope, data: PathDataV1): PathItem {
+function toPaperPath(scope: PaperScope, data: PathDataV1, fillRule: FillRule): PathItem {
   const paths = data.map(subpath => {
     const path = new scope.Path({ insert: false });
     path.moveTo(new scope.Point(...subpath.start));
@@ -19,7 +19,15 @@ function toPaperPath(scope: PaperScope, data: PathDataV1): PathItem {
     path.closed = true;
     return path;
   });
-  return paths.length === 1 ? paths[0]! : new scope.CompoundPath({ children: paths, insert: false });
+  const item = paths.length === 1 ? paths[0]! : new scope.CompoundPath({ children: paths, insert: false });
+  item.fillRule = fillRule;
+  return item;
+}
+
+function finitePoints(subpath: SubpathV1): boolean {
+  const points = [subpath.start, ...subpath.segments.flatMap(segment => segment.k === 'L' ? [segment.to]
+    : segment.k === 'Q' ? [segment.c, segment.to] : [segment.c1, segment.c2, segment.to])];
+  return points.every(point => Number.isFinite(point[0]) && Number.isFinite(point[1]));
 }
 
 function fromPaperPath(item: PathItem): PathDataV1 {
@@ -67,21 +75,22 @@ function collapsedByQuantization(subpath: SubpathV1): boolean {
 }
 
 export class PaperGeometryEngine implements IGeometryEngine {
-  boolean(left: PathDataV1, right: PathDataV1, op: BooleanOp): BooleanResult {
-    if (!left.length || !right.length || [...left, ...right].some(subpath => !subpath.closed || !subpath.segments.length)) {
+  boolean(left: PathDataV1, right: PathDataV1, op: BooleanOp, options: BooleanOptions = {}): BooleanResult {
+    if (!left.length || !right.length
+      || [...left, ...right].some(subpath => !subpath.closed || !subpath.segments.length || !finitePoints(subpath))) {
       return { path: null, diagnostics: [{ code: 'boolean.invalid-input', severity: 'error' }] };
     }
     const scope = new paper.PaperScope();
     scope.setup(new scope.Size(1, 1));
     try {
-      const first = toPaperPath(scope, left);
-      const second = toPaperPath(scope, right);
+      const first = toPaperPath(scope, left, options.leftFillRule ?? 'nonzero');
+      const second = toPaperPath(scope, right, options.rightFillRule ?? 'nonzero');
       const output = op === 'union' ? first.unite(second, { insert: false })
         : op === 'subtract' ? first.subtract(second, { insert: false })
           : op === 'intersect' ? first.intersect(second, { insert: false })
             : first.exclude(second, { insert: false });
       const path = fromPaperPath(output);
-      if (path.some(collapsedByQuantization)) {
+      if (path.some(subpath => !finitePoints(subpath)) || path.some(collapsedByQuantization)) {
         return { path: null, diagnostics: [{ code: 'boolean.unsupported-geometry', severity: 'error' }] };
       }
       return { path, diagnostics: [] };

@@ -46,6 +46,7 @@ Accepted. TypeScript is the default implementation language.
 
 ## ADR-015 — Adapter-based geometry engine
 **Amended (v4).** Paper.js is the bootstrap `IGeometryEngine` for Booleans, contingent on spike S-02 proving headless operation in a Web Worker and acceptable results on the conformance corpus (coincident/touching edges, near-degenerate input). Failures must be diagnosed (`boolean.unsupported-geometry`), never silently wrong. Rejected as canonical engine: polygon-only clippers (e.g. Clipper2) because they flatten curves; CanvasKit/Skia PathOps because of bundle size. Rust/WASM candidates are evaluated against the same corpus; the winner replaces Paper.js without a model change.
+*S-02 gate (2026-11-29):* passed; Paper.js accepted, with one recorded thin-lens raster limitation. See `docs/S02_BOOLEAN_GATE.md`.
 
 ## ADR-016 — Optional .NET 10 cloud service
 Accepted. ASP.NET Core / .NET 10 (LTS) + PostgreSQL when cloud capabilities are introduced. The .NET layer handles identity, tenancy, sync, sharing, AI gateway and audit; it never re-implements geometry, rules or compilation (server-side compile runs the TS core).

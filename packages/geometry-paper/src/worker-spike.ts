@@ -1,6 +1,7 @@
 import paperCore from 'paper/dist/paper-core.js';
 import { quantize } from '@iconforge/project-model';
 import { PaperGeometryEngine } from './index.js';
+import { booleanCorpus, COLLAPSED_INTERSECTION, OPERATIONS } from './corpus.js';
 
 const paper = paperCore as unknown as typeof import('paper');
 type Path = InstanceType<(typeof import('paper'))['Path']>;
@@ -10,6 +11,18 @@ type SpikeResult = { domAvailable: boolean; canvasAvailable: boolean; areas?: Re
   invalidResult?: unknown; canonicalInputsUnchanged?: boolean; canonicalOperations?: unknown; error?: string };
 
 self.addEventListener('message', (event: MessageEvent) => {
+  if (event.data?.case === 'corpus') {
+    const engine = new PaperGeometryEngine();
+    const fixtures = booleanCorpus();
+    const before = JSON.stringify(fixtures);
+    const started = performance.now();
+    const results = fixtures.map(fixture => Object.fromEntries(OPERATIONS.map(op => [op, engine.boolean(fixture.left, fixture.right, op,
+      { leftFillRule: fixture.leftFillRule, rightFillRule: fixture.rightFillRule })])));
+    const elapsedMs = performance.now() - started;
+    const collapsed = engine.boolean(COLLAPSED_INTERSECTION.left, COLLAPSED_INTERSECTION.right, 'intersect');
+    self.postMessage({ fixtures, results, collapsed, elapsedMs, inputsUnchanged: JSON.stringify(fixtures) === before });
+    return;
+  }
   if (event.data?.case === 'clip-like') {
     const left = [
       { start: [2, 2] as [number, number], segments: [

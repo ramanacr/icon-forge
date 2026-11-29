@@ -5,4 +5,7 @@ export { gridGuides, snapPointToGrid, type GridGuides, type GridSnap } from './g
 export type BooleanOp = 'union' | 'subtract' | 'intersect' | 'exclude';
 export interface GeometryDiagnostic { code: 'boolean.invalid-input' | 'boolean.unsupported-geometry'; severity: 'error' }
 export interface BooleanResult { path: PathDataV1 | null; diagnostics: GeometryDiagnostic[] }
-export interface IGeometryEngine { boolean(left: PathDataV1, right: PathDataV1, op: BooleanOp): BooleanResult }
+export type FillRule = 'nonzero' | 'evenodd';
+/** Operand fill rules (default nonzero). Output is non-overlapping and renders identically under either rule. */
+export interface BooleanOptions { leftFillRule?: FillRule | undefined; rightFillRule?: FillRule | undefined }
+export interface IGeometryEngine { boolean(left: PathDataV1, right: PathDataV1, op: BooleanOp, options?: BooleanOptions): BooleanResult }

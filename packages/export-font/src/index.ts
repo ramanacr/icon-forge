@@ -54,8 +54,9 @@ function fixTimestamps(bytes: Uint8Array): void {
   view.setUint32(headOffset + 8, (0xB1B0AFBA - checksum(bytes, 0, bytes.length)) >>> 0);
 }
 
-/** Build a deterministic CFF-flavoured OpenType font from filled canonical outlines. */
-export function buildOtfFont(input: OtfFontInput): Uint8Array {
+interface FontModel { font: opentype.Font; glyphs: opentype.Glyph[] }
+
+function buildFontModel(input: OtfFontInput): FontModel {
   const family = input.family.replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 31);
   if (!family || input.glyphs.length === 0) throw new TypeError('font.input.invalid');
   const ascender = quantize(input.unitsPerEm * 0.8, 0);
@@ -122,7 +123,7 @@ export function buildOtfFont(input: OtfFontInput): Uint8Array {
     const lsb = glyph.lsb === undefined
       ? path.commands.length === 0 ? 0 : quantize(path.getBoundingBox().x1, 0)
       : quantize(glyph.lsb, 0);
-    if (advance <= 0 || advance > 65535 || lsb < -32768 || lsb > 32767) throw new TypeError('font.metrics.invalid');
+    if (advance <= 0 || advance > 32767 || lsb < -32768 || lsb > 32767) throw new TypeError('font.metrics.invalid');
     if (glyph.lsb !== undefined && path.commands.length > 0) {
       const shift = lsb - path.getBoundingBox().x1;
       for (const command of path.commands) {
@@ -130,6 +131,11 @@ export function buildOtfFont(input: OtfFontInput): Uint8Array {
         if ('x1' in command) command.x1 = quantize(command.x1 + shift);
         if ('x2' in command) command.x2 = quantize(command.x2 + shift);
       }
+    }
+    if (path.commands.length > 0) {
+      // Glyph coordinates are 16-bit in glyf and in CFF charstring operands; reject anything that would wrap.
+      const box = path.getBoundingBox();
+      if (box.x1 < -32768 || box.x2 > 32767 || box.y1 < -32768 || box.y2 > 32767) throw new TypeError('font.metrics.invalid');
     }
     iconGlyphIds.set(glyph.name, glyphs.length);
     const compiled = new opentype.Glyph({ name: glyph.name, unicode: glyph.codepoint,
@@ -149,14 +155,219 @@ export function buildOtfFont(input: OtfFontInput): Uint8Array {
       substitution.addLigature('liga', { sub, by: iconGlyphIds.get(glyph.name)! }, 'latn');
     }
   }
-  const bytes = new Uint8Array(font.toArrayBuffer());
+  return { font, glyphs };
+}
+
+/** Build a deterministic CFF-flavoured OpenType font from filled canonical outlines. */
+export function buildOtfFont(input: OtfFontInput): Uint8Array {
+  const bytes = new Uint8Array(buildFontModel(input).font.toArrayBuffer());
   fixTimestamps(bytes);
   return bytes;
 }
 
-/** Encode the deterministic CFF font as WOFF2 using a caller-provided WASM asset. */
-export async function buildWoff2Font(input: OtfFontInput, wasmSource: WasmSource): Promise<Uint8Array> {
+/** Encode the deterministic font as WOFF2 using a caller-provided WASM asset (CFF unless `flavour` is `glyf`). */
+export async function buildWoff2Font(input: OtfFontInput, wasmSource: WasmSource, flavour: 'cff' | 'glyf' = 'cff'): Promise<Uint8Array> {
   const { init, encode } = await import('woff2-encode-wasm');
   await init(wasmSource);
-  return encode(buildOtfFont(input));
+  return encode(flavour === 'glyf' ? buildTtfFont(input) : buildOtfFont(input));
+}
+
+export type Point = [number, number];
+export interface QuadraticSegment { c: Point; to: Point }
+
+/** Evaluate a cubic Bezier at t (Horner-free Bernstein form; only +,-,* so results are deterministic). */
+function cubicAt(p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point {
+  const u = 1 - t; const a = u * u * u; const b = 3 * u * u * t; const c = 3 * u * t * t; const d = t * t * t;
+  return [a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]];
+}
+
+/**
+ * cu2qu-style cubic to quadratic conversion. The cubic is split into n equal-parameter pieces; each piece becomes one
+ * quadratic with control (3(c1+c2) - (p0+p3)) / 4. The smallest n whose same-parameter deviation is within
+ * `tolerance` (font units) wins. Same-parameter distance is an upper bound of the true (Hausdorff) distance.
+ */
+export function cubicToQuadratics(p0: Point, p1: Point, p2: Point, p3: Point, tolerance: number, maxPieces = 64): QuadraticSegment[] {
+  if (!(tolerance > 0)) throw new RangeError('font.cu2qu.tolerance');
+  for (let pieces = 1; pieces <= maxPieces; pieces++) {
+    const result: QuadraticSegment[] = [];
+    let ok = true;
+    for (let index = 0; index < pieces && ok; index++) {
+      const t0 = index / pieces; const t1 = (index + 1) / pieces; const span = t1 - t0;
+      const a = cubicAt(p0, p1, p2, p3, t0); const d = cubicAt(p0, p1, p2, p3, t1);
+      // Derivative at the piece ends gives the sub-cubic control points: b = a + C'(t0) * span / 3.
+      const deriv = (t: number): Point => {
+        const u = 1 - t;
+        return [3 * (u * u * (p1[0] - p0[0]) + 2 * u * t * (p2[0] - p1[0]) + t * t * (p3[0] - p2[0])),
+          3 * (u * u * (p1[1] - p0[1]) + 2 * u * t * (p2[1] - p1[1]) + t * t * (p3[1] - p2[1]))];
+      };
+      const da = deriv(t0); const dd = deriv(t1);
+      const b: Point = [a[0] + da[0] * span / 3, a[1] + da[1] * span / 3];
+      const c: Point = [d[0] - dd[0] * span / 3, d[1] - dd[1] * span / 3];
+      const q: Point = [(3 * (b[0] + c[0]) - (a[0] + d[0])) / 4, (3 * (b[1] + c[1]) - (a[1] + d[1])) / 4];
+      for (let step = 1; step < 16; step++) {
+        const s = step / 16; const w = 1 - s;
+        const cubic = cubicAt(a, b, c, d, s);
+        const dx = cubic[0] - (w * w * a[0] + 2 * w * s * q[0] + s * s * d[0]);
+        const dy = cubic[1] - (w * w * a[1] + 2 * w * s * q[1] + s * s * d[1]);
+        if (Math.sqrt(dx * dx + dy * dy) > tolerance) { ok = false; break; }
+      }
+      result.push({ c: q, to: index === pieces - 1 ? p3 : d });
+    }
+    if (ok) return result;
+  }
+  throw new RangeError('font.cu2qu.no-fit');
+}
+
+/** Rounding every control point to an integer moves the curve by at most sqrt(2)/2 font units. */
+const ROUNDING_ALLOWANCE = 0.71;
+
+interface TtGlyph { points: Array<{ x: number; y: number; on: boolean }>; ends: number[];
+  bounds: [number, number, number, number] | null }
+
+function toTrueTypeGlyph(path: opentype.Path, tolerance: number): TtGlyph {
+  const internal = Math.max(tolerance - ROUNDING_ALLOWANCE, 0.05);
+  const points: TtGlyph['points'] = []; const ends: number[] = [];
+  let start: Point = [0, 0]; let current: Point = [0, 0]; let first = 0;
+  const push = (point: Point, on: boolean): void => { points.push({ x: Math.round(point[0]), y: Math.round(point[1]), on }); };
+  const close = (): void => {
+    if (points.length > first + 1) {
+      const last = points[points.length - 1]!; const head = points[first]!;
+      if (last.on && last.x === head.x && last.y === head.y) points.pop();
+    }
+    if (points.length > first) ends.push(points.length - 1);
+    first = points.length;
+  };
+  for (const command of path.commands) {
+    if (command.type === 'M') { if (points.length > first) close(); start = [command.x, command.y]; current = start; push(start, true); }
+    else if (command.type === 'L') { current = [command.x, command.y]; push(current, true); }
+    else if (command.type === 'C') {
+      const to: Point = [command.x, command.y];
+      for (const quad of cubicToQuadratics(current, [command.x1, command.y1], [command.x2, command.y2], to, internal)) {
+        push(quad.c, false); push(quad.to, true);
+      }
+      current = to;
+    } else if (command.type === 'Q') {
+      push([command.x1, command.y1], false); current = [command.x, command.y]; push(current, true);
+    } else if (command.type === 'Z') { close(); current = start; }
+  }
+  if (points.length > first) close();
+  let bounds: TtGlyph['bounds'] = null;
+  for (const point of points) {
+    bounds = bounds === null ? [point.x, point.y, point.x, point.y]
+      : [Math.min(bounds[0], point.x), Math.min(bounds[1], point.y), Math.max(bounds[2], point.x), Math.max(bounds[3], point.y)];
+  }
+  return { points, ends, bounds };
+}
+
+function encodeGlyf(glyph: TtGlyph): Uint8Array {
+  if (glyph.points.length === 0) return new Uint8Array(0);
+  const size = 10 + glyph.ends.length * 2 + 2 + glyph.points.length * 5;
+  const out = new Uint8Array((size + 3) & ~3); const view = new DataView(out.buffer);
+  const b = glyph.bounds!;
+  view.setInt16(0, glyph.ends.length); view.setInt16(2, b[0]); view.setInt16(4, b[1]); view.setInt16(6, b[2]); view.setInt16(8, b[3]);
+  let at = 10;
+  for (const end of glyph.ends) { view.setUint16(at, end); at += 2; }
+  view.setUint16(at, 0); at += 2; // instructionLength
+  for (const point of glyph.points) out[at++] = point.on ? 1 : 0; // long x/y deltas, no repeat flags: simple and deterministic
+  let previous = 0;
+  for (const point of glyph.points) { view.setInt16(at, point.x - previous); previous = point.x; at += 2; }
+  previous = 0;
+  for (const point of glyph.points) { view.setInt16(at, point.y - previous); previous = point.y; at += 2; }
+  return out;
+}
+
+function readTables(bytes: Uint8Array): Map<string, Uint8Array> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tables = new Map<string, Uint8Array>();
+  for (let index = 0; index < view.getUint16(4); index++) {
+    const record = 12 + index * 16;
+    const tag = String.fromCharCode(...bytes.subarray(record, record + 4));
+    tables.set(tag, bytes.slice(view.getUint32(record + 8), view.getUint32(record + 8) + view.getUint32(record + 12)));
+  }
+  return tables;
+}
+
+function writeSfnt(version: number, tables: Map<string, Uint8Array>): Uint8Array {
+  const tags = [...tables.keys()].sort();
+  let offset = 12 + tags.length * 16;
+  const total = tags.reduce((sum, tag) => sum + ((tables.get(tag)!.length + 3) & ~3), offset);
+  const out = new Uint8Array(total); const view = new DataView(out.buffer);
+  let entrySelector = 0; while ((2 << entrySelector) <= tags.length) entrySelector++;
+  const searchRange = (1 << entrySelector) * 16;
+  view.setUint32(0, version); view.setUint16(4, tags.length); view.setUint16(6, searchRange);
+  view.setUint16(8, entrySelector); view.setUint16(10, tags.length * 16 - searchRange);
+  tags.forEach((tag, index) => {
+    const data = tables.get(tag)!; const record = 12 + index * 16;
+    for (let i = 0; i < 4; i++) out[record + i] = tag.charCodeAt(i);
+    out.set(data, offset);
+    view.setUint32(record + 4, checksum(out, offset, (data.length + 3) & ~3));
+    view.setUint32(record + 8, offset); view.setUint32(record + 12, data.length);
+    offset += (data.length + 3) & ~3;
+  });
+  return out;
+}
+
+/**
+ * Deterministic TrueType-flavoured (`glyf`, quadratic) font: the CFF font's tables are kept (cmap, GSUB, name, OS/2)
+ * and `CFF ` is replaced by `glyf`/`loca` with cubics converted by `cubicToQuadratics` to within unitsPerEm/1000
+ * after integer rounding. Contour direction is preserved from the input; winding normalization is the outline
+ * engine's job. `hmtx` left side bearings and `hhea` extents follow the glyph bounds, as TrueType requires.
+ */
+export function buildTtfFont(input: OtfFontInput): Uint8Array {
+  const { font, glyphs } = buildFontModel(input);
+  const tables = readTables(new Uint8Array(font.toArrayBuffer()));
+  const tolerance = input.unitsPerEm / 1000;
+  const converted = glyphs.map(glyph => toTrueTypeGlyph(glyph.path, tolerance));
+  const encoded = converted.map(encodeGlyf);
+  const glyf = new Uint8Array(encoded.reduce((sum, item) => sum + item.length, 0));
+  const loca = new Uint8Array((glyphs.length + 1) * 4); const locaView = new DataView(loca.buffer);
+  let at = 0;
+  encoded.forEach((item, index) => { locaView.setUint32(index * 4, at); glyf.set(item, at); at += item.length; });
+  locaView.setUint32(glyphs.length * 4, at);
+  tables.delete('CFF ');
+  tables.set('glyf', glyf); tables.set('loca', loca);
+  const maxp = new Uint8Array(32); const maxView = new DataView(maxp.buffer);
+  maxView.setUint32(0, 0x00010000); maxView.setUint16(4, glyphs.length);
+  maxView.setUint16(6, Math.max(0, ...converted.map(item => item.points.length)));
+  maxView.setUint16(8, Math.max(0, ...converted.map(item => item.ends.length)));
+  maxView.setUint16(14, 1); // maxZones
+  tables.set('maxp', maxp);
+  const head = tables.get('head')!; const headView = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const all = converted.flatMap(item => item.bounds ? [item.bounds] : []);
+  headView.setInt16(36, Math.min(0, ...all.map(item => item[0]))); headView.setInt16(38, Math.min(0, ...all.map(item => item[1])));
+  headView.setInt16(40, Math.max(0, ...all.map(item => item[2]))); headView.setInt16(42, Math.max(0, ...all.map(item => item[3])));
+  headView.setInt16(50, 1); // indexToLocFormat: 32-bit offsets
+  const hhea = tables.get('hhea')!; const hheaView = new DataView(hhea.buffer, hhea.byteOffset, hhea.byteLength);
+  const hmtx = tables.get('hmtx')!; const hmtxView = new DataView(hmtx.buffer, hmtx.byteOffset, hmtx.byteLength);
+  if (hheaView.getUint16(34) !== glyphs.length || hmtx.length !== glyphs.length * 4) throw new TypeError('font.hmtx.unsupported');
+  let minLsb = 0x7fff; let maxExtent = -0x8000;
+  converted.forEach((item, index) => {
+    const lsb = item.bounds ? item.bounds[0] : 0;
+    hmtxView.setInt16(index * 4 + 2, lsb);
+    if (item.bounds) { minLsb = Math.min(minLsb, lsb); maxExtent = Math.max(maxExtent, lsb + item.bounds[2] - item.bounds[0]); }
+  });
+  hheaView.setInt16(12, minLsb === 0x7fff ? 0 : minLsb); hheaView.setInt16(16, maxExtent === -0x8000 ? 0 : maxExtent);
+  const bytes = writeSfnt(0x00010000, tables);
+  fixTimestamps(bytes);
+  return bytes;
+}
+
+/**
+ * Stable PUA assignment (CE font compilation): existing assignments are never changed; new names, taken in name
+ * order, receive the lowest free codepoint at or above `puaStart` (U+E000 by default, within the three PUA blocks).
+ */
+export function assignPuaCodepoints(existing: ReadonlyMap<string, number>, names: readonly string[], puaStart = 0xe000): Map<string, number> {
+  const result = new Map(existing);
+  const used = new Set(result.values());
+  if (used.size !== result.size) throw new TypeError('font.glyph.invalid');
+  const inPua = (value: number): boolean => (value >= 0xe000 && value <= 0xf8ff) || (value >= 0xf0000 && value <= 0xffffd)
+    || (value >= 0x100000 && value <= 0x10fffd);
+  let next = puaStart;
+  for (const name of [...new Set(names)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)) {
+    if (result.has(name)) continue;
+    while (used.has(next)) next++;
+    if (!inPua(next)) throw new RangeError('font.codepoints.exhausted');
+    result.set(name, next); used.add(next);
+  }
+  return result;
 }

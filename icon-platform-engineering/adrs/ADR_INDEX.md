@@ -76,6 +76,7 @@ Accepted (v4). `IOutlineEngine` provides stroke→fill expansion (caps, joins, m
 
 ## ADR-023 — Font outline flavours
 Accepted (v4). V1 baseline: OTF (CFF) + WOFF2. TTF (`glyf`) produced via cubic→quadratic conversion (tolerance ≤ unitsPerEm/1000) and shipped only if spike S-05 passes. A `.ttf` extension is never used for CFF data.
+*Update 2026-11-29 (WU-06):* S-05 passed; `.ttf` is GO for V1. `buildTtfFont` converts with a conservative cu2qu (max deviation measured 0.6 to 1.3 font units at upem 1000 to 2048, within upem/1000) and writes `glyf`/`loca` itself because opentype.js 1.3.4 has no `glyf` writer. Parsed by fontkit and loaded via `FontFace` in Chromium, Firefox and WebKit. See `docs/S05_FONT_GATE.md` for limits (16-bit coordinates, advance <= 32767, unnormalized winding upstream).
 
 ## ADR-024 — Agent surface: MCP primary, WebMCP experimental
 Accepted (v4). A stdio MCP server in the CLI is the supported agent integration. WebMCP is feature-flagged and capability-detected because it is a single-browser origin trial whose API has already moved (`navigator.modelContext` → `document.modelContext`).

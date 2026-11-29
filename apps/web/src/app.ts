@@ -2,7 +2,7 @@ import { Component, ElementRef, ViewChild, signal, type OnInit, type OnDestroy }
 import type { BatchStylePreview, BrowserWorkspace } from './workspace.js';
 import { assertBrowserCapabilities } from './browser-capabilities.js';
 import { iconConsistencyWarnings, type IconConsistencyWarning } from './consistency.js';
-import { STARTER_ICONS, type StarterIconName } from './starter-library.js';
+import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
 import type { IconGridPreset } from '@iconforge/commands';
 import type { RuleDiagnostic } from '@iconforge/rules';
 
@@ -44,10 +44,24 @@ import type { RuleDiagnostic } from '@iconforge/rules';
           <button type="button" (click)="runAddIcon()" [disabled]="!canEdit()">Add icon</button>
           <button type="button" (click)="toggleStarters()" [disabled]="!hasProject()">{{ showStarters() ? 'Hide starters' : 'Pick starter' }}</button>
           @if (showStarters()) {
-            <div class="starter-list" aria-label="Starter icons">
-              @for (starter of starters; track starter.name) {
-                <button type="button" (click)="runAddStarter(starter.name)" [disabled]="!canEdit()">{{ starter.label }}</button>
-              }
+            <div class="starter-picker">
+              <label>Search starters <input type="search" [value]="starterQuery()" (input)="setStarterQuery($event)"></label>
+              <label>Starter category
+                <select (change)="setStarterCategory($event)">
+                  <option value="">All categories</option>
+                  @for (category of starterCategoryList(); track category) { <option [value]="category">{{ category }}</option> }
+                </select>
+              </label>
+              <p role="status">{{ starterSummary() }}</p>
+              <div class="starter-list" aria-label="Starter icons">
+                @for (starter of starterPageItems(); track starter.name) {
+                  <button type="button" (click)="runAddStarter(starter.name)" [disabled]="!canEdit()">{{ starter.label }}</button>
+                }
+              </div>
+              <div class="starter-pages">
+                <button type="button" (click)="changeStarterPage(-1)" [disabled]="!starterHasPrevious()">Previous starters</button>
+                <button type="button" (click)="changeStarterPage(1)" [disabled]="!starterHasNext()">Next starters</button>
+              </div>
             </div>
           }
           <label class="import-file">Import SVG
@@ -364,7 +378,15 @@ export class App implements OnInit, OnDestroy {
   readonly previewSamples = signal<{ theme: 'Light' | 'Dark'; size: number; source: string }[]>([]);
   readonly showOverview = signal(false);
   readonly showStarters = signal(false);
-  readonly starters = STARTER_ICONS;
+  readonly starterQuery = signal('');
+  readonly starterCategoryList = signal<string[]>([]);
+  readonly starterPageItems = signal<StarterEntry[]>([]);
+  readonly starterSummary = signal('Loading starters…');
+  readonly starterHasPrevious = signal(false);
+  readonly starterHasNext = signal(false);
+  private starterEntries: readonly StarterEntry[] = [];
+  private starterCategory = '';
+  private starterPage = 0;
   readonly overviewQuery = signal('');
   readonly overviewItems = signal<{ id: string; name: string; preview: string; warnings: IconConsistencyWarning[] }[]>([]);
   readonly overviewSummary = signal('');
@@ -604,7 +626,40 @@ export class App implements OnInit, OnDestroy {
   runAddIcon(): void { void this.run(() => this.workspace.addIcon()); }
   runRenameProject(name: string): void { void this.run(() => this.workspace.renameProject(name)); }
   runAddStarter(name: StarterIconName): void { void this.run(() => this.workspace.addStarterIcon(name)); }
-  toggleStarters(): void { this.showStarters.update(value => !value); }
+  toggleStarters(): void {
+    this.showStarters.update(value => !value);
+    if (!this.showStarters() || this.starterEntries.length) return;
+    void loadStarterLibrary().then(entries => {
+      this.starterEntries = entries;
+      this.starterCategoryList.set(starterCategories(entries));
+      this.updateStarters();
+    }).catch(error => this.error.set(this.message(error)));
+  }
+  setStarterQuery(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    this.starterQuery.set(event.target.value);
+    this.starterPage = 0;
+    this.updateStarters();
+  }
+  setStarterCategory(event: Event): void {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    this.starterCategory = event.target.value;
+    this.starterPage = 0;
+    this.updateStarters();
+  }
+  changeStarterPage(delta: number): void { this.starterPage = Math.max(0, this.starterPage + delta); this.updateStarters(); }
+  private updateStarters(): void {
+    const pageSize = 24;
+    const filtered = filterStarters(this.starterEntries, this.starterQuery(), this.starterCategory);
+    this.starterPage = Math.min(this.starterPage, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+    const start = this.starterPage * pageSize;
+    this.starterPageItems.set(filtered.slice(start, start + pageSize));
+    this.starterSummary.set(filtered.length
+      ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length} starters`
+      : 'No matching starters');
+    this.starterHasPrevious.set(this.starterPage > 0);
+    this.starterHasNext.set(start + pageSize < filtered.length);
+  }
   runRenameIcon(name: string): void { void this.run(() => this.workspace.renameIcon(name)); }
   setAccessibilityKind(event: Event): void {
     const input = event.target;

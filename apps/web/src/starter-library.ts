@@ -1,18 +1,28 @@
-/** Original IconForge starter shapes, distributed under the repository MIT license. */
-export const STARTER_ICONS = [
-  { name: 'home', label: 'Home', body: '<path d="M3 11L12 4L21 11V20H14V14H10V20H3Z"/>' },
-  { name: 'search', label: 'Search', body: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>' },
-  { name: 'plus', label: 'Plus', body: '<path d="M12 4V20M4 12H20"/>' },
-  { name: 'check', label: 'Check', body: '<path d="M4 12L9.5 17.5L20 6"/>' },
-  { name: 'arrow-right', label: 'Arrow right', body: '<path d="M4 12H20M14 6L20 12L14 18"/>' },
-] as const;
+import type { StarterEntry } from './starter-library.data.js';
 
-export type StarterIconName = typeof STARTER_ICONS[number]['name'];
+export type { StarterEntry };
+export type StarterIconName = string;
 
-export function starterSvg(name: StarterIconName, gridSize = 24): string {
-  const icon = STARTER_ICONS.find(candidate => candidate.name === name);
-  if (!icon) throw new TypeError('starter.not-found');
-  const body = gridSize === 24 ? icon.body : icon.body.replace(/\d+(?:\.\d+)?/g, value =>
+/** The starter library is a lazy chunk (~100 KB raw) so it never weighs on the initial shell. */
+let loading: Promise<readonly StarterEntry[]> | undefined;
+export function loadStarterLibrary(): Promise<readonly StarterEntry[]> {
+  loading ??= import('./starter-library.data.js').then(module => module.STARTER_LIBRARY);
+  return loading;
+}
+
+export function starterCategories(entries: readonly StarterEntry[]): string[] {
+  return [...new Set(entries.map(entry => entry.category))].sort();
+}
+
+/** Case-insensitive search over name, label and tags; every query word must match. Optional category filter. */
+export function filterStarters(entries: readonly StarterEntry[], query: string, category = ''): StarterEntry[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return entries.filter(entry => (!category || entry.category === category)
+    && words.every(word => `${entry.name} ${entry.label} ${entry.tags}`.toLowerCase().includes(word)));
+}
+
+export function starterSvg(entry: StarterEntry, gridSize = 24): string {
+  const body = gridSize === 24 ? entry.body : entry.body.replace(/\d+(?:\.\d+)?/g, value =>
     String(Math.round(Number(value) * gridSize / 24 * 1000) / 1000));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${gridSize} ${gridSize}" fill="none" stroke="#17233d" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 }

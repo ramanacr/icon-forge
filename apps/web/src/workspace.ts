@@ -8,7 +8,7 @@ import { DexieProjectRepository, ProjectWriteLock, downloadBuildArchive, downloa
   requestPersistentStorage, pickProjectFileHandle, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
 import { quantize, quantizeMatrix, type IconV1, type MatrixV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1 } from '@iconforge/project-model';
 import { proposeFixForValidatedDiagnostic, proposeRuleFix, validateIconRules, type RuleDiagnostic } from '@iconforge/rules';
-import { STARTER_ICONS, starterSvg, type StarterIconName } from './starter-library.js';
+import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
 
 const POINTER = 'iconforge:last-project';
@@ -530,8 +530,9 @@ export class BrowserWorkspace {
   }
 
   async addStarterIcon(name: StarterIconName): Promise<void> {
-    if (!STARTER_ICONS.some(icon => icon.name === name)) throw new TypeError('starter.not-found');
-    const originalSvg = new TextEncoder().encode(starterSvg(name, this.project?.designSystem.grid.width ?? 24));
+    const entry = (await loadStarterLibrary()).find(icon => icon.name === name);
+    if (!entry) throw new TypeError('starter.not-found');
+    const originalSvg = new TextEncoder().encode(starterSvg(entry, this.project?.designSystem.grid.width ?? 24));
     await this.importSvg(originalSvg, `${name}.svg`, {
       source: `IconForge starter library/${name}.svg`, author: 'Ramana Reddy Chamakura',
       license: 'MIT', attribution: 'Copyright (c) 2026 Ramana Reddy Chamakura',

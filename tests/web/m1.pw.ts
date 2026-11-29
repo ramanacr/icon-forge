@@ -495,8 +495,9 @@ test('M2 starter library creates five editable icons with licensed source in bac
   await expect(page.getByRole('button', { name: 'Pick starter' })).toBeEnabled();
   await page.getByRole('button', { name: 'Pick starter' }).click();
   for (const name of ['Home', 'Search', 'Plus', 'Check', 'Arrow right']) {
-    await page.locator('.starter-list').getByRole('button', { name }).click();
-    await expect(page.getByRole('button', { name: name.toLowerCase().replace(' ', '-') })).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Search starters' }).fill(name);
+    await page.locator('.starter-list').getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('button', { name: name.toLowerCase().replace(' ', '-'), exact: true })).toBeVisible();
   }
   await page.locator('.asset').filter({ hasText: 'home' }).click();
   await expect(page.locator('.canvas svg [data-node-id]').first()).toBeVisible();
@@ -522,7 +523,8 @@ test('M2 grid presets set the project, new icon geometry and starter artboard', 
   await expect(page.locator('.canvas svg rect[data-node-id]')).toHaveAttribute('width', '10');
   await expect(page.getByText('16 × 16 icon grid')).toBeVisible();
   await page.getByRole('button', { name: 'Pick starter' }).click();
-  await page.locator('.starter-list').getByRole('button', { name: 'Home' }).click();
+  await page.getByRole('searchbox', { name: 'Search starters' }).fill('home');
+  await page.locator('.starter-list').getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page.locator('.canvas svg')).toHaveAttribute('viewBox', '0 0 16 16');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download project' }).click();
@@ -551,7 +553,8 @@ test('M2 browser flow creates five icons and exports SVG, sprite and project fil
   await page.getByRole('button', { name: 'Apply project name' }).click();
   await page.getByRole('button', { name: 'Pick starter' }).click();
   for (const name of ['Home', 'Search', 'Plus', 'Check', 'Arrow right']) {
-    await page.locator('.starter-list').getByRole('button', { name }).click();
+    await page.getByRole('searchbox', { name: 'Search starters' }).fill(name);
+    await page.locator('.starter-list').getByRole('button', { name, exact: true }).click();
     await expect(page.locator('.asset')).toHaveCount(['Home', 'Search', 'Plus', 'Check', 'Arrow right'].indexOf(name) + 1);
   }
 
@@ -1537,4 +1540,29 @@ test('M1 phone preview controls meet the 44 pixel target minimum', async ({ brow
       expect(rect?.width).toBeGreaterThanOrEqual(44);
     }
   } finally { await context.close(); }
+});
+
+test('M3 starter picker scales: lazy library, search, category filter and pagination', async ({ page }) => {
+  const scripts: string[] = [];
+  page.on('response', response => { if (response.url().endsWith('.js')) scripts.push(response.url()); });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const before = scripts.length;
+  await page.getByRole('button', { name: 'Pick starter' }).click();
+  const summary = page.locator('.starter-picker [role="status"]');
+  await expect(summary).toHaveText(/Showing 1–24 of (\d{3,}) starters/);
+  expect(scripts.length).toBeGreaterThan(before);
+  const total = Number((await summary.innerText()).match(/of (\d+)/)![1]);
+  expect(total).toBeGreaterThanOrEqual(300);
+  await page.getByRole('button', { name: 'Next starters' }).click();
+  await expect(summary).toHaveText(/Showing 25–48 of/);
+  await page.getByRole('combobox', { name: 'Starter category' }).selectOption('Weather');
+  await expect(summary).toHaveText(/Showing 1–\d+ of \d+ starters/);
+  await page.getByRole('searchbox', { name: 'Search starters' }).fill('lightning');
+  await page.locator('.starter-list').getByRole('button', { name: 'Cloud lightning', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'cloud-lightning' })).toBeVisible();
+  await page.locator('.asset').filter({ hasText: 'cloud-lightning' }).click();
+  await expect(page.locator('.canvas svg [data-node-id]').first()).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search starters' }).fill('zzzz-none');
+  await expect(summary).toHaveText('No matching starters');
 });

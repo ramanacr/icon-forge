@@ -12,6 +12,16 @@ import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-
 import { previewBatchInWorker } from './batch-preview.js';
 
 const POINTER = 'iconforge:last-project';
+const SESSION_PREFIX = 'iconforge:session:';
+const READ_ONLY_STATUS = 'Read-only (open in another tab)';
+const RECENT_LIMIT = 12;
+
+export interface RecentProject { id: string; name: string; icons: number }
+export interface StartStyle { style: 'outline' | 'filled' | 'duotone'; strokeWidth: number; cornerRadius: number }
+
+function sessionMarker(projectId: string, value: 'open' | 'clean'): void {
+  try { localStorage.setItem(SESSION_PREFIX + projectId, value); } catch { /* best effort */ }
+}
 
 export interface BatchStylePreview {
   revision: number;
@@ -54,6 +64,10 @@ export class BrowserWorkspace {
   readonly selection = new SelectionModel();
   currentIconId: string | null = null;
   saveStatus = '';
+  /** Informational one-off message (restored, recovered). Never replaces the save-state chip. */
+  notice = '';
+  /** Changes replayed from the journal after the previous session ended without a clean exit. */
+  recoveredChanges: { count: number; items: string[] } | null = null;
   error = '';
   storageDurability: StorageDurability | null = null;
   onChanged: (() => void) | null = null;
@@ -143,9 +157,53 @@ export class BrowserWorkspace {
       await this.compaction;
     });
     this.unsubscribeMode = this.lock.onModeChange(mode => {
-      if (!this.recovery) this.saveStatus = mode === 'writer' ? this.savedStatus() : 'Read only in this tab';
+      if (!this.recovery) this.saveStatus = mode === 'writer' ? this.savedStatus() : READ_ONLY_STATUS;
       this.onChanged?.();
     });
+  }
+
+  private pageHide: (() => void) | null = null;
+  private watchPageHide(projectId: string): void {
+    if (this.pageHide) window.removeEventListener('pagehide', this.pageHide);
+    this.pageHide = () => { if (this.writable && !this.pendingSave) sessionMarker(projectId, 'clean'); };
+    window.addEventListener('pagehide', this.pageHide);
+  }
+
+  dismissRecovered(): void { this.recoveredChanges = null; }
+
+  /** Recent local projects for the home screen (name and icon count only). */
+  async listProjects(): Promise<RecentProject[]> {
+    const ids = (await this.repository.ids()).slice(0, 60);
+    const found: RecentProject[] = [];
+    for (const id of ids) {
+      const row = await this.repository.load(id);
+      if (!row) continue;
+      try {
+        const project = ProjectDispatcher.replay(row.snapshot, row.journal, row.checkpoint).project;
+        if (project) found.push({ id, name: project.name, icons: project.icons.length });
+      } catch { /* damaged rows are reachable only through the recovery flow */ }
+    }
+    found.sort((left, right) => (left.id === localStorage.getItem(POINTER) ? -1 : right.id === localStorage.getItem(POINTER) ? 1 : 0)
+      || (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+    return found.slice(0, RECENT_LIMIT);
+  }
+
+  async openProject(id: string): Promise<void> {
+    await this.pendingSave;
+    const row = await this.repository.load(id);
+    if (!row) throw new TypeError('Project not found');
+    this.fileHandle = null;
+    this.fileSavedProjectId = null;
+    this.fileSavedRevision = null;
+    this.selection.clear();
+    this.currentIconId = null;
+    this.storageDurability = null;
+    this.notice = '';
+    await this.openLock(id);
+    localStorage.setItem(POINTER, id);
+    this.loadRow(row);
+    void this.refreshStorageDurability(id, false);
+    this.onChanged?.();
   }
 
   async openLast(): Promise<void> {
@@ -196,7 +254,20 @@ export class BrowserWorkspace {
     }
     this.recovery = null;
     this.error = '';
-    this.saveStatus = this.writable ? this.savedStatus() : 'Read only in this tab';
+    this.saveStatus = this.writable ? this.savedStatus() : READ_ONLY_STATUS;
+    this.recoveredChanges = null;
+    if (this.writable) {
+      // The single-writer lock proves no other tab is live. A marker still saying "open" means the previous
+      // session never reached pagehide, so its uncompacted journal entries are crash-recovered changes.
+      let previous: string | null = null;
+      try { previous = localStorage.getItem(SESSION_PREFIX + row.id); } catch { /* ignore */ }
+      const journal = this.dispatcher.journal;
+      if (previous === 'open' && journal.length) {
+        this.recoveredChanges = { count: journal.length, items: journal.map(entry => entry.command.type) };
+      }
+      sessionMarker(row.id, 'open');
+      this.watchPageHide(row.id);
+    }
     if (this.writable && this.dispatcher.journalLength) void this.scheduleCompaction(row.id);
   }
 
@@ -261,13 +332,14 @@ export class BrowserWorkspace {
       await this.openLock(copy.id);
       localStorage.setItem(POINTER, copy.id);
       this.loadRow((await this.repository.load(copy.id))!);
-      this.saveStatus = 'Recovered as a copy';
+      this.notice = 'Recovered as a copy';
       return;
     }
     await this.repository.truncateJournal(damaged.projectId, damaged.storedRevision, damaged.validLength);
     this.recovery = null;
     this.error = '';
-    this.saveStatus = 'Recovered valid edits';
+    this.notice = 'Recovered valid edits';
+    this.saveStatus = this.savedStatus();
     this.lock!.publishRevision(this.dispatcher.revision);
   }
 
@@ -336,6 +408,7 @@ export class BrowserWorkspace {
       await write;
       if (this.lock?.mode === 'writer') this.lock.publishRevision(this.dispatcher.revision);
       this.saveStatus = this.savedStatus();
+      this.notice = '';
       this.error = '';
       if (this.project) this.selection.reconcile(this.project);
     } catch (error) {
@@ -351,8 +424,21 @@ export class BrowserWorkspace {
     await this.scheduleCompaction(command.projectId);
   }
 
-  async create(gridSize: IconGridPreset = 24): Promise<void> {
+  async create(gridSize: IconGridPreset = 24, start?: StartStyle): Promise<void> {
     if (![16, 24, 32].includes(gridSize)) throw new TypeError('Unknown icon grid preset');
+    if (start && (!['outline', 'filled', 'duotone'].includes(start.style)
+      || !Number.isFinite(start.strokeWidth) || start.strokeWidth <= 0 || start.strokeWidth > 24
+      || !Number.isFinite(start.cornerRadius) || start.cornerRadius < 0 || start.cornerRadius > 12)) {
+      throw new TypeError('Enter a valid style, stroke width and roundness');
+    }
+    const designSystem = defaultDesignSystem(gridSize);
+    if (start) {
+      designSystem.style = start.style;
+      designSystem.stroke = { ...designSystem.stroke, width: quantize(start.strokeWidth) };
+      designSystem.cornerRadius = quantize(start.cornerRadius);
+    }
+    this.notice = '';
+    this.recoveredChanges = null;
     const id = uuidV7();
     this.fileHandle = null;
     this.fileSavedProjectId = null;
@@ -366,7 +452,7 @@ export class BrowserWorkspace {
     // One gesture, one undo unit (I-9): the project and its default export profiles commit as a transaction.
     const commands: CommandEnvelopeV1[] = [
       { ...this.base(id), expectedRevision: 0, type: 'project.create', payload: {
-        id, name: 'Untitled project', designSystem: defaultDesignSystem(gridSize) } },
+        id, name: 'Untitled project', designSystem } },
       { ...this.base(id), expectedRevision: 1, type: 'exportProfile.upsert',
         payload: { profile: { id: uuidV7(), name: 'web-svg', target: 'svg',
           options: { precision: 3, sizeAttrs: true, paintMode: 'currentColor', metadata: false } } } },
@@ -375,6 +461,8 @@ export class BrowserWorkspace {
           options: { idPrefix: 'if-', precision: 3 } } } },
     ];
     await this.persistTransaction(commands);
+    sessionMarker(id, 'open');
+    this.watchPageHide(id);
     localStorage.setItem(POINTER, id);
     void this.refreshStorageDurability(id, true);
   }
@@ -539,7 +627,15 @@ export class BrowserWorkspace {
     });
   }
 
-  async addRectangle(rounded = false): Promise<void> {
+  /** Outline shapes are created outlined; Beginner never converts between outline and filled (I-12). */
+  private paintFor(project: ProjectV1, outline: boolean) {
+    const paint = { kind: 'token' as const, token: project.designSystem.defaultPaintToken };
+    return outline
+      ? { fill: { kind: 'none' as const }, stroke: { paint, ...project.designSystem.stroke } }
+      : { fill: paint };
+  }
+
+  async addRectangle(rounded = false, outline = false): Promise<void> {
     const project = this.project;
     const icon = this.icon;
     if (!project || !icon) throw new TypeError('Add an icon first');
@@ -548,7 +644,7 @@ export class BrowserWorkspace {
     const radius = rounded ? Math.min(project.designSystem.cornerRadius, (size - inset * 2) / 2) : 0;
     const node: SceneNodeV1 = { id: uuidV7(), type: 'rect', visible: true, locked: false,
       x: inset, y: inset, width: size - inset * 2, height: size - inset * 2,
-      rx: radius, ry: radius, fill: { kind: 'token', token: project.designSystem.defaultPaintToken } };
+      rx: radius, ry: radius, ...this.paintFor(project, outline) };
     await this.persist({ ...this.base(project.id), type: 'node.add',
       payload: { iconId: icon.id, index: icon.nodes.length, node } });
   }
@@ -568,15 +664,14 @@ export class BrowserWorkspace {
       payload: { iconId: icon.id, index: icon.nodes.length, node } });
   }
 
-  async addEllipse(): Promise<void> {
+  async addEllipse(outline = false): Promise<void> {
     const project = this.project;
     const icon = this.icon;
     if (!project || !icon) throw new TypeError('Add an icon first');
     const size = project.designSystem.grid.width;
     const radius = Math.round(size / 3);
     const node: SceneNodeV1 = { id: uuidV7(), type: 'ellipse', visible: true, locked: false,
-      cx: size / 2, cy: size / 2, rx: radius, ry: radius,
-      fill: { kind: 'token', token: project.designSystem.defaultPaintToken } };
+      cx: size / 2, cy: size / 2, rx: radius, ry: radius, ...this.paintFor(project, outline) };
     await this.persist({ ...this.base(project.id), type: 'node.add',
       payload: { iconId: icon.id, index: icon.nodes.length, node } });
   }
@@ -636,20 +731,6 @@ export class BrowserWorkspace {
     if (!project || !icon || nodeIds.length === 0) return;
     await this.persist({ ...this.base(project.id), type: 'node.remove',
       payload: { iconId: icon.id, nodeIds } });
-  }
-
-  async setSelectedAppearance(mode: 'filled' | 'outline'): Promise<void> {
-    const project = this.project;
-    const icon = this.icon;
-    const nodeId = this.selection.snapshot.nodeIds[0];
-    if (!project || !icon || !nodeId || !this.styleableSelection) return;
-    const paint = { kind: 'token' as const, token: project.designSystem.defaultPaintToken };
-    await this.persist({ ...this.base(project.id), type: 'node.update', payload: {
-      iconId: icon.id, nodeId, ops: mode === 'outline'
-        ? [{ op: 'setFill', fill: { kind: 'none' } },
-          { op: 'setStroke', stroke: { paint, ...project.designSystem.stroke } }]
-        : [{ op: 'setFill', fill: paint }, { op: 'setStroke', stroke: null }],
-    } });
   }
 
   async setFillColor(color: string): Promise<void> {
@@ -949,7 +1030,12 @@ export class BrowserWorkspace {
     this.selection.clear();
     this.currentIconId = project.icons[0]?.id ?? null;
     this.loadRow((await this.repository.load(project.id))!);
-    this.saveStatus = collision ? 'Restored as a copy' : 'Restored from project file';
+    // The journal now equals the file just opened, so the chip reads "Saved to file" until the next edit.
+    this.fileSavedProjectId = project.id;
+    this.fileSavedRevision = this.project?.revision ?? null;
+    this.saveStatus = this.savedStatus();
+    this.notice = collision ? 'Restored as a copy' : 'Restored from project file';
+    this.recoveredChanges = null;
     this.storageDurability = null;
     void this.refreshStorageDurability(project.id, false);
     this.onChanged?.();

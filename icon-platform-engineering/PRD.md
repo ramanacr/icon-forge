@@ -45,6 +45,8 @@ Controls are honest about what the geometry engine can do. A control that cannot
 | Colour | token / currentColor | ✓ | ✓ |
 | Style outline↔filled | — (reported as not convertible) | — | — |
 
+The style is chosen when a shape is created (outlined or filled) and the set's visual language; Beginner never converts an existing shape between them. Colour changes paint only.
+
 ### Expert Mode
 Node/path editing; numeric inspector; layers/components; Boolean operations; source SVG; recipe view; grid/keylines; batch operations; Font Lab; validation; code preview.
 

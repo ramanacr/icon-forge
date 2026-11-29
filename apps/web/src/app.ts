@@ -1,5 +1,6 @@
-import { Component, ElementRef, ViewChild, signal, type OnInit, type OnDestroy } from '@angular/core';
-import type { BatchStylePreview, BrowserWorkspace } from './workspace.js';
+import { Component, ElementRef, ViewChild, computed, signal, type OnInit, type OnDestroy } from '@angular/core';
+import type { BatchStylePreview, BrowserWorkspace, RecentProject, StartStyle } from './workspace.js';
+import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.js';
 import { assertBrowserCapabilities } from './browser-capabilities.js';
 import { iconConsistencyWarnings, type IconConsistencyWarning } from './consistency.js';
 import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
@@ -13,8 +14,13 @@ import type { RuleDiagnostic } from '@iconforge/rules';
       <header class="topbar">
         <strong class="brand">IconForge</strong>
         <span class="project-name">{{ projectName() }}</span>
+        @if (hasProject()) { <button type="button" (click)="openHome()" [disabled]="busy()">Projects</button> }
         <span class="status" role="status">{{ status() }}</span>
-        @if (storageWarning()) { <span class="storage-warning" role="status">Browser storage may be cleared</span> }
+        @if (notice()) { <span class="notice" role="status">{{ notice() }}</span> }
+        @if (storageWarning()) {
+          <span class="storage-warning" role="status">Browser storage may be cleared</span>
+          <button type="button" (click)="runSaveProject()" [disabled]="!canEdit()">Save to file</button>
+        }
         @if (fileReminder()) { <span class="file-reminder" role="status">Save a project file to back up recent changes</span> }
         @if (readOnly()) {
           <button type="button" (click)="runTakeOver()" [disabled]="busy() || previewOnly()">Take over editing</button>
@@ -30,7 +36,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
         </label>
         <button type="button" (click)="runCreate(gridPreset.value)" [disabled]="busy() || previewOnly()">Create project</button>
         <label class="open-file">Open project file
-          <input type="file" accept=".iconproj,application/zip" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
+          <input #openProjectInput type="file" accept=".iconproj,application/zip" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
         </label>
         <button type="button" (click)="runExport()" [disabled]="!hasIcon() || previewOnly()">Export SVG</button>
         <button type="button" (click)="runDownloadSprite()" [disabled]="!canExportSprite() || busy() || previewOnly()">Download sprite</button>
@@ -38,7 +44,81 @@ import type { RuleDiagnostic } from '@iconforge/rules';
         <button type="button" (click)="runDownloadProject()" [disabled]="!hasProject() || busy() || previewOnly()">Download project</button>
       </header>
       @if (previewOnly()) { <p class="mobile-preview" role="status">Mobile preview only</p> }
-      <div class="layout">
+      @if (recovered(); as recoveredChanges) {
+        <section class="recovered" aria-label="Recovered changes">
+          <p role="status">Recovered {{ recoveredChanges.count }} {{ recoveredChanges.count === 1 ? 'change' : 'changes' }}</p>
+          <button type="button" (click)="showRecovered.set(!showRecovered())" [attr.aria-expanded]="showRecovered()">
+            {{ showRecovered() ? 'Hide changes' : 'Inspect changes' }}</button>
+          <button type="button" (click)="dismissRecovered()">Dismiss</button>
+          @if (showRecovered()) {
+            <ol class="recovered-list" aria-label="Recovered changes list">
+              @for (item of recoveredChanges.items; track $index) { <li>{{ item }}</li> }
+            </ol>
+          }
+        </section>
+      }
+      @if (showHomeScreen()) {
+        <section class="home" aria-labelledby="home-title">
+          <h1 id="home-title">What do you want to make?</h1>
+          <fieldset class="home-style">
+            <legend>Visual language for this set</legend>
+            <label>Icon grid size
+              <select #homeGrid [disabled]="busy() || previewOnly()">
+                <option value="16">16 × 16</option><option value="24" selected>24 × 24</option><option value="32">32 × 32</option>
+              </select>
+            </label>
+            <label>Starting style
+              <select #homeStyle [disabled]="busy() || previewOnly()">
+                <option value="outline">Outline</option><option value="filled">Filled</option><option value="duotone">Duotone</option>
+              </select>
+            </label>
+            <label>Starting stroke weight
+              <input #homeWeight type="number" min="0.001" max="24" step="0.001" value="1.75" [disabled]="busy() || previewOnly()">
+            </label>
+            <label>Starting roundness
+              <input #homeRound type="number" min="0" max="12" step="0.001" value="2" [disabled]="busy() || previewOnly()">
+            </label>
+          </fieldset>
+          <div class="home-starts">
+            <div class="home-card">
+              <h2>Describe</h2>
+              <p>Tell us what you need and get a draft set.</p>
+              <button type="button" disabled aria-describedby="describe-reason">Describe</button>
+              <p id="describe-reason" class="hint">Describing icons with AI is not available yet. It arrives after V1.</p>
+            </div>
+            <div class="home-card">
+              <h2>Pick &amp; modify</h2>
+              <p>Start from the starter library and adjust.</p>
+              <button type="button" (click)="runStart('pick', homeGrid.value, homeStyle.value, homeWeight.value, homeRound.value)"
+                [disabled]="busy() || previewOnly()">Pick &amp; modify</button>
+            </div>
+            <div class="home-card">
+              <h2>Build from shapes</h2>
+              <p>Draw with rectangles, ellipses, lines and polygons.</p>
+              <button type="button" (click)="runStart('shapes', homeGrid.value, homeStyle.value, homeWeight.value, homeRound.value)"
+                [disabled]="busy() || previewOnly()">Build from shapes</button>
+            </div>
+          </div>
+          <div class="home-secondary">
+            <label class="open-file">Import existing set
+              <input type="file" multiple accept=".svg,image/svg+xml"
+                (change)="runImportSet($event, homeGrid.value, homeStyle.value, homeWeight.value, homeRound.value)"
+                [disabled]="busy() || previewOnly()">
+            </label>
+            <button type="button" (click)="openProjectInput.click()" [disabled]="busy() || previewOnly()">Open a saved .iconproj</button>
+            @if (hasProject()) { <button type="button" (click)="showHome.set(false)">Back to editor</button> }
+          </div>
+          <h2>Your projects</h2>
+          @if (recent().length) {
+            <ul class="recent-projects">
+              @for (item of recent(); track item.id) {
+                <li><button type="button" (click)="runOpenRecent(item.id)" [disabled]="busy() || previewOnly()">{{ item.name }} · {{ item.icons }} {{ item.icons === 1 ? 'icon' : 'icons' }}</button></li>
+              }
+            </ul>
+          } @else { <p class="hint">No saved projects in this browser yet.</p> }
+        </section>
+      }
+      <div class="layout" [hidden]="showHomeScreen()">
         <aside class="sidebar" aria-label="Project assets">
           <h2>Icons</h2>
           <button type="button" (click)="runAddIcon()" [disabled]="!canEdit()">Add icon</button>
@@ -100,6 +180,8 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             <button type="button" (click)="runAddRectangle()" [disabled]="!canEdit() || !hasIcon()">Add rectangle</button>
             <button type="button" (click)="runAddRoundedRectangle()" [disabled]="!canEdit() || !hasIcon()">Add rounded rectangle</button>
             <button type="button" (click)="runAddEllipse()" [disabled]="!canEdit() || !hasIcon()">Add ellipse</button>
+            <button type="button" (click)="runAddRectangle(true)" [disabled]="!canEdit() || !hasIcon()">Add outlined rectangle</button>
+            <button type="button" (click)="runAddEllipse(true)" [disabled]="!canEdit() || !hasIcon()">Add outlined ellipse</button>
             <button type="button" (click)="runAddLine()" [disabled]="!canEdit() || !hasIcon()">Add line</button>
             <button type="button" (click)="runAddPolygon()" [disabled]="!canEdit() || !hasIcon()">Add polygon</button>
             <button type="button" (click)="runAddPolyline()" [disabled]="!canEdit() || !hasIcon()">Add polyline</button>
@@ -240,7 +322,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
           <p>{{ selected() ? 'Shape selected' : 'Select a shape on the canvas' }}</p>
           <div class="layout-fields">
             <label>Align or distribute
-              <select #layoutKind [disabled]="!canEdit() || !canLayout()">
+              <select #layoutKind [disabled]="!canEdit() || !canLayout()" [attr.aria-describedby]="caps().align.enabled ? null : 'align-reason'">
                 <option value="left">Align left</option>
                 <option value="center-x">Align horizontal centers</option>
                 <option value="right">Align right</option>
@@ -253,6 +335,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             </label>
             <button type="button" (click)="runLayout(layoutKind.value)"
               [disabled]="!canEdit() || !canLayout()">Apply layout</button>
+            @if (!caps().align.enabled) { <p class="hint" id="align-reason">{{ caps().align.reason }}</p> }
           </div>
           <div class="position-fields">
             <label>X position <input #positionX type="number" step="0.001" [value]="xPosition()" [disabled]="!canEdit() || !canPosition()"></label>
@@ -271,23 +354,27 @@ import type { RuleDiagnostic } from '@iconforge/rules';
               [disabled]="!canEdit() || !canPosition()">Flip horizontal</button>
             <button type="button" (click)="runFlip('vertical')"
               [disabled]="!canEdit() || !canPosition()">Flip vertical</button>
+            @if (!caps().size.enabled) { <p class="hint" id="size-reason">Size, padding and position: {{ caps().size.reason }}</p> }
           </div>
-          <button type="button" (click)="runAppearance('filled')" [disabled]="!canEdit() || !canStyle()">Fill shape</button>
-          <button type="button" (click)="runAppearance('outline')" [disabled]="!canEdit() || !canStyle()">Outline shape</button>
           <div class="appearance-fields">
-            <label>Fill color <input #fillColor type="color" [value]="currentFillColor()" [disabled]="!canEdit() || !canStyle()"></label>
+            <button type="button" disabled aria-describedby="style-reason">Convert outline ↔ filled</button>
+            <p class="hint" id="style-reason">{{ caps().style.reason }}</p>
+            <label>Fill color <input #fillColor type="color" [value]="currentFillColor()" [disabled]="!canEdit() || !canStyle()"
+              [attr.aria-describedby]="caps().colour.enabled ? null : 'colour-reason'"></label>
             <button type="button" (click)="runFillColor(fillColor.value)" [disabled]="!canEdit() || !canStyle()">Apply fill color</button>
+            @if (!caps().colour.enabled) { <p class="hint" id="colour-reason">Colour: {{ caps().colour.reason }}</p> }
             <label>Stroke width <input #strokeWidth type="number" step="0.001" min="0.001"
-              [value]="currentStrokeWidth()" [disabled]="!canEdit() || !canEditStroke()"></label>
-          <button type="button" (click)="runStrokeWidth(strokeWidth.value)"
+              [value]="currentStrokeWidth()" [disabled]="!canEdit() || !canEditStroke()"
+              [attr.aria-describedby]="caps().weight.enabled ? null : 'weight-reason'"></label>
+            <button type="button" (click)="runStrokeWidth(strokeWidth.value)"
               [disabled]="!canEdit() || !canEditStroke()">Apply stroke width</button>
+            @if (!caps().weight.enabled) { <p class="hint" id="weight-reason">Weight: {{ caps().weight.reason }}</p> }
             <label>Shape roundness <input #shapeRoundness type="number" step="0.001" min="0"
-              [value]="currentCornerRadius()" [disabled]="!canEdit() || !canEditCornerRadius()"></label>
+              [value]="currentCornerRadius()" [disabled]="!canEdit() || !canEditCornerRadius()"
+              [attr.aria-describedby]="caps().roundness.enabled ? null : 'roundness-reason'"></label>
             <button type="button" (click)="runCornerRadius(shapeRoundness.value)"
               [disabled]="!canEdit() || !canEditCornerRadius()">Apply shape roundness</button>
-            @if (hasIcon() && !canEditCornerRadius()) {
-              <p class="hint">Select an unlocked rectangle to edit its roundness.</p>
-            }
+            @if (!caps().roundness.enabled) { <p class="hint" id="roundness-reason">Roundness: {{ caps().roundness.reason }}</p> }
           </div>
           <button type="button" (click)="toggleSizePreview()" [disabled]="!hasIcon()">{{ showSizePreview() ? 'Hide size preview' : 'Preview sizes' }}</button>
           <section class="size-preview" aria-label="Icon size and theme preview" [hidden]="!showSizePreview()">
@@ -370,6 +457,13 @@ export class App implements OnInit, OnDestroy {
   readonly canEditStroke = signal(false);
   readonly previewOnly = signal(this.phoneMedia.matches);
   readonly readOnly = signal(false);
+  readonly caps = signal<BeginnerCapabilities>(beginnerCapabilities(null, 0, false));
+  readonly notice = signal('');
+  readonly recovered = signal<{ count: number; items: string[] } | null>(null);
+  readonly showRecovered = signal(false);
+  readonly showHome = signal(false);
+  readonly recent = signal<RecentProject[]>([]);
+  readonly showHomeScreen = computed(() => !this.hasProject() || this.showHome());
   readonly needsRecovery = signal(false);
   readonly checkpointRecovery = signal(false);
   readonly showGrid = signal(true);
@@ -418,6 +512,7 @@ export class App implements OnInit, OnDestroy {
       this.phoneMedia.addEventListener('change', this.onPhoneMediaChange);
       this.busy.set(false);
       this.refresh();
+      void this.loadRecent();
     }
     catch (error) { this.error.set(this.message(error)); this.status.set('Could not open project'); }
   }
@@ -458,22 +553,24 @@ export class App implements OnInit, OnDestroy {
     }));
     this.canGroup.set(selectedIds.length > 1 && selectedIds.every(id => icon?.nodes.some(node => node.id === id)));
     this.canUngroup.set(this.workspace.canUngroupSelection);
-    this.canStyle.set(this.workspace.styleableSelection);
+    const caps = beginnerCapabilities(this.workspace.selectedNode, selectedIds.length, this.workspace.canLayoutSelection);
+    this.caps.set(caps);
+    this.canStyle.set(caps.colour.enabled);
     const position = this.workspace.position;
-    this.canPosition.set(Boolean(position && !this.workspace.selectedNode?.locked));
-    this.canLayout.set(this.workspace.canLayoutSelection);
+    this.canPosition.set(caps.size.enabled);
+    this.canLayout.set(caps.align.enabled);
     this.xPosition.set(position?.[0] ?? 0);
     this.yPosition.set(position?.[1] ?? 0);
     this.currentFillColor.set(this.workspace.fillColor);
     this.currentStrokeWidth.set(this.workspace.strokeWidth ?? project?.designSystem.stroke.width ?? 1.75);
     this.currentCornerRadius.set(this.workspace.cornerRadius ?? 0);
-    this.canEditCornerRadius.set(this.workspace.cornerRadius !== null);
+    this.canEditCornerRadius.set(caps.roundness.enabled);
     this.setStyleValue.set(project?.designSystem.style ?? 'outline');
     this.setStrokeWidth.set(project?.designSystem.stroke.width ?? 1.75);
     this.setCornerRadius.set(project?.designSystem.cornerRadius ?? 2);
     this.gridHint.set(icon ? `${icon.viewBox[2]} × ${icon.viewBox[3]}` : project
       ? `${project.designSystem.grid.width} × ${project.designSystem.grid.height}` : '24 × 24');
-    this.canEditStroke.set(this.workspace.strokeWidth !== null && !this.workspace.selectedNode?.locked);
+    this.canEditStroke.set(caps.weight.enabled);
     this.hasIcon.set(Boolean(icon));
     this.hasProject.set(Boolean(project));
     this.canExportSprite.set(this.workspace.canExportSprite);
@@ -486,6 +583,11 @@ export class App implements OnInit, OnDestroy {
     this.canEdit.set(Boolean(project) && this.workspace.writable && !this.workspace.needsRecovery
       && !this.busy() && !this.previewOnly());
     this.status.set(this.workspace.saveStatus);
+    this.notice.set(this.workspace.notice);
+    this.recovered.set(this.workspace.recoveredChanges ? {
+      count: this.workspace.recoveredChanges.count,
+      items: this.workspace.recoveredChanges.items.map(type => type.replace(/([a-z])([A-Z])/g, '$1 $2').replace('.', ': ').toLowerCase()),
+    } : null);
     this.error.set(this.workspace.error);
     this.refreshOverview(project);
     this.refreshSizePreview(project, icon);
@@ -599,6 +701,73 @@ export class App implements OnInit, OnDestroy {
     finally { this.busy.set(false); this.refresh(); }
   }
 
+  private async loadRecent(): Promise<void> {
+    try { this.recent.set(await this.workspace.listProjects()); }
+    catch { this.recent.set([]); }
+  }
+
+  openHome(): void { this.showHome.set(true); void this.loadRecent(); }
+
+  dismissRecovered(): void {
+    this.workspace.dismissRecovered();
+    this.showRecovered.set(false);
+    this.refresh();
+  }
+
+  private startStyle(style: string, weight: string, roundness: string): StartStyle {
+    if (!weight.trim() || !roundness.trim()) throw new TypeError('Enter stroke weight and roundness');
+    if (style !== 'outline' && style !== 'filled' && style !== 'duotone') throw new TypeError('Choose a visual language');
+    return { style, strokeWidth: Number(weight), cornerRadius: Number(roundness) };
+  }
+
+  private gridPreset(value: string): IconGridPreset {
+    const size = Number(value);
+    if (size !== 16 && size !== 24 && size !== 32) throw new TypeError('Unknown icon grid preset');
+    return size;
+  }
+
+  runStart(kind: 'pick' | 'shapes', grid: string, style: string, weight: string, roundness: string): void {
+    void this.run(async () => {
+      await this.workspace.create(this.gridPreset(grid), this.startStyle(style, weight, roundness));
+      this.resetOverview();
+      this.showHome.set(false);
+      if (kind === 'shapes') await this.workspace.addIcon();
+      else this.toggleStarters();
+    });
+  }
+
+  runImportSet(event: Event, grid: string, style: string, weight: string, roundness: string): void {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
+    const files = Array.from(input.files).slice(0, 500);
+    input.value = '';
+    this.importMessages.set([]);
+    void this.run(async () => {
+      await this.workspace.create(this.gridPreset(grid), this.startStyle(style, weight, roundness));
+      this.resetOverview();
+      this.showHome.set(false);
+      const messages: string[] = [];
+      let imported = 0;
+      for (const file of files) {
+        if (file.size > 2 * 1024 * 1024) { messages.push(`${file.name}: skipped (import.source-limit)`); continue; }
+        try {
+          const diagnostics = await this.workspace.importSvg(new Uint8Array(await file.arrayBuffer()), file.name);
+          imported++;
+          for (const diagnostic of diagnostics) messages.push(`${file.name}: ${diagnostic.message}`);
+        } catch (error) { messages.push(`${file.name}: skipped (${this.message(error)})`); }
+      }
+      this.importMessages.set([`Imported ${imported} of ${files.length} files`, ...messages.slice(0, 50)]);
+    }, 'Import failed');
+  }
+
+  runOpenRecent(id: string): void {
+    void this.run(async () => {
+      await this.workspace.openProject(id);
+      this.resetOverview();
+      this.showHome.set(false);
+    }, 'Open failed');
+  }
+
   private resetOverview(): void {
     this.showOverview.set(false);
     this.showStarters.set(false);
@@ -610,7 +779,7 @@ export class App implements OnInit, OnDestroy {
   runCreate(value = '24'): void {
     const size = Number(value);
     if (size !== 16 && size !== 24 && size !== 32) { this.error.set('Unknown icon grid preset'); return; }
-    void this.run(async () => { await this.workspace.create(size as IconGridPreset); this.resetOverview(); });
+    void this.run(async () => { await this.workspace.create(size as IconGridPreset); this.resetOverview(); this.showHome.set(false); });
   }
   runOpenProject(event: Event): void {
     const input = event.target;
@@ -621,6 +790,7 @@ export class App implements OnInit, OnDestroy {
     void this.run(async () => {
       await this.workspace.openProjectFile(new Uint8Array(await file.arrayBuffer()));
       this.resetOverview();
+      this.showHome.set(false);
     }, 'Open failed');
   }
   runAddIcon(): void { void this.run(() => this.workspace.addIcon()); }
@@ -710,9 +880,9 @@ export class App implements OnInit, OnDestroy {
       this.importMessages.set(diagnostics.map(diagnostic => diagnostic.message));
     }, 'Import failed');
   }
-  runAddRectangle(): void { void this.run(() => this.workspace.addRectangle()); }
+  runAddRectangle(outline = false): void { void this.run(() => this.workspace.addRectangle(false, outline)); }
   runAddRoundedRectangle(): void { void this.run(() => this.workspace.addRectangle(true)); }
-  runAddEllipse(): void { void this.run(() => this.workspace.addEllipse()); }
+  runAddEllipse(outline = false): void { void this.run(() => this.workspace.addEllipse(outline)); }
   runAddLine(): void { void this.run(() => this.workspace.addLine()); }
   runAddPolygon(): void { void this.run(() => this.workspace.addPolygon()); }
   runAddPolyline(): void { void this.run(() => this.workspace.addPolygon(false)); }
@@ -721,8 +891,7 @@ export class App implements OnInit, OnDestroy {
   runGroup(): void { void this.run(() => this.workspace.groupSelected()); }
   runUngroup(): void { void this.run(() => this.workspace.ungroupSelected()); }
   runDeleteSelection(): void { void this.run(() => this.workspace.removeSelected()); }
-  runAppearance(mode: 'filled' | 'outline'): void { void this.run(() => this.workspace.setSelectedAppearance(mode)); }
-  runPosition(x: string, y: string): void {
+    runPosition(x: string, y: string): void {
     if (!x.trim() || !y.trim()) { this.error.set('Enter both position values'); return; }
     void this.run(() => this.workspace.setPosition(Number(x), Number(y)));
   }

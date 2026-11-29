@@ -23,6 +23,10 @@ export class DexieProjectRepository implements IProjectRepository {
     this.database = new ProjectDatabase(databaseName);
   }
 
+  async ids(): Promise<string[]> {
+    return (await this.database.projects.toCollection().primaryKeys()) as string[];
+  }
+
   async load(id: string): Promise<SavedProject | null> {
     const row = await this.database.projects.get(id);
     return row ? structuredClone(row) : null;

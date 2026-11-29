@@ -434,9 +434,8 @@ test('M2 set overview warns about stroke widths that differ from the set policy'
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
-  await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
-  await page.getByRole('button', { name: 'Outline shape' }).click();
   await page.getByRole('spinbutton', { name: 'Stroke width', exact: true }).fill('2.5');
   await page.getByRole('button', { name: 'Apply stroke width' }).click();
   await expect(page.locator('svg rect[data-node-id]')).toHaveAttribute('stroke-width', '2.5');
@@ -587,9 +586,8 @@ test('M2 set style changes are undoable without rewriting icon geometry', async 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
-  await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
-  await page.getByRole('button', { name: 'Outline shape' }).click();
   await expect(page.locator('.canvas svg rect[data-node-id]')).toHaveAttribute('stroke-width', '1.75');
   const beforeStroke = await page.locator('.canvas svg rect[data-node-id]').getAttribute('stroke-width');
 
@@ -918,14 +916,14 @@ test('M1 second tab can take over a read-only project', async ({ page }) => {
   await page.getByRole('button', { name: 'Add icon' }).click();
   const viewer = await page.context().newPage();
   await viewer.goto(baseUrl);
-  await expect(viewer.getByText('Read only in this tab')).toBeVisible();
+  await expect(viewer.getByText('Read-only (open in another tab)')).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Add rectangle' })).toBeDisabled();
   await viewer.getByRole('button', { name: 'Take over editing' }).click();
   await expect(viewer.getByText('Saved in browser only')).toBeVisible();
   await viewer.getByRole('button', { name: 'Add rectangle' }).click();
   await expect(viewer.locator('svg rect[data-node-id]')).toHaveCount(1);
   await page.bringToFront();
-  await expect(page.getByText('Read only in this tab')).toBeVisible();
+  await expect(page.getByText('Read-only (open in another tab)')).toBeVisible();
   await viewer.close();
 });
 
@@ -1125,25 +1123,29 @@ test('M1 selected layers delete as one reversible saved command', async ({ page 
   await expect(page.locator('svg [data-node-id]')).toHaveCount(1);
 });
 
-test('M1 shape appearance edits are reversible and exported', async ({ page }) => {
+test('M1 outline shapes are created outlined and filled shapes cannot be converted (I-12)', async ({ page }) => {
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
-  await page.getByRole('button', { name: 'Add rectangle' }).click();
-  await page.getByRole('button', { name: 'Rectangle layer' }).click();
-  await page.getByRole('button', { name: 'Outline shape' }).click();
+  await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   const rect = page.locator('svg rect[data-node-id]');
   await expect(rect).toHaveAttribute('fill', 'none');
   await expect(rect).toHaveAttribute('stroke', 'currentColor');
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(rect).toHaveAttribute('fill', 'currentColor');
-  await expect(rect).not.toHaveAttribute('stroke');
+  await expect(rect).toHaveCount(0);
   await page.getByRole('button', { name: 'Redo' }).click();
   await expect(rect).toHaveAttribute('fill', 'none');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export SVG' }).click();
   const download = await downloadPromise;
   expect(await readFile(await download.path()!, 'utf8')).toContain('stroke="currentColor"');
+  await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
+  await page.getByRole('button', { name: 'Rectangle layer' }).last().click();
+  const convert = page.getByRole('button', { name: 'Convert outline ↔ filled' });
+  await expect(convert).toBeDisabled();
+  await expect(convert).toHaveAccessibleDescription(/not convertible/);
+  await expect(page.getByRole('button', { name: 'Fill shape' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Outline shape' })).toHaveCount(0);
 });
 
 test('M1 keyboard layer controls move a shape through journalled commands', async ({ page }) => {
@@ -1288,16 +1290,20 @@ test('M1 inspector color and stroke width changes survive export and reload', as
   await page.getByRole('button', { name: 'Export SVG' }).click();
   const download = await downloadPromise;
   expect(await readFile(await download.path()!, 'utf8')).toContain('#cc3344');
-  await page.getByRole('button', { name: 'Outline shape' }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Stroke width', exact: true })).toBeDisabled();
+  await expect(page.getByText('Filled shape has no stroke to adjust')).toBeVisible();
+  await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
+  await page.getByRole('button', { name: 'Rectangle 2 layer' }).click();
+  const stroked = page.locator('svg rect[data-node-id]').nth(1);
   await page.getByRole('spinbutton', { name: 'Stroke width', exact: true }).fill('2.5');
   await page.getByRole('button', { name: 'Apply stroke width' }).click();
-  await expect(rect).toHaveAttribute('stroke-width', '2.5');
+  await expect(stroked).toHaveAttribute('stroke-width', '2.5');
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(rect).toHaveAttribute('stroke-width', '1.75');
+  await expect(stroked).toHaveAttribute('stroke-width', '1.75');
   await page.getByRole('button', { name: 'Redo' }).click();
-  await expect(rect).toHaveAttribute('stroke-width', '2.5');
+  await expect(stroked).toHaveAttribute('stroke-width', '2.5');
   await page.reload();
-  await expect(rect).toHaveAttribute('stroke-width', '2.5');
+  await expect(page.locator('svg rect[data-node-id]').nth(1)).toHaveAttribute('stroke-width', '2.5');
 });
 
 test('M1 repeated shapes have distinct keyboard-accessible layer names', async ({ page }) => {
@@ -1372,7 +1378,7 @@ test('M2 rectangle roundness edits are reversible and reject out-of-range values
   await page.getByRole('button', { name: 'Add polygon' }).click();
   await page.getByRole('button', { name: 'Polyline layer' }).click();
   await expect(page.getByRole('spinbutton', { name: 'Shape roundness' })).toBeDisabled();
-  await expect(page.getByText('Select an unlocked rectangle to edit its roundness.')).toBeVisible();
+  await expect(page.getByText('Roundness: Caps and joins follow the set style')).toBeVisible();
 });
 
 test('M1 open polyline uses the set stroke and exports without a fill', async ({ page }) => {
@@ -1450,9 +1456,8 @@ test('M1 three-icon project keeps edits and browser CLI parity across reload', a
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   await page.getByRole('button', { name: 'Move right' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
-  await page.getByRole('button', { name: 'Add ellipse' }).click();
+  await page.getByRole('button', { name: 'Add outlined ellipse' }).click();
   await page.getByRole('button', { name: 'Ellipse layer' }).click();
-  await page.getByRole('button', { name: 'Outline shape' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
   await page.getByRole('button', { name: 'Add line' }).click();
   await page.getByRole('button', { name: 'Line layer' }).click();
@@ -1565,4 +1570,143 @@ test('M3 starter picker scales: lazy library, search, category filter and pagina
   await expect(page.locator('.canvas svg [data-node-id]').first()).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search starters' }).fill('zzzz-none');
   await expect(summary).toHaveText('No matching starters');
+});
+
+async function axeViolations(page: import('@playwright/test').Page) {
+  return page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{
+      violations: { id: string; nodes: { target: string[] }[] }[] }>; } }).axe;
+    const results = await axe.run(document, { runOnly: { type: 'tag',
+      values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
+    return results.violations.map(violation => ({ id: violation.id,
+      targets: violation.nodes.map(node => node.target.join(' ')) }));
+  });
+}
+
+test('WU-14 beginner home offers three starts, honest Describe, and a visual language choice', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await page.goto(baseUrl);
+  await expect(page.getByRole('heading', { name: 'What do you want to make?' })).toBeVisible();
+  const describe = page.getByRole('button', { name: 'Describe', exact: true });
+  await expect(describe).toBeDisabled();
+  await expect(describe).toHaveAccessibleDescription(/not available yet/);
+  await expect(page.getByText('No saved projects in this browser yet.')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByLabel('Icon grid size').selectOption('16');
+  await page.getByLabel('Starting style').selectOption('filled');
+  await page.getByLabel('Starting stroke weight').fill('2');
+  await page.getByLabel('Starting roundness').fill('3');
+  await page.getByRole('button', { name: 'Build from shapes', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Visual language')).toHaveValue('filled');
+  await expect(page.getByRole('spinbutton', { name: 'Set stroke width' })).toHaveValue('2');
+  await expect(page.getByRole('spinbutton', { name: 'Roundness', exact: true })).toHaveValue('3');
+  await expect(page.getByText('16 × 16 icon grid')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Projects' }).click();
+  await expect(page.locator('.recent-projects').getByRole('button', { name: /Untitled project · 1 icon$/ })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Pick & modify', exact: true }).click();
+  await expect(page.getByRole('searchbox', { name: 'Search starters' })).toBeVisible();
+  await page.getByRole('button', { name: 'Projects' }).click();
+  await expect(page.locator('.recent-projects button')).toHaveCount(2);
+  await page.locator('.recent-projects button').first().click();
+  await expect(page.getByRole('heading', { name: 'What do you want to make?' })).toHaveCount(0);
+});
+
+test('WU-14 import existing set creates a project from several SVG files', async ({ page }) => {
+  await page.goto(baseUrl);
+  await expect(page.getByRole('button', { name: 'Create project' })).toBeEnabled();
+  const svg = (shape: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${shape}</svg>`);
+  await page.getByLabel('Import existing set').setInputFiles([
+    { name: 'alpha.svg', mimeType: 'image/svg+xml', buffer: svg('<rect width="8" height="8"/>') },
+    { name: 'beta.svg', mimeType: 'image/svg+xml', buffer: svg('<circle cx="12" cy="12" r="6"/>') },
+    { name: 'broken.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg') },
+  ]);
+  await expect(page.getByRole('button', { name: 'alpha', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'beta', exact: true })).toBeVisible();
+  await expect(page.getByText('Imported 2 of 3 files')).toBeVisible();
+  await expect(page.getByText(/broken\.svg: skipped/)).toBeVisible();
+});
+
+test('WU-14 capability matrix gives one-line reasons and no conversion', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByText('Weight: Select a shape to use this control.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add line' }).click();
+  await page.getByRole('button', { name: 'Line layer' }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Stroke width', exact: true })).toBeEnabled();
+  await expect(page.getByText('Roundness: Caps and joins follow the set style')).toBeVisible();
+  await expect(page.getByText('Colour: Line colour follows the set colour token')).toBeVisible();
+  await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
+  await page.getByRole('button', { name: 'Rectangle layer' }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Stroke width', exact: true })).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Shape roundness' })).toBeEnabled();
+  await expect(page.getByText('Select two or more unlocked shapes')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Convert outline ↔ filled' })).toBeDisabled();
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test('WU-15 reopening after a crash reports recovered changes with an inspector', async ({ page }) => {
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    // Simulate a crash: the clean-exit marker never reaches storage.
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('iconforge:session:') && value === 'clean') return;
+      set.call(this, key, value);
+    };
+  });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
+  await expect(page.locator('.status')).toHaveText('Saved in browser only');
+  await page.reload();
+  await expect(page.getByText('Recovered 5 changes')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Inspect changes' }).click();
+  await expect(page.getByRole('list', { name: 'Recovered changes list' }).getByRole('listitem')).toHaveCount(5);
+  await expect(page.getByText('node: add')).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.getByText(/Recovered \d+ changes/)).toHaveCount(0);
+});
+
+test('WU-15 a clean reload shows no recovered-changes banner and the exact save chips', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.locator('.status')).toHaveText('Saved in browser only');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await expect(page.getByText(/Recovered \d+ change/)).toHaveCount(0);
+  await expect(page.locator('.status')).toHaveText('Saved in browser only');
+});
+
+test('WU-15 storage cleared: the project is restored from its saved file', async ({ page, browser }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download project' }).click();
+  const bytes = await readFile((await (await downloadPromise).path())!);
+
+  const cleared = await browser.newContext();
+  try {
+    const fresh = await cleared.newPage();
+    await fresh.goto(baseUrl);
+    await expect(fresh.getByRole('button', { name: 'Create project' })).toBeEnabled();
+    await expect(fresh.getByText('No saved projects in this browser yet.')).toBeVisible();
+    await fresh.getByLabel('Open project file').setInputFiles({ name: 'backup.iconproj',
+      mimeType: 'application/zip', buffer: bytes });
+    await expect(fresh.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+    await expect(fresh.locator('svg rect[data-node-id]')).toHaveCount(1);
+    await expect(fresh.getByRole('status').filter({ hasText: 'Restored from project file' })).toBeVisible();
+    await expect(fresh.locator('.status')).toHaveText('Saved to file');
+    await fresh.getByRole('button', { name: 'Add ellipse', exact: true }).click();
+    await expect(fresh.locator('.status')).toHaveText('Saved in browser only');
+  } finally { await cleared.close(); }
 });

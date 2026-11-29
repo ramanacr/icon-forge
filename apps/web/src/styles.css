@@ -144,3 +144,25 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 @media (max-width: 850px) { .layout { grid-template-columns: 155px minmax(0, 1fr); } .inspector { display: none; } .topbar { flex-wrap: wrap; height: auto; padding: 12px; } .toolbar { flex-wrap: wrap; } }
 @media (pointer: coarse) { button, input { min-width: 44px; min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+.layout[hidden] { display: none; }
+.home { flex: 1; overflow-y: auto; padding: var(--space-5) 22px; background: var(--surface-page); }
+.home h1 { margin: 0 0 var(--space-4); font-size: 22px; }
+.home-style { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface); }
+.home-style legend { padding: 0 var(--space-1); font-size: 13px; font-weight: 600; }
+.home-style label { display: grid; gap: var(--space-1); font-size: 13px; }
+.home-style select, .home-style input { min-height: 44px; padding: 7px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: inherit; color: var(--text); }
+.home-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
+.home-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.home-card h2 { margin: 0; }
+.home-card p { margin: 0; font-size: 13px; }
+.home-card button { min-height: 44px; margin-top: auto; font-weight: 600; }
+.home-secondary { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-5); }
+.home-secondary button { min-height: 44px; }
+.recent-projects { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.recent-projects button { min-height: 44px; }
+.notice { font-size: 13px; color: var(--success); }
+.recovered { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: 0; padding: var(--space-2) 22px; background: var(--selection-surface); border-bottom: 1px solid var(--selection-border); }
+.recovered p { margin: 0; font-weight: 600; }
+.recovered button { min-height: 44px; }
+.recovered-list { flex-basis: 100%; margin: 0; padding-left: var(--space-5); font-size: 13px; max-height: 160px; overflow: auto; }

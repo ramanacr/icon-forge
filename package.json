@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:parity": "playwright test",
     "typecheck": "tsc --noEmit",
-    "lint:boundaries": "eslint 'packages/**/*.ts' 'apps/**/*.ts'",
+    "lint:boundaries": "nx show projects >/dev/null && eslint 'packages/**/*.ts' 'apps/**/*.ts'",
     "nx": "nx"
   },
   "devDependencies": {

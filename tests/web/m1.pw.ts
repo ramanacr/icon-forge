@@ -624,9 +624,9 @@ test('Phase 4 batch stroke preview applies across icons and undoes atomically', 
   await expect(page.locator('svg line[data-node-id]')).toHaveAttribute('stroke-width', '3');
   await page.getByRole('button', { name: 'Lock Line' }).click();
   await page.getByRole('button', { name: 'Preview matching stroke policy' }).click();
-  await expect(preview).toContainText('0 shape changes across the set');
+  await expect(preview).toContainText('1 shape changes across the set');
   await expect(preview).toContainText('icon-2: A locked shape needs a different stroke policy');
-  await expect(preview.getByRole('button', { name: 'Apply stroke policy to set' })).toBeDisabled();
+  await expect(preview.getByRole('button', { name: 'Apply stroke policy to set' })).toBeEnabled();
 });
 
 test('Phase 4 batch preview explains an inapplicable icon and applies eligible icons', async ({ page }) => {

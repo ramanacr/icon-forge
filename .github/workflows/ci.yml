@@ -26,6 +26,12 @@ jobs:
       - run: pnpm schema:check
       - run: pnpm typecheck
       - run: pnpm lint:boundaries
+      - name: Boundary and math-lint probe must fail
+        run: |
+          printf "import { applyProjectCommand } from '@iconforge/commands';\nexport const probe = applyProjectCommand;\n" > packages/export-svg/src/zz-probe.ts
+          printf "export const probe = Math.pow(2, 3);\n" > packages/rules/src/zz-probe.ts
+          if pnpm lint:boundaries; then echo 'lint did not reject forbidden imports/math'; exit 1; fi
+          rm packages/export-svg/src/zz-probe.ts packages/rules/src/zz-probe.ts
       - run: pnpm --filter @iconforge/cli build
       - run: pnpm test
 
@@ -64,5 +70,5 @@ jobs:
       - run: cargo fmt --manifest-path packages/outline-wasm/Cargo.toml --check
       - run: cargo test --locked --manifest-path packages/outline-wasm/Cargo.toml
       - run: cargo install wasm-pack --version 0.15.0 --locked
-      - run: wasm-pack build packages/outline-wasm --target web --release --out-dir pkg
+      - run: packages/outline-wasm/build-wasm.sh
       - run: git diff --exit-code -- packages/outline-wasm/pkg

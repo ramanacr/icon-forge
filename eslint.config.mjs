@@ -21,7 +21,8 @@ export default [
           { sourceTag: 'layer:cli', onlyDependOnLibsWithTags: ['layer:model', 'layer:compiler-core', 'layer:persistence', 'layer:cli'] },
           { sourceTag: 'layer:geometry', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry'] },
           { sourceTag: 'layer:rules', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry', 'layer:rules'] },
-          { sourceTag: 'layer:web', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:application', 'layer:editor-core', 'layer:geometry', 'layer:persistence', 'layer:compiler-core', 'layer:rules', 'layer:web'] },
+          { sourceTag: 'layer:web', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:application', 'layer:editor-core', 'layer:geometry', 'layer:persistence', 'layer:compiler-core', 'layer:rules', 'layer:export-svg', 'layer:import-svg', 'layer:web'] },
+          { sourceTag: 'layer:import-svg', onlyDependOnLibsWithTags: ['layer:model', 'layer:import-svg'] },
           { sourceTag: 'layer:geometry-paper', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry', 'layer:geometry-paper'] },
           { sourceTag: 'layer:outline', onlyDependOnLibsWithTags: ['layer:model', 'layer:outline-wasm', 'layer:outline'] },
           { sourceTag: 'layer:outline-wasm', onlyDependOnLibsWithTags: ['layer:outline-wasm'] },
@@ -30,6 +31,17 @@ export default [
           { sourceTag: 'layer:persistence', onlyDependOnLibsWithTags: ['layer:model', 'layer:application', 'layer:persistence'] },
         ],
       }],
+    },
+  },
+  {
+    // CAI rule 6: transcendental math is forbidden in compiler-*, rules, export-* (determinism).
+    files: ['packages/compiler-*/**/*.ts', 'packages/rules/**/*.ts', 'packages/export-*/**/*.ts'],
+    ignores: ['**/*.d.ts'],
+    languageOptions: { parser, parserOptions: { ecmaVersion: 2022, sourceType: 'module' } },
+    rules: {
+      'no-restricted-properties': ['error', ...['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'pow', 'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'cbrt', 'hypot'].map((property) => ({
+        object: 'Math', property, message: 'Transcendental Math is forbidden in compiler/rules/exporter packages (CODING_AGENT_INSTRUCTIONS rule 6).',
+      }))],
     },
   },
 ];

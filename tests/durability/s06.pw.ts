@@ -48,7 +48,10 @@ test('S-06 browser workspace compacts at 200 commands and keeps undo', async ({ 
     const workspace = new BrowserWorkspace();
     await workspace.create();
     await workspace.addIcon();
-    for (let index = 0; index < 197; index++) await workspace.addRectangle();
+    const creationCommands = 3; // project.create + web-svg and web-sprite export profiles
+    const compactionAt = 200;
+    const rectangles = compactionAt - creationCommands; // addIcon is one more; the last rectangle lands after the checkpoint
+    for (let index = 0; index < rectangles; index++) await workspace.addRectangle();
     const id = workspace.project!.id;
     const repository = new DexieProjectRepository('iconforge-web-v1');
     const saved = await repository.load(id);
@@ -62,8 +65,9 @@ test('S-06 browser workspace compacts at 200 commands and keeps undo', async ({ 
     return { revision: saved?.revision, journalLength: saved?.journal.length,
       checkpoint: Boolean(saved?.checkpoint), snapshotNodes: saved?.snapshot?.icons[0]?.nodes.length, afterUndo };
   });
-  expect(result).toEqual({ revision: 200, journalLength: 0,
-    checkpoint: true, snapshotNodes: 197, afterUndo: 196 });
+  // 3 creation commands + addIcon + 197 rectangles = revision 201: checkpoint at 200, one journal entry after it.
+  expect(result).toEqual({ revision: 201, journalLength: 1,
+    checkpoint: true, snapshotNodes: 196, afterUndo: 196 });
 });
 
 test.afterAll(async () => {

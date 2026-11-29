@@ -2,6 +2,7 @@
   "name": "outline-wasm",
   "tags": ["scope:infra", "type:adapter", "layer:outline-wasm"],
   "targets": {
+    "build": { "command": "packages/outline-wasm/build-wasm.sh" },
     "test": { "command": "cargo test --locked --manifest-path packages/outline-wasm/Cargo.toml" }
   }
 }

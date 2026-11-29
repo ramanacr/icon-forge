@@ -1,0 +1,14 @@
+# Phase 0 spike ADR notes
+
+`TECHNOLOGY_SPIKES.md` requires every Phase 0 spike to end with an ADR note (accept / swap adapter). These notes record the verdicts; the full evidence stays in the linked gate documents and in the conformance suites, which remain in the repository. The design-authority ADRs live in `icon-platform-engineering/adrs/ADR_INDEX.md`.
+
+| Spike | Verdict (2026-11-29) | Note |
+| --- | --- | --- |
+| S-01 Cross-engine determinism | Accept (local); remote CI run deferred | [S-01](S-01-determinism.md) |
+| S-02 Boolean geometry | Accept Paper.js, one recorded limitation | [S-02](S-02-boolean.md) |
+| S-03 Stroke outline | Accept Rust/WASM adapter | [S-03](S-03-outline.md) |
+| S-04 Raster | Accept resvg WASM | [S-04](S-04-raster.md) |
+| S-05 Font | Accept; TTF GO (ADR-023) | [S-05](S-05-font.md) |
+| S-06 Storage durability | Accept Dexie + Web Locks; Windows picker deferred | [S-06](S-06-storage.md) |
+
+Phase 0 exit (`RM`): S-01…S-06 are accepted in this container. Two environment deferrals remain and are not adapter questions: the first remote GitHub Actions run (S-01, all gates) and native file-picker behaviour on Windows 11 (S-06, B-04).

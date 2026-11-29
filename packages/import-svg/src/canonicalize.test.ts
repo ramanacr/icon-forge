@@ -171,3 +171,33 @@ describe('SVG canonicalization', () => {
     expect(group.children).toMatchObject([{ type: 'path', fillRule: 'evenodd' }, { type: 'path', fillRule: 'evenodd' }]);
   });
 });
+
+describe('deterministic arc conversion', () => {
+  it('stays within 1e-5 of svgpath a2c (its Math.acos is ill-conditioned near half turns) and pins the exact endpoint', async () => {
+    const { arcToCubics } = await import('./arc.js');
+    const { default: svgpath } = await import('svgpath');
+    let seed = 11;
+    const next = (): number => { seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0; return seed / 2 ** 32; };
+    let splitDifferences = 0;
+    for (let index = 0; index < 500; index++) {
+      const [x1, y1, x2, y2] = [next() * 24, next() * 24, next() * 24, next() * 24];
+      const [rx, ry, phi] = [0.01 + next() * 18, 0.01 + next() * 18, (next() - 0.5) * 360];
+      const fa = next() < 0.5 ? 0 : 1;
+      const fs = next() < 0.5 ? 0 : 1;
+      const ours = arcToCubics(x1, y1, x2, y2, fa, fs, rx, ry, phi)!;
+      const reference: number[][] = [];
+      svgpath(`M${x1} ${y1}A${rx} ${ry} ${phi} ${fa} ${fs} ${x2} ${y2}`).unarc().iterate(segment => {
+        if (segment[0] === 'C') reference.push(segment.slice(1) as number[]);
+      });
+      expect(ours.at(-1)!.slice(4)).toEqual([x2, y2]);
+      // A sweep within an ulp of a quarter-turn multiple may split differently; both are exact arcs.
+      if (ours.length !== reference.length) { splitDifferences++; continue; }
+      ours.forEach((curve, curveIndex) => curve.forEach((value, valueIndex) =>
+        expect(Math.abs(value - reference[curveIndex]![valueIndex]!)).toBeLessThan(1e-5)));
+    }
+    // Scaled-up radii give exact half turns (|Δθ| = π), where ceil(|Δθ|/(π/2)) flips on one ulp.
+    expect(splitDifferences).toBeLessThan(50);
+    expect(arcToCubics(1, 1, 1, 1, 0, 1, 5, 5, 0)).toBeNull();
+    expect(arcToCubics(1, 1, 4, 4, 0, 1, 0, 5, 0)).toBeNull();
+  });
+});

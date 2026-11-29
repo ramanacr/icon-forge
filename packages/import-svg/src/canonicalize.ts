@@ -1,4 +1,4 @@
-import { quantize, quantizeMatrix, type IconV1, type MatrixV1, type PaintV1,
+import { dHypot, dSinCosDegrees, dTanDegrees, quantize, quantizeMatrix, type IconV1, type MatrixV1, type PaintV1,
   type SceneNodeV1, type StrokeV1, type UUID } from '@iconforge/project-model';
 import colorName from 'color-name';
 import type { SvgElement } from './xml-reader.js';
@@ -175,14 +175,14 @@ function transform(value: string | undefined): MatrixV1 | undefined {
       case 'translate': next = [1, 0, 0, 1, args[0]!, args[1] ?? 0]; break;
       case 'scale': next = [args[0]!, 0, 0, args[1] ?? args[0]!, 0, 0]; break;
       case 'rotate': {
-        const radians = args[0]! * Math.PI / 180;
-        const rotation: MatrixV1 = [Math.cos(radians), Math.sin(radians), -Math.sin(radians), Math.cos(radians), 0, 0];
+        const [sin, cos] = dSinCosDegrees(args[0]!);
+        const rotation: MatrixV1 = [cos, sin, -sin, cos, 0, 0];
         const center: MatrixV1 = [1, 0, 0, 1, args[1] ?? 0, args[2] ?? 0];
         next = multiply(multiply(center, rotation), [1, 0, 0, 1, -center[4], -center[5]]);
         break;
       }
-      case 'skewX': next = [1, 0, Math.tan(args[0]! * Math.PI / 180), 1, 0, 0]; break;
-      case 'skewY': next = [1, Math.tan(args[0]! * Math.PI / 180), 0, 1, 0, 0]; break;
+      case 'skewX': next = [1, 0, skew(args[0]!), 1, 0, 0]; break;
+      case 'skewY': next = [1, skew(args[0]!), 0, 1, 0, 0]; break;
       default: throw new TypeError('import.transform-invalid');
     }
     result = multiply(result, next);
@@ -206,6 +206,10 @@ function stroke(style: Style): StrokeV1 {
     miterLimit: style.miterLimit, ...(style.dash ? { dash: style.dash } : {}) };
 }
 
+function skew(degrees: number): number {
+  try { return dTanDegrees(degrees); } catch { throw new TypeError('import.transform-invalid'); }
+}
+
 /** Convert an already validated, expanded SVG AST without importing markup into the DOM. */
 export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions): CanonicalSvgImport {
   if (ast.name !== 'svg') throw new TypeError('import.invalid-root');
@@ -217,7 +221,7 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
   if (viewBox.length !== 4 || viewBox[2]! <= 0 || viewBox[3]! <= 0) throw new TypeError('import.viewbox-invalid');
   const viewportWidth = viewBox[2]!;
   const viewportHeight = viewBox[3]!;
-  const viewportDiagonal = Math.hypot(viewportWidth, viewportHeight) / Math.SQRT2;
+  const viewportDiagonal = dHypot(viewportWidth, viewportHeight) / Math.SQRT2;
   const initial: Style = { fill: { kind: 'color', value: '#000000' }, fillOpacity: 1,
     stroke: { kind: 'none' }, strokeOpacity: 1,
     fillRule: 'nonzero', strokeWidth: 1, cap: 'butt', join: 'miter', miterLimit: 4 };

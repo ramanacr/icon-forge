@@ -179,7 +179,7 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 | M2 usability study (5 of 6 participants, median ≤ 15 min) | Requires human participants | Phase 3 exit, `PRD` §9 |
 | Reference-laptop performance confirmation | Container is not reference hardware | `BB` |
 | Manual assistive-technology audit / human pen-test | Requires people and AT software | Phase 8 |
-| First remote CI run on GitHub Actions | Needs a push (user decision) | CI evidence for all gates |
+| ~~First remote CI run on GitHub Actions~~ | DONE: green at 34cbe60 (run 46408867558) | CI evidence for all gates |
 | Safari device testing | Out of plan per `BB` | — |
 
 Firefox and WebKit are **not** deferred any more: they run in this container after `playwright install-deps` (§1).

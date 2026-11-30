@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from './args.js';
 import { COMMANDS, USAGE } from './commands.js';
 import { CliError, classify, type ExitCode } from './errors.js';
+import { runMcp } from './mcp.js';
 import { CLI_VERSION } from './version.js';
 
 function emitError(json: boolean, error: unknown): ExitCode {
@@ -22,6 +23,13 @@ export async function runCli(argv: string[]): Promise<ExitCode> {
       return command === undefined ? 2 : 0;
     }
     if (command === '--version') { console.log(CLI_VERSION); return 0; }
+    if (command === 'mcp') {
+      const args = parseArgs(rest, { positionals: ['project'], flags: { 'read-only': 'boolean', root: 'string' } });
+      const root = args.flags.root;
+      await runMcp(resolve(args.positionals[0]!), { readOnly: args.flags['read-only'] === true,
+        ...(typeof root === 'string' ? { root } : {}) });
+      return 0;
+    }
     const entry = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
     if (!entry) throw new CliError('cli.command.unsupported', 2, `Unknown command "${command.slice(0, 64)}"; run iconforge --help`);
     const args = parseArgs(rest, entry.spec);

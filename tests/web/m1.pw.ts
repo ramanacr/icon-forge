@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { contentSecurityPolicy } from '../../deploy/web/headers.mjs';
+import { BUDGET, gate } from '../performance/budgets.js';
 import { unzipSync } from 'fflate';
 import { ProjectDispatcher } from '@iconforge/application';
 import { canonicalJson, type ProjectV1 } from '@iconforge/project-model';
@@ -995,7 +996,7 @@ test('M1 primitive tools and snapped pointer drag commit one reversible edit', a
   await expect(ellipse).toHaveAttribute('transform', 'matrix(1 0 0 1 4 3)');
 });
 
-test('M1 drag feedback keeps a 225-shape scene stable', async ({ page }, testInfo) => {
+test('@perf M1 drag feedback keeps a 225-shape scene stable', async ({ page }, testInfo) => {
   const dispatcher = new ProjectDispatcher();
   const id = '0198e09b-a810-7000-8000-00000000a001';
   const iconId = '0198e09b-a810-7000-8000-00000000a002';
@@ -1045,7 +1046,10 @@ test('M1 drag feedback keeps a 225-shape scene stable', async ({ page }, testInf
   expect(feedback.stable).toBe(true);
   expect(feedback.samples.length).toBeGreaterThanOrEqual(10);
   const p95 = feedback.samples.sort((a, b) => a - b)[Math.ceil(feedback.samples.length * 0.95) - 1]!;
-  if (testInfo.project.name === 'chromium') expect(p95).toBeLessThanOrEqual(16.67 * 1.1);
+  if (testInfo.project.name === 'chromium') {
+    expect(p95).toBeLessThanOrEqual(gate(BUDGET.transformFrameMs));
+    expect(Math.max(...feedback.samples), 'never below 30 fps during a drag').toBeLessThanOrEqual(gate(BUDGET.transformWorstFrameMs));
+  }
   await expect(first).toHaveAttribute('transform', 'matrix(1 0 0 1 2 1)');
   await page.mouse.up();
   await expect(first).toHaveAttribute('transform', 'matrix(1 0 0 1 2 1)');

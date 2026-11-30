@@ -14,7 +14,8 @@
     "licenses:all": "node scripts/check-prod-licenses.mjs --all",
     "sbom:prod": "pnpm sbom --sbom-format cyclonedx --prod --out iconforge.cdx.json",
     "test": "vitest run",
-    "test:parity": "playwright test",
+    "test:parity": "playwright test --grep-invert @perf",
+    "test:perf": "playwright test --grep @perf --workers=1",
     "typecheck": "tsc --noEmit",
     "lint:boundaries": "nx show projects >/dev/null && eslint 'packages/**/*.ts' 'apps/**/*.ts'",
     "nx": "nx"

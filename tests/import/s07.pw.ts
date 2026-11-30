@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { expect, test } from '@playwright/test';
+import { BUDGET, gate } from '../performance/budgets.js';
 
 /** Test bundles name the worker like the production bundler does (`worker-<8 chars>.js`) so the named Trusted Types allowlist applies unchanged. */
 const WORKER_FILE = 'worker-TEST0001.js';
@@ -149,7 +150,7 @@ test('S-07 browser wrapper rejects oversized source before creating a worker', a
   expect(result).toEqual({ error: 'import.source-limit', created: 0 });
 });
 
-test('S-07 parses near-limit 2 MB SVG sources within 300 ms in the worker', async ({ page }) => {
+test('@perf S-07 parses near-limit 2 MB SVG sources within 300 ms in the worker', async ({ page }, testInfo) => {
   await page.goto(baseUrl);
   const results = await page.evaluate(async () => {
     const sources = [
@@ -171,6 +172,6 @@ test('S-07 parses near-limit 2 MB SVG sources within 300 ms in the worker', asyn
     expect(result.ok).toBe(true);
     expect(result.ast.name).toBe('svg');
     console.info(`S-07 near-limit SVG parse ${index + 1}: ${result.parseMs.toFixed(1)} ms`);
-    expect(result.parseMs).toBeLessThanOrEqual(300);
+    if (testInfo.project.name === 'chromium') expect(result.parseMs).toBeLessThanOrEqual(gate(BUDGET.import2MbParseMs));
   }
 });

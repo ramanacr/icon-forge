@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { expect, test } from '@playwright/test';
+import { BUDGET, gate } from './budgets.js';
 
 let outputDir: string;
 let server: Server;
@@ -34,7 +35,7 @@ test.afterAll(async () => {
   await rm(outputDir, { recursive: true, force: true });
 });
 
-test('Phase 0 validation, command history and SVG throughput budgets', async ({ page }, testInfo) => {
+test('@perf Phase 0 validation, command history and SVG throughput budgets', async ({ page }, testInfo) => {
   await page.goto(baseUrl);
   const metrics = await page.evaluate(async () => {
     const { ProjectDispatcher } = await import(new URL('/application.js', location.origin).href);
@@ -92,10 +93,10 @@ test('Phase 0 validation, command history and SVG throughput budgets', async ({ 
   expect(metrics.openedIcons).toBe(100);
   expect(metrics.finalName).toBe('icon-0');
   if (testInfo.project.name === 'chromium') {
-    expect(metrics.validateMs).toBeLessThanOrEqual(2_200);
-    expect(metrics.svgMs).toBeLessThanOrEqual(2_200);
-    expect(metrics.open100Ms).toBeLessThanOrEqual(1_100);
-    expect(metrics.applyP95Ms).toBeLessThanOrEqual(55);
-    expect(metrics.undoP95Ms).toBeLessThanOrEqual(55);
+    expect(metrics.validateMs).toBeLessThanOrEqual(gate(BUDGET.compile100Ms));
+    expect(metrics.svgMs).toBeLessThanOrEqual(gate(BUDGET.compile100Ms));
+    expect(metrics.open100Ms).toBeLessThanOrEqual(gate(BUDGET.open100Ms));
+    expect(metrics.applyP95Ms).toBeLessThanOrEqual(gate(BUDGET.commandApplyUndoMs));
+    expect(metrics.undoP95Ms).toBeLessThanOrEqual(gate(BUDGET.commandApplyUndoMs));
   }
 });

@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
+import { BUDGET, gate } from '../performance/budgets.js';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="#123456"/></svg>';
 const goldenHashes: Record<number, string> = {
@@ -87,7 +88,25 @@ test('S-04 resvg worker and Node produce identical alpha-correct PNG bytes', asy
     expect(browserHash).toBe(nodeHash);
     expect(nodeHash).toBe(goldenHashes[item.size]);
   }
-  expect(browser.results.at(-1).elapsedMs).toBeLessThanOrEqual(250);
+});
+
+test('@perf S-04 rasterizes one 512x512 icon within 250 ms', async ({ page }, testInfo) => {
+  await page.goto(baseUrl);
+  const samples: number[] = [];
+  for (let run = 0; run < 5; run++) {
+    const reply = await page.evaluate(async ({ svg }) => new Promise<any>((resolve, reject) => {
+      const worker = new Worker('/worker.js', { type: 'module' });
+      worker.onmessage = event => { worker.terminate(); resolve(event.data); };
+      worker.onerror = event => { worker.terminate(); reject(new Error(event.message)); };
+      worker.postMessage({ svg, sizes: [512] });
+    }), { svg });
+    expect(reply.error).toBeUndefined();
+    expect(reply.results[0].size).toBe(512);
+    samples.push(reply.results[0].elapsedMs);
+  }
+  samples.sort((a, b) => a - b);
+  console.info(`S-04 512 px raster p95 ${samples.at(-1)!.toFixed(1)} ms`);
+  if (testInfo.project.name === 'chromium') expect(samples.at(-1)!).toBeLessThanOrEqual(gate(BUDGET.raster512Ms));
 });
 
 test('S-04 varied SVG corpus has pinned Node and Chromium PNG hashes', async ({ page }) => {

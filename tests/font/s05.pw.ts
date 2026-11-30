@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { BUDGET, gate } from '../performance/budgets.js';
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -66,7 +67,7 @@ test('S-05 WOFF2 loads under CSP and matches Node output', async ({ page }) => {
   expect(browser.iou).toBeGreaterThanOrEqual(0.98);
 });
 
-test('S-05 200 glyph OTF and WOFF2 build stays within 3 seconds', async ({ page }) => {
+test('@perf S-05 200 glyph OTF and WOFF2 build stays within 3 seconds', async ({ page }, testInfo) => {
   const wasm = readFileSync(resolve('packages/export-font/node_modules/woff2-encode-wasm/dist/encoder.wasm'));
   const glyphs = Array.from({ length: 200 }, (_, index) => ({
     name: `icon-${index}`, codepoint: 0xe000 + index, viewBox: [0, 0, 24, 24],
@@ -87,7 +88,7 @@ test('S-05 200 glyph OTF and WOFF2 build stays within 3 seconds', async ({ page 
     } finally { URL.revokeObjectURL(url); }
   }, { code: bundle.outputFiles[0]!.text, wasm: Array.from(wasm), glyphs });
   expect(result.signature).toBe('wOF2');
-  expect(result.elapsed).toBeLessThanOrEqual(3000);
+  if (testInfo.project.name === 'chromium') expect(result.elapsed).toBeLessThanOrEqual(gate(BUDGET.font200Ms));
 });
 
 test('S-05 browser font construction matches Node byte for byte', async ({ page }) => {

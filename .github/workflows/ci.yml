@@ -57,11 +57,29 @@ jobs:
       - run: pnpm --filter @iconforge/cli build
       - run: pnpm --filter @iconforge/web build
       - run: pnpm budget:web
-      - run: pnpm exec playwright test --grep-invert 'Phase 0 validation, command history and SVG throughput budgets|225-shape scene stable|S-07 parses near-limit|Phase 4 100-icon batch dry-run|WU-17 validate 500 icons'
-      - run: pnpm exec playwright test tests/performance/phase0.pw.ts --workers=1
-      - run: pnpm exec playwright test tests/performance/batch.pw.ts --workers=1
-      - run: pnpm exec playwright test tests/web/m1.pw.ts --grep '225-shape scene stable' --workers=1
-      - run: pnpm exec playwright test tests/import/s07.pw.ts --grep 'S-07 parses near-limit' --workers=1
+      # Budget (@perf) tests are timing measurements: they never share a runner with the functional suite.
+      - run: pnpm exec playwright test --grep-invert @perf
+
+  perf:
+    needs: foundations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm --filter @iconforge/cli build
+      - run: pnpm --filter @iconforge/web build
+      # One worker, nothing else running: Chromium enforces every BROWSER_AND_PERFORMANCE_BUDGETS row (+10 %); Firefox and
+      # WebKit run the same scenarios as smoke checks (correctness only).
+      - run: pnpm exec playwright test --grep @perf --workers=1 --project=chromium
+      - run: pnpm exec playwright test --grep @perf --workers=1 --project=firefox --project=webkit
 
   outline:
     runs-on: ubuntu-latest

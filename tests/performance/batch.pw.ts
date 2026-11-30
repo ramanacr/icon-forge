@@ -4,6 +4,7 @@ import { extname, join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { defaultDesignSystem, type ProjectCommand } from '@iconforge/commands';
 import type { ProjectV1 } from '@iconforge/project-model';
+import { BUDGET } from './budgets.js';
 
 const root = resolve('dist/web/browser');
 const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
@@ -41,7 +42,7 @@ test.afterAll(async () => {
   await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()));
 });
 
-test('Phase 4 100-icon batch dry-run stays within the worker compute budget', async ({ page }) => {
+test('@perf Phase 4 100-icon batch dry-run stays within the worker compute budget', async ({ page }, testInfo) => {
   const project: ProjectV1 = { schemaVersion: '1.0', id: id(1), name: 'Batch', revision: 1,
     designSystem: defaultDesignSystem(), tokens: [], components: [], exportProfiles: [], provenance: [],
     icons: Array.from({ length: 100 }, (_, index) => ({ id: id(index + 2), name: `icon-${index}`,
@@ -73,7 +74,7 @@ test('Phase 4 100-icon batch dry-run stays within the worker compute budget', as
     expect(reply.icons![0]!.afterSvg).toContain('stroke-width="1.75"');
     samples.push(reply.computeMs!);
   }
-  expect(samples.sort((a, b) => a - b)[2]).toBeLessThanOrEqual(500);
+  if (testInfo.project.name === 'chromium') expect(samples.sort((a, b) => a - b)[2]).toBeLessThanOrEqual(BUDGET.styleDryRun100Ms);
   const mixed = structuredClone(project);
   for (const [index, icon] of mixed.icons.entries()) {
     if (index % 2 === 0) icon.nodes[0]!.locked = true;
@@ -93,10 +94,10 @@ test('Phase 4 100-icon batch dry-run stays within the worker compute budget', as
   expect(mixedReply.patches).toHaveLength(0);
   expect(mixedReply.iconIds).toHaveLength(50);
   expect(mixedReply.notApplicable).toHaveLength(50);
-  expect(mixedReply.computeMs).toBeLessThanOrEqual(500);
+  if (testInfo.project.name === 'chromium') expect(mixedReply.computeMs).toBeLessThanOrEqual(BUDGET.styleDryRun100Ms);
 });
 
-test('WU-17 validate 500 icons in a worker stays within the 2 s budget', async ({ page }, testInfo) => {
+test('@perf WU-17 validate 500 icons in a worker stays within the 2 s budget', async ({ page }, testInfo) => {
   const project: ProjectV1 = { schemaVersion: '1.0', id: id(1), name: 'Validate', revision: 7,
     designSystem: defaultDesignSystem(), tokens: [], components: [], exportProfiles: [], provenance: [],
     icons: Array.from({ length: 500 }, (_, index) => ({ id: id(index + 2), name: `icon-${index}`,
@@ -123,5 +124,6 @@ test('WU-17 validate 500 icons in a worker stays within the 2 s budget', async (
     expect(reply.results).toHaveLength(500);
     expect(reply.results!.filter(item => item.warnings.length)).toHaveLength(100);
   }
-  if (testInfo.project.name === 'chromium') expect(samples.sort((a, b) => a - b)[2]).toBeLessThanOrEqual(2_200);
+  // The spec value itself (BB: validate 500 icons <= 2 s in a worker), not the +10 % tolerance; measured ~0.6 s.
+  if (testInfo.project.name === 'chromium') expect(samples.sort((a, b) => a - b)[2]).toBeLessThanOrEqual(BUDGET.validate500Ms);
 });

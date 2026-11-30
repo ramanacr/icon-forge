@@ -1,5 +1,4 @@
 import * as opentype from 'opentype.js';
-import type { WasmSource } from 'woff2-encode-wasm';
 import { quantize } from '@iconforge/project-model';
 
 export interface FilledFontGlyph {
@@ -175,18 +174,63 @@ export function buildOtfFont(input: OtfFontInput): Uint8Array {
   return bytes;
 }
 
+/** Pinned WOFF2 encoder bytes (or a compiled module) as the ports pass them. */
+export type WasmSource = WebAssembly.Module | BufferSource;
+
+interface Woff2Exports {
+  memory: WebAssembly.Memory; _initialize(): void;
+  woff2_alloc(size: number): number; woff2_free(pointer: number): void; woff2_encode(pointer: number, size: number): number;
+  woff2_result_ptr(): number; woff2_result_size(): number; woff2_result_free(): void;
+}
+
+const compiledEncoders = new WeakMap<object, Promise<WebAssembly.Module>>();
+const WOFF2_IMPORTS: WebAssembly.Imports = {
+  env: { emscripten_notify_memory_growth(): void { /* memory.buffer is re-read after every call */ } },
+  wasi_snapshot_preview1: { proc_exit(code: number): never { throw new Error(`woff2 wasm called proc_exit(${code})`); } },
+};
+
+/**
+ * One WOFF2 encode on a fresh instance of the pinned encoder. `woff2-encode-wasm` keeps a process-wide instance whose heap
+ * state leaks between calls (its output for a given font depended on which fonts it had encoded before), so a build was only
+ * reproducible if the same builds ran in the same order. Compiling once and instantiating per encode makes the bytes a pure
+ * function of the input font.
+ */
+async function encodeOnFreshInstance(sfnt: Uint8Array, source: WasmSource): Promise<Uint8Array> {
+  if (!(sfnt instanceof Uint8Array) || sfnt.length === 0) throw new Error('font.woff2.input-empty');
+  let module: WebAssembly.Module;
+  if (source instanceof WebAssembly.Module) module = source;
+  else {
+    const key = (ArrayBuffer.isView(source) ? source.buffer : source) as object;
+    let compiling = compiledEncoders.get(key);
+    if (!compiling) { compiling = WebAssembly.compile(source); compiledEncoders.set(key, compiling); }
+    module = await compiling;
+  }
+  const instance = await WebAssembly.instantiate(module, WOFF2_IMPORTS);
+  const exports = instance.exports as unknown as Woff2Exports;
+  exports._initialize();
+  const input = exports.woff2_alloc(sfnt.length);
+  if (input === 0) throw new Error('font.woff2.alloc-failed');
+  new Uint8Array(exports.memory.buffer, input, sfnt.length).set(sfnt);
+  const code = exports.woff2_encode(input, sfnt.length);
+  try {
+    if (code !== 0) throw new Error(`font.woff2.encode-failed: code ${code}`);
+    const result = new Uint8Array(exports.memory.buffer, exports.woff2_result_ptr(), exports.woff2_result_size()).slice();
+    if (result.length < 4 || new DataView(result.buffer).getUint32(0) !== 0x774f4632) throw new Error('font.woff2.signature');
+    return result;
+  } finally {
+    if (code === 0) exports.woff2_result_free();
+    exports.woff2_free(input);
+  }
+}
+
 /** Encode the deterministic font as WOFF2 using a caller-provided WASM asset (CFF unless `flavour` is `glyf`). */
 export async function buildWoff2Font(input: OtfFontInput, wasmSource: WasmSource, flavour: 'cff' | 'glyf' = 'cff'): Promise<Uint8Array> {
-  const { init, encode } = await import('woff2-encode-wasm');
-  await init(wasmSource);
-  return encode(flavour === 'glyf' ? buildTtfFont(input) : buildOtfFont(input));
+  return encodeOnFreshInstance(flavour === 'glyf' ? buildTtfFont(input) : buildOtfFont(input), wasmSource);
 }
 
 /** Encode existing SFNT bytes (OTF or TTF) as WOFF2 with the pinned encoder WASM. */
 export async function encodeWoff2(sfnt: Uint8Array, wasmSource: WasmSource): Promise<Uint8Array> {
-  const { init, encode } = await import('woff2-encode-wasm');
-  await init(wasmSource);
-  return encode(sfnt);
+  return encodeOnFreshInstance(sfnt, wasmSource);
 }
 
 /**

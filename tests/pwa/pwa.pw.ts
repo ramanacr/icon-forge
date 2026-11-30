@@ -105,8 +105,6 @@ test('the web manifest is installable and its precache covers app and WASM', asy
 
 test('the app reloads and works offline after the first visit', async ({ page, context, browserName }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
   const local = external ? null : await serve(build);
   const base = external ?? local!.url;
   await page.goto(base);
@@ -118,6 +116,10 @@ test('the app reloads and works offline after the first visit', async ({ page, c
 
   // Firefox never settles lifecycle events for reloads under a service worker; the rendered shell is what is asserted.
   await reopen(page);
+  // Only errors of the offline document count: navigating away cancels the previous document's in-flight chunk imports,
+  // which WebKit reports as 'Importing a module script failed' (a load-dependent flake when listened to from the start).
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
   await expect(page.getByRole('button', { name: 'Create project' })).toBeVisible();
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();

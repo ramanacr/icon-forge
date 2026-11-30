@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { WasmOutlineEngine } from '../../packages/outline/src/index.js';
+import { BUDGET, gate } from '../performance/budgets.js';
 
 type Pt = [number, number];
 type Seg = { k: 'L'; to: Pt } | { k: 'Q'; c: Pt; to: Pt } | { k: 'C'; c1: Pt; c2: Pt; to: Pt };
@@ -95,7 +96,7 @@ test('S-03 outline WASM matches Node in browser under CSP', async ({ page }) => 
   expect(node.path).not.toBeNull();
 });
 
-test('S-03 typical icon outlining stays below 15 ms p95 in Chromium', async ({ page }) => {
+test('@perf S-03 typical icon outlining stays below 15 ms p95 in Chromium', async ({ page }) => {
   const wasm = readFileSync(resolve('packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm'));
   const bundle = await build({ entryPoints: [resolve('packages/outline/src/index.ts')], bundle: true,
     write: false, minify: true, format: 'esm', platform: 'browser', target: 'es2022' });
@@ -121,7 +122,7 @@ test('S-03 typical icon outlining stays below 15 ms p95 in Chromium', async ({ p
       return times[94];
     } finally { URL.revokeObjectURL(url); }
   }, { code: bundle.outputFiles[0]!.text, wasm: Array.from(wasm) });
-  expect(p95).toBeLessThanOrEqual(15);
+  expect(p95).toBeLessThanOrEqual(gate(BUDGET.outlineMs));
 });
 
 test('S-03 outlined caps and joins match Canvas stroke raster at 96 px', async ({ page }) => {

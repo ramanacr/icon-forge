@@ -4,7 +4,7 @@ import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.
 import { assertBrowserCapabilities } from './browser-capabilities.js';
 import { iconConsistencyWarnings, type IconConsistencyWarning } from './consistency.js';
 import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
-import { EXPORT_TARGETS, DEFAULT_ADVANCED, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
+import { DEFAULT_ADVANCED, ICO_SIZE_CHOICES, PNG_SIZE_CHOICES, exportCards, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
 import { overviewWindow } from './overview-window.js';
 import { validateSetInWorker, type SetValidation } from './validate-set.js';
 import type { IconV1 } from '@iconforge/project-model';
@@ -427,7 +427,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
           <h2 id="export-title">Export</h2>
           <fieldset class="export-targets">
             <legend>Choose what to export</legend>
-            @for (card of exportTargets; track card.target) {
+            @for (card of exportTargets(); track card.target) {
               <label class="export-card" [class.disabled]="card.unavailable">
                 <input type="radio" name="export-target" [value]="card.target" [checked]="exportTarget() === card.target"
                   [disabled]="!!card.unavailable" (change)="chooseExportTarget(card.target)"
@@ -453,6 +453,30 @@ import type { RuleDiagnostic } from '@iconforge/rules';
               }
             </details>
           }
+          @if (exportTarget() === 'png' || exportTarget() === 'ico') {
+            <details class="export-advanced">
+              <summary>Advanced settings</summary>
+              <p class="hint">Applies to this export only.</p>
+              <fieldset>
+                <legend>Sizes (pixels)</legend>
+                @for (size of exportTarget() === 'png' ? pngSizeChoices : icoSizeChoices; track size) {
+                  <label class="export-size-choice"><input type="checkbox" [checked]="sizeSelected(size)" (change)="toggleExportSize(size)"> {{ size }}</label>
+                }
+              </fieldset>
+              <label>Theme
+                <select (change)="setExportTheme($event)">
+                  <option value="light" [selected]="exportAdvanced().theme === 'light'">Light (black icons)</option>
+                  <option value="dark" [selected]="exportAdvanced().theme === 'dark'">Dark (white icons)</option>
+                </select>
+              </label>
+              @if (exportTarget() === 'png') {
+                <label>Padding (percent of width, 0 to 40)
+                  <input type="number" min="0" max="40" step="1" [value]="exportAdvanced().padding" (change)="setExportPadding($event)">
+                </label>
+              }
+            </details>
+          }
+          @if (exportPlanning()) { <p class="hint" role="status">Preparing export…</p> }
           @if (exportPlan(); as plan) {
             @if (plan.error) { <p class="export-error" role="alert">{{ plan.error }}</p> }
             @for (warning of plan.warnings; track warning) { <p class="export-warning" role="status">Warning: {{ warning }}</p> }
@@ -466,7 +490,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             }
           }
           <div class="export-actions">
-            <button type="button" (click)="runExportWizard()" [disabled]="busy() || !exportPlan() || !!exportPlan()?.error">Download</button>
+            <button type="button" (click)="runExportWizard()" [disabled]="busy() || exportPlanning() || !exportPlan() || !!exportPlan()?.error">Download</button>
             <button type="button" (click)="closeExportWizard()">Close</button>
           </div>
         </dialog>
@@ -479,7 +503,12 @@ export class App implements OnInit, OnDestroy {
   @ViewChild('exportDialog') set exportDialogRef(ref: ElementRef<HTMLDialogElement> | undefined) {
     if (ref && !ref.nativeElement.open) ref.nativeElement.showModal();
   }
-  readonly exportTargets = EXPORT_TARGETS;
+  readonly rasterFailed = signal(false);
+  readonly exportTargets = computed(() => exportCards(this.rasterFailed()));
+  readonly exportPlanning = signal(false);
+  readonly pngSizeChoices = PNG_SIZE_CHOICES;
+  readonly icoSizeChoices = ICO_SIZE_CHOICES;
+  private exportPlanSeq = 0;
   readonly exportOpen = signal(false);
   readonly exportTarget = signal<ExportTarget>('svg');
   readonly exportAdvanced = signal<ExportAdvanced>(DEFAULT_ADVANCED);
@@ -1096,7 +1125,7 @@ export class App implements OnInit, OnDestroy {
   runUndo(): void { void this.run(() => this.workspace.undo()); }
   runRedo(): void { void this.run(() => this.workspace.redo()); }
   openExportWizard(): void { this.exportOpen.set(true); this.refreshExportPlan(); }
-  closeExportWizard(): void { this.exportOpen.set(false); this.exportPlan.set(null); }
+  closeExportWizard(): void { this.exportPlanSeq++; this.exportPlanning.set(false); this.exportOpen.set(false); this.exportPlan.set(null); }
   chooseExportTarget(target: ExportTarget): void { this.exportTarget.set(target); this.refreshExportPlan(); }
   setExportPrecision(event: Event): void {
     if (!(event.target instanceof HTMLSelectElement)) return;
@@ -1111,10 +1140,49 @@ export class App implements OnInit, OnDestroy {
     this.exportAdvanced.update(value => ({ ...value, idPrefix: event.target instanceof HTMLInputElement ? event.target.value : value.idPrefix }));
     this.refreshExportPlan();
   }
+  sizeSelected(size: number): boolean {
+    return (this.exportTarget() === 'png' ? this.exportAdvanced().pngSizes : this.exportAdvanced().icoSizes).includes(size);
+  }
+  toggleExportSize(size: number): void {
+    const key = this.exportTarget() === 'png' ? 'pngSizes' : 'icoSizes';
+    this.exportAdvanced.update(value => {
+      const next = value[key].includes(size) ? value[key].filter(item => item !== size) : [...value[key], size].sort((a, b) => a - b);
+      return { ...value, [key]: next };
+    });
+    this.refreshExportPlan();
+  }
+  setExportTheme(event: Event): void {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    const theme = event.target.value === 'dark' ? 'dark' : 'light';
+    this.exportAdvanced.update(value => ({ ...value, theme }));
+    this.refreshExportPlan();
+  }
+  setExportPadding(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const padding = Number(event.target.value);
+    this.exportAdvanced.update(value => ({ ...value, padding: Number.isFinite(padding) ? Math.min(40, Math.max(0, Math.round(padding))) : 0 }));
+    this.refreshExportPlan();
+  }
   private refreshExportPlan(): void {
+    const sequence = ++this.exportPlanSeq;
+    this.exportPlanning.set(true);
+    this.exportPlan.set(null);
     void this.workspace.planExport(this.exportTarget(), this.exportAdvanced())
-      .then(plan => this.exportPlan.set(plan))
-      .catch(error => this.error.set(this.message(error)));
+      .then(plan => {
+        if (sequence !== this.exportPlanSeq) return;
+        if (plan.rasterUnavailable) {
+          // WASM failed to load: PNG and ICO are disabled for this session, everything else keeps working.
+          this.rasterFailed.set(true);
+          this.exportTarget.set('svg');
+          this.exportPlan.set(null);
+          this.notice.set('PNG and ICO export are unavailable: the raster engine could not be loaded.');
+          this.refreshExportPlan();
+          return;
+        }
+        this.exportPlan.set(plan);
+      })
+      .catch(error => { if (sequence === this.exportPlanSeq) this.error.set(this.message(error)); })
+      .finally(() => { if (sequence === this.exportPlanSeq) this.exportPlanning.set(false); });
   }
   runExportWizard(): void {
     this.busy.set(true);

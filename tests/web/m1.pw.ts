@@ -8,7 +8,11 @@ import { unzipSync } from 'fflate';
 import { ProjectDispatcher } from '@iconforge/application';
 import { canonicalJson, type ProjectV1 } from '@iconforge/project-model';
 import { evaluateIconRules } from '@iconforge/rules';
-import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
+import { compileProfile, compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
+import { decodePng } from '@iconforge/export-raster/png';
+import { decodeIco } from '@iconforge/export-ico';
+import { DEFAULT_ADVANCED, scopeForExport } from '../../apps/web/src/export-wizard.js';
+import { nodeRasterizer } from '../fixtures/compiler/node-rasterizer.js';
 import { decodeProjectArchive, encodeProjectArchive, type SavedProject } from '@iconforge/persistence';
 
 const root = resolve('dist/web/browser');
@@ -23,7 +27,7 @@ test.beforeAll(async () => {
     if (!target.startsWith(`${root}/`)) { response.writeHead(404).end(); return; }
     try {
       const content = await readFile(target);
-      const type = extname(target) === '.js' ? 'text/javascript' : extname(target) === '.css' ? 'text/css' : 'text/html';
+      const type = extname(target) === '.wasm' ? 'application/wasm' : extname(target) === '.js' ? 'text/javascript' : extname(target) === '.css' ? 'text/css' : 'text/html';
       response.writeHead(200, { 'content-type': type,
         'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types angular angular#bundler iconforge-preview default" });
       response.end(content);
@@ -1890,7 +1894,8 @@ test('WU-16 export wizard previews files and licences, disables unavailable targ
   await expect(dialog.getByRole('list', { name: 'Files in this export' })).toContainText('LICENSES.txt');
   await expect(dialog.getByRole('list', { name: 'Files in this export' })).toContainText('ATTRIBUTIONS.md');
   await expect(dialog.locator('.export-licence')).toContainText('MIT: 1');
-  for (const name of ['PNG images', 'ICO', 'Icon font']) await expect(dialog.getByRole('radio', { name: new RegExp(name) })).toBeDisabled();
+  for (const name of ['PNG images', 'ICO']) await expect(dialog.getByRole('radio', { name: new RegExp(name) })).toBeEnabled();
+  await expect(dialog.getByRole('radio', { name: /Icon font/ })).toBeDisabled();
   await expect(dialog).toContainText('arrives with');
   const violations = await page.evaluate(async () => {
     const axe = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{
@@ -1957,4 +1962,64 @@ test('WU-14/15 leftovers: Padding is a journalled set control and an opened file
     await expect(other.locator('.status')).toHaveText('Saved to file');
     expect(await other.evaluate(() => (window as unknown as { __writes: number[] }).__writes)).toHaveLength(1);
   } finally { await fresh.close(); }
+});
+
+async function startHomeProject(page: import('@playwright/test').Page): Promise<void> {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Pick starter' }).click();
+  await page.locator('.starter-list').getByRole('button', { name: 'Home', exact: true }).click();
+}
+
+test('WU-22 PNG and ICO export run in the compiler worker and match the Node compiler byte for byte', async ({ page }) => {
+  await startHomeProject(page);
+  const projectDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download project' }).click();
+  const { project } = await decodeProjectArchive(await readFile((await (await projectDownload).path())!));
+  const rasterizer = await nodeRasterizer();
+  await page.getByRole('button', { name: 'Export…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await dialog.getByRole('radio', { name: /PNG images/ }).check();
+  const files = dialog.getByRole('list', { name: 'Files in this export' });
+  await expect(files).toContainText('home-16.png');
+  await expect(files).toContainText('home-256.png');
+  await dialog.getByText('Advanced settings').click();
+  await dialog.getByRole('checkbox', { name: '256' }).uncheck();
+  await expect(files).not.toContainText('home-256.png');
+  await dialog.getByRole('checkbox', { name: '256' }).check();
+  const pngDownload = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download' }).click();
+  const png = unzipSync(await readFile((await (await pngDownload).path())!));
+  const expectedPng = compileProfile(scopeForExport(project, 'png', DEFAULT_ADVANCED), 'wizard', rasterizer);
+  expect(Object.keys(png)).toEqual([...Object.keys(expectedPng.artifacts), 'manifest.json'].sort());
+  for (const [path, bytes] of Object.entries(expectedPng.artifacts)) expect(Buffer.from(png[path]!).equals(Buffer.from(bytes)), path).toBe(true);
+  expect(Buffer.from(png['manifest.json']!).equals(Buffer.from(expectedPng.manifestBytes))).toBe(true);
+  expect(JSON.parse(new TextDecoder().decode(png['manifest.json']))).toMatchObject({ compilerVersion: expect.stringMatching(/^0\.3\.0\+wasm\.resvg-[0-9a-f]{16}$/) });
+  expect(decodePng(png['home-64.png']!)).toMatchObject({ width: 64, height: 64 });
+
+  await page.getByRole('button', { name: 'Export…' }).click();
+  await dialog.getByRole('radio', { name: /ICO/ }).check();
+  await expect(files).toContainText('home.ico');
+  const icoDownload = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download' }).click();
+  const ico = unzipSync(await readFile((await (await icoDownload).path())!));
+  const expectedIco = compileProfile(scopeForExport(project, 'ico', DEFAULT_ADVANCED), 'wizard', rasterizer);
+  expect(Buffer.from(ico['home.ico']!).equals(Buffer.from(expectedIco.artifacts['home.ico']!))).toBe(true);
+  expect(decodeIco(ico['home.ico']!).map(frame => frame.size)).toEqual([16, 32, 48, 256]);
+});
+
+test('WU-22 a failed raster engine disables PNG and ICO with a reason while editing and SVG export continue', async ({ page }) => {
+  await page.route('**/assets/resvg/index_bg.wasm', route => route.abort());
+  await startHomeProject(page);
+  await page.getByRole('button', { name: 'Export…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await dialog.getByRole('radio', { name: /PNG images/ }).click();
+  await expect(dialog.getByRole('radio', { name: /^PNG images/ })).toBeDisabled();
+  await expect(dialog.getByRole('radio', { name: /^ICO/ })).toBeDisabled();
+  await expect(dialog).toContainText('raster engine could not be loaded');
+  await expect(dialog.getByRole('radio', { name: /SVG files/ })).toBeChecked();
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download' }).click();
+  expect(Object.keys(unzipSync(await readFile((await (await download).path())!))).sort()).toEqual(['ATTRIBUTIONS.md', 'LICENSES.txt', 'home.svg', 'manifest.json']);
+  await expect(page.getByRole('button', { name: 'Add rectangle', exact: true })).toBeEnabled();
 });

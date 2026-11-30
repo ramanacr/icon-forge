@@ -105,6 +105,9 @@ importers:
       '@iconforge/editor-core':
         specifier: workspace:*
         version: link:../../packages/editor-core
+      '@iconforge/export-raster':
+        specifier: workspace:*
+        version: link:../../packages/export-raster
       '@iconforge/export-svg':
         specifier: workspace:*
         version: link:../../packages/export-svg

@@ -128,9 +128,9 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 
 | ID | Title | Spec refs | Acceptance criteria | Key files | Dep |
 | --- | --- | --- | --- | --- | --- |
-| WU-20 | PNG profile compiler | `CE` PNG; `RM` Phase 5 | PNG profile (size list, theme tokens, transparent, no time chunk, fixed compression) through `IRasterizer` in a compiler worker; manifest; CLI compile; decode verification; Node + 3 engines byte-identical | `packages/export-raster`, `packages/compiler-core`, `apps/cli` | WU-05, WU-09 |
-| WU-21 | ICO encoder (`export-ico`) | `CE` ICO; `RS` export-ico | Sizes {16…256}; ≤ 48 px 32-bit DIB + AND mask, 64–256 PNG; directory validated; decoder test compares each frame to PNG golden; CLI + parity | new `packages/export-ico` | WU-20 |
-| WU-22 | Compiler worker, packaging, export dialog PNG/ICO | `CE` Pipeline, Build manifest; `WF` Export dialog | All targets run in one compiler worker; deterministic ZIP package; `compilerVersion` includes WASM hashes; stage failure → no partial package; dialog shows PNG/ICO with WASM-failure disabled state | `packages/compiler-core`, `apps/web/src` | WU-20, WU-21, WU-16 |
+| WU-20 (DONE) | PNG profile compiler | `CE` PNG; `RM` Phase 5 | PNG profile (size list, theme tokens, transparent, no time chunk, fixed compression) through `IRasterizer` in a compiler worker; manifest; CLI compile; decode verification; Node + 3 engines byte-identical | `packages/export-raster`, `packages/compiler-core`, `apps/cli` | WU-05, WU-09 |
+| WU-21 (DONE) | ICO encoder (`export-ico`) | `CE` ICO; `RS` export-ico | Sizes {16…256}; ≤ 48 px 32-bit DIB + AND mask, 64–256 PNG; directory validated; decoder test compares each frame to PNG golden; CLI + parity | new `packages/export-ico` | WU-20 |
+| WU-22 (DONE) | Compiler worker, packaging, export dialog PNG/ICO | `CE` Pipeline, Build manifest; `WF` Export dialog | All targets run in one compiler worker; deterministic ZIP package; `compilerVersion` includes WASM hashes; stage failure → no partial package; dialog shows PNG/ICO with WASM-failure disabled state | `packages/compiler-core`, `apps/web/src` | WU-20, WU-21, WU-16 |
 
 ### Phase 6 — Expert playground
 

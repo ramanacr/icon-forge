@@ -4,13 +4,14 @@ import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-cor
 import { SelectionModel, TransformGesture } from '@iconforge/editor-core';
 import { gridGuides, nodeGeometryBounds, snapPointToGrid } from '@iconforge/geometry';
 import { prepareSvgImportInWorker } from '@iconforge/import-svg';
-import { DexieProjectRepository, ProjectWriteLock, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
+import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
   requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
 import { quantize, quantizeMatrix, type IconV1, type MatrixV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1 } from '@iconforge/project-model';
 import { evaluateIconRules, proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
-import { planExport, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
+import { compileInWorker } from './compiler-client.js';
+import { planExportWith, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
 
 const POINTER = 'iconforge:last-project';
 const SESSION_PREFIX = 'iconforge:session:';
@@ -1068,7 +1069,7 @@ export class BrowserWorkspace {
     if (!project) throw new TypeError('No project to export');
     const originals = target === 'project' ? await this.repository.loadOriginals(project.id) : {};
     const attachmentBytes = Object.values(originals).reduce((sum, bytes) => sum + bytes.length, 0);
-    return planExport(project, target, advanced, attachmentBytes);
+    return planExportWith(project, target, advanced, attachmentBytes, compileInWorker);
   }
 
   /** Re-plans at click time so a stale dialog can never download an out-of-date build. */
@@ -1076,7 +1077,7 @@ export class BrowserWorkspace {
     const plan = await this.planExport(target, advanced);
     if (plan.error) throw new TypeError(plan.error);
     if (target === 'project') { await this.downloadProject(); return; }
-    await downloadBuildArchive(plan.filename, plan.artifacts!, plan.manifestBytes!);
+    await downloadArchiveBytes(plan.filename, plan.archive!);
   }
 
   pickProjectToOpen(): ReturnType<typeof pickProjectFileToOpen> { return pickProjectFileToOpen(); }

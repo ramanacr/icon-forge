@@ -128,6 +128,11 @@ export function encodeBuildArchive(artifacts: Record<string, Uint8Array>, manife
   return zipSync(files, { mtime: new Date('1980-01-01T00:00:00Z'), level: 9 });
 }
 
+/** Download an already packaged (and verified) build archive. */
+export async function downloadArchiveBytes(filename: string, archive: Uint8Array): Promise<void> {
+  await browserDownload(filename, archive);
+}
+
 export async function downloadBuildArchive(filename: string, artifacts: Record<string, Uint8Array>,
   manifest: Uint8Array): Promise<void> {
   await browserDownload(filename, encodeBuildArchive(artifacts, manifest));

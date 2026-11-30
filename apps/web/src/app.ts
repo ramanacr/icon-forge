@@ -1,4 +1,6 @@
 import { ApplicationRef, Component, ElementRef, ViewChild, ViewContainerRef, type ComponentRef, computed, inject, signal, type OnInit, type OnDestroy } from '@angular/core';
+import { SwUpdate } from '@angular/service-worker';
+import type { Subscription } from 'rxjs';
 import type { BatchKind, BatchStylePreview, BrowserWorkspace, RecentProject, StartStyle } from './workspace.js';
 import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.js';
 import { assertBrowserCapabilities } from './browser-capabilities.js';
@@ -58,6 +60,20 @@ import type { RuleDiagnostic } from '@iconforge/rules';
         <button type="button" (click)="runDownloadProject()" [disabled]="!hasProject() || busy() || previewOnly()">Download project</button>
       </header>
       @if (previewOnly()) { <p class="mobile-preview" role="status">Mobile preview only</p> }
+      @if (updateReady()) {
+        <section class="update-banner" aria-label="App update">
+          @if (!confirmUpdateReload()) {
+            <p role="status">A new version of IconForge is ready. It also works offline once loaded.</p>
+            <button type="button" (click)="runApplyUpdate()">Reload now</button>
+            <button type="button" (click)="dismissUpdate()">Later</button>
+          } @else {
+            <p role="alert">This project has changes that are not saved to a file. They stay in this browser, but save a project file first if you want a backup. Reload anyway?</p>
+            <button type="button" (click)="runSaveProject()" [disabled]="!canEdit()">Save project</button>
+            <button type="button" (click)="reloadForUpdate()">Reload anyway</button>
+            <button type="button" (click)="confirmUpdateReload.set(false)">Not now</button>
+          }
+        </section>
+      }
       @if (recovered(); as recoveredChanges) {
         <section class="recovered" aria-label="Recovered changes">
           <p role="status">Recovered {{ recoveredChanges.count }} {{ recoveredChanges.count === 1 ? 'change' : 'changes' }}</p>
@@ -573,6 +589,11 @@ export class App implements OnInit, OnDestroy {
   readonly canExportSprite = signal(false);
   readonly storageWarning = signal(false);
   readonly fileReminder = signal(false);
+  private readonly swUpdate = inject(SwUpdate);
+  private updateSubscriptions: Subscription[] = [];
+  private updateCheckTimer: ReturnType<typeof setInterval> | null = null;
+  readonly updateReady = signal(false);
+  readonly confirmUpdateReload = signal(false);
   private fileReminderTimer: ReturnType<typeof setTimeout> | null = null;
   readonly canEdit = signal(false);
   readonly booleanOps = [['union', 'Union'], ['subtract', 'Subtract'], ['intersect', 'Intersect'], ['exclude', 'Exclude']] as const;
@@ -671,7 +692,35 @@ export class App implements OnInit, OnDestroy {
     if (this.canEdit() || id === 'mode.expert' || id === 'dock.validation') this.registry!.runPaletteCommand(this, id);
   };
 
+  /** Service worker update flow (DO "Release and versioning"): prompt, never reload over unsaved-to-file work unconfirmed. */
+  private watchForUpdates(): void {
+    if (!this.swUpdate.isEnabled) return;
+    this.updateSubscriptions.push(
+      this.swUpdate.versionUpdates.subscribe(event => { if (event.type === 'VERSION_READY') this.updateReady.set(true); }),
+      this.swUpdate.unrecoverable.subscribe(() => this.updateReady.set(true)));
+    const check = (): void => { void this.swUpdate.checkForUpdate().catch(() => false); };
+    this.updateCheckTimer = setInterval(check, 60 * 60 * 1000);
+    document.addEventListener('visibilitychange', this.onVisibleCheck);
+  }
+
+  private readonly onVisibleCheck = (): void => {
+    if (document.visibilityState === 'visible') void this.swUpdate.checkForUpdate().catch(() => false);
+  };
+
+  runApplyUpdate(): void {
+    if (this.workspace?.hasUnsavedFileChanges) { this.confirmUpdateReload.set(true); return; }
+    void this.reloadForUpdate();
+  }
+
+  dismissUpdate(): void { this.updateReady.set(false); this.confirmUpdateReload.set(false); }
+
+  async reloadForUpdate(): Promise<void> {
+    try { await this.swUpdate.activateUpdate(); } catch { /* an unrecoverable worker state is cleared by the reload itself */ }
+    document.location.reload();
+  }
+
   async ngOnInit(): Promise<void> {
+    this.watchForUpdates();
     try {
       await assertBrowserCapabilities();
       const [{ BrowserWorkspace }, editorCore] = await Promise.all([
@@ -695,6 +744,9 @@ export class App implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    for (const subscription of this.updateSubscriptions) subscription.unsubscribe();
+    if (this.updateCheckTimer) clearInterval(this.updateCheckTimer);
+    document.removeEventListener('visibilitychange', this.onVisibleCheck);
     if (this.fileReminderTimer) clearTimeout(this.fileReminderTimer);
     window.removeEventListener('focus', this.onFocus);
     window.removeEventListener('keydown', this.onSaveKeydown);

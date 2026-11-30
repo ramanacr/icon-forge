@@ -18,7 +18,7 @@ export async function assertBrowserCapabilities(): Promise<void> {
       trustedTypes?.createPolicy('default', { createScriptURL(value) {
         const workerUrl = new URL(value, location.href);
         if (workerUrl.origin !== location.origin
-          || !/^worker-[A-Z0-9]{8}\.js$/.test(workerUrl.pathname.split('/').at(-1) ?? '')) {
+          || !/^(?:worker-[A-Z0-9]{8}|ngsw-worker)\.js$/.test(workerUrl.pathname.split('/').at(-1) ?? '')) {
           throw new TypeError('worker.url.invalid');
         }
         return value;

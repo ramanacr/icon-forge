@@ -103,7 +103,13 @@ for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 
   if (bytes > limit * 1024) throw new Error(`${label} chunk exceeds its compressed budget`);
   if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes(marker))) throw new Error(`${label} leaked into the shell`);
 }
-const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !fontChunks.has(file) && !compilerWorkers.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file)
+// WU-35: Angular's service worker (ngsw-worker.js, safety-worker.js) is its own script with its own budget; it never loads in the page.
+const serviceWorkers = lazyFiles.filter(file => file === 'ngsw-worker.js' || file === 'safety-worker.js');
+if (serviceWorkers.length !== 2) throw new Error('Expected the Angular service worker scripts in the build');
+const serviceWorkerBytes = compressedBytes(serviceWorkers);
+process.stdout.write(`Service worker JS: ${(serviceWorkerBytes / 1024).toFixed(2)} KiB gzip / 30 KiB budget\n`);
+if (serviceWorkerBytes > 30 * 1024) throw new Error('Service worker exceeds its compressed budget');
+const lazyScripts = lazyFiles.filter(file => !serviceWorkers.includes(file) && !paperScripts.includes(file) && !fontChunks.has(file) && !compilerWorkers.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file)
   && !paletteChunks.includes(file) && !componentChunks.includes(file) && !fontLabChunks.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);

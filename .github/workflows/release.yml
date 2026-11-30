@@ -1,0 +1,97 @@
+name: Release
+
+# DO "CI/CD" step 8: a SemVer tag re-runs the whole CI, then publishes the CLI (npm, provenance) and promotes the web image
+# (GHCR, SBOM + provenance attestations, keyless cosign signature) and creates the GitHub release with generated notes.
+# No credentials live in this repository: publishing needs the NPM_TOKEN secret and the repository variable
+# RELEASE_PUBLISH=true; without them the CLI job performs a dry run and the image is built and scanned but not pushed.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  cli:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # npm provenance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @iconforge/cli build
+      - run: node scripts/prepare-cli-package.mjs "${GITHUB_REF_NAME#v}"
+      - name: Publish with provenance (dry run unless RELEASE_PUBLISH=true)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PUBLISH: ${{ vars.RELEASE_PUBLISH }}
+        run: |
+          if [ "$PUBLISH" = "true" ]; then npm publish dist/npm-cli --provenance --access public
+          else npm publish dist/npm-cli --dry-run --access public; fi
+
+  image:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write   # keyless cosign + provenance
+      attestations: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: ${{ vars.RELEASE_PUBLISH == 'true' }}
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/web/Dockerfile
+          push: ${{ vars.RELEASE_PUBLISH == 'true' }}
+          load: ${{ vars.RELEASE_PUBLISH != 'true' }}
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}
+          sbom: true
+          provenance: mode=max
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.ref_name }}
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+        if: ${{ vars.RELEASE_PUBLISH != 'true' }}
+      - uses: sigstore/cosign-installer@v3
+        if: ${{ vars.RELEASE_PUBLISH == 'true' }}
+      - name: Sign the image by digest
+        if: ${{ vars.RELEASE_PUBLISH == 'true' }}
+        run: cosign sign --yes "${IMAGE}@${{ steps.build.outputs.digest }}"
+
+  release:
+    needs: [cli, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: GitHub release with generated changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag

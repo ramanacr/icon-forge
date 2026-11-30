@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_call:
 
 jobs:
   foundations:
@@ -24,6 +25,8 @@ jobs:
           name: production-sbom
           path: iconforge.cdx.json
       - run: pnpm schema:check
+      - name: Deployment headers and nginx.conf are generated from the single source
+        run: node deploy/web/generate-nginx.mjs --check
       - run: pnpm typecheck
       - run: pnpm lint:boundaries
       - name: Boundary and math-lint probe must fail
@@ -72,3 +75,34 @@ jobs:
       - run: cargo install wasm-pack --version 0.15.0 --locked
       - run: packages/outline-wasm/build-wasm.sh
       - run: git diff --exit-code -- packages/outline-wasm/pkg
+
+  web-container:
+    needs: foundations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - name: Build the web image (builds the app inside, pinned bases)
+        run: docker build -f deploy/web/Dockerfile -t iconforge-web:ci .
+      - name: Run read-only, non-root, capability-dropped
+        run: |
+          docker run -d --name web --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 8080:8080 iconforge-web:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          test "$(docker exec web id -u)" = "101"
+      - name: Header, manifest and offline checks against the container
+        run: ICONFORGE_BASE_URL=http://127.0.0.1:8080 pnpm exec playwright test tests/pwa --workers=1 -g "served headers|manifest|offline"
+      - name: Container vulnerability scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: iconforge-web:ci
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true

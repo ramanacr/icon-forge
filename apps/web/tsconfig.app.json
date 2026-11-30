@@ -13,5 +13,6 @@
     "strictInputAccessModifiers": true,
     "strictTemplates": true
   },
-  "include": ["src/**/*.ts", "../../packages/import-svg/src/**/*.ts"]
+  "include": ["src/**/*.ts", "../../packages/import-svg/src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "../../packages/import-svg/src/node.ts", "../../packages/import-svg/src/**/*.test.ts"]
 }

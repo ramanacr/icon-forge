@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { contentSecurityPolicy } from '../../deploy/web/headers.mjs';
 import { unzipSync } from 'fflate';
 import { ProjectDispatcher } from '@iconforge/application';
 import { canonicalJson, type ProjectV1 } from '@iconforge/project-model';
@@ -29,7 +30,7 @@ test.beforeAll(async () => {
       const content = await readFile(target);
       const type = extname(target) === '.wasm' ? 'application/wasm' : extname(target) === '.js' ? 'text/javascript' : extname(target) === '.css' ? 'text/css' : 'text/html';
       response.writeHead(200, { 'content-type': type,
-        'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types angular angular#bundler iconforge-preview default" });
+        'content-security-policy': contentSecurityPolicy({ upgradeInsecureRequests: false }) });
       response.end(content);
     } catch { response.writeHead(404).end(); }
   });

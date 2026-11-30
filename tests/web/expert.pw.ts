@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { contentSecurityPolicy } from '../../deploy/web/headers.mjs';
 
 const root = resolve('dist/web/browser');
 const axePath = resolve('node_modules/axe-core/axe.min.js');
@@ -17,7 +18,7 @@ test.beforeAll(async () => {
       const content = await readFile(target);
       const type = extname(target) === '.wasm' ? 'application/wasm' : extname(target) === '.js' ? 'text/javascript' : extname(target) === '.css' ? 'text/css' : 'text/html';
       response.writeHead(200, { 'content-type': type,
-        'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types angular angular#bundler iconforge-preview default" });
+        'content-security-policy': contentSecurityPolicy({ upgradeInsecureRequests: false }) });
       response.end(content);
     } catch { response.writeHead(404).end(); }
   });

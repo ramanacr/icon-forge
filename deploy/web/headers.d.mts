@@ -1,0 +1,11 @@
+export const TRUSTED_TYPES_DEVIATION: string;
+export const CSP_DIRECTIVES: ReadonlyArray<readonly [string, string]>;
+export function contentSecurityPolicy(options?: { upgradeInsecureRequests?: boolean }): string;
+export const SECURITY_HEADERS: Readonly<Record<string, string>>;
+export const CACHE_IMMUTABLE: string;
+export const CACHE_REVALIDATE: string;
+export const HASHED_ASSET: RegExp;
+export const REVALIDATED_PATHS: ReadonlySet<string>;
+export const MIME: Readonly<Record<string, string>>;
+export function cacheControlFor(pathname: string): string;
+export function headersFor(pathname: string, contentType: string, options?: { upgradeInsecureRequests?: boolean }): Record<string, string>;

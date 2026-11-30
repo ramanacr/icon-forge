@@ -50,6 +50,9 @@ if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes('Pap
 // is a separate runtime asset fetched only by raster targets. Neither may leak into the shell.
 const compilerWorkers = lazyFiles.filter(file => readFileSync(resolve(root, file), 'utf8').includes('raster.wasm-unavailable: HTTP'));
 if (compilerWorkers.length !== 1) throw new Error(`Expected exactly one compiler worker chunk, found ${compilerWorkers.length}`);
+// Chunks the compiler worker imports statically (shared with its lazy font chunk) count towards the worker's budget.
+const staticImportsOf = file => [...readFileSync(resolve(root, file), 'utf8').matchAll(/(?:from|import)\s*["'](\.\/[A-Za-z0-9_-]+\.js)["']/g)].map(match => match[1].slice(2));
+for (const file of [...compilerWorkers]) for (const child of staticImportsOf(file)) if (!compilerWorkers.includes(child)) compilerWorkers.push(child);
 const compilerBytes = compressedBytes(compilerWorkers);
 process.stdout.write(`Compiler worker lazy JS: ${(compilerBytes / 1024).toFixed(2)} KiB gzip / 100 KiB budget\n`);
 if (compilerBytes > 100 * 1024) throw new Error('Compiler worker chunk exceeds its compressed budget');
@@ -58,9 +61,22 @@ const wasmPath = resolve(root, 'assets/resvg/index_bg.wasm');
 const wasmBytes = gzipSync(readFileSync(wasmPath)).byteLength;
 process.stdout.write(`resvg WASM runtime asset: ${(wasmBytes / 1024).toFixed(2)} KiB gzip / 1536 KiB budget\n`);
 if (wasmBytes > 1536 * 1024) throw new Error('resvg WASM exceeds its compressed budget');
+// WU-31: font compiles load a separate chunk graph from the compiler worker (font profile compiler + opentype.js, the
+// WOFF2 glue and outline glue). Those chunks plus the WOFF2 encoder WASM share the 700 KB gzip font budget.
+const importsOf = file => [...readFileSync(resolve(root, file), 'utf8').matchAll(/import\(\s*["'](\.\/[A-Za-z0-9_-]+\.js)["']\s*\)/g)].map(match => match[1].slice(2));
+const fontRoots = lazyFiles.filter(file => readFileSync(resolve(root, file), 'utf8').includes('font.css-prefix.invalid'));
+if (fontRoots.length !== 1) throw new Error(`Expected exactly one font compiler chunk, found ${fontRoots.length}`);
+const fontChunks = new Set([...fontRoots, ...compilerWorkers.flatMap(importsOf).filter(file => readFileSync(resolve(root, file), 'utf8').includes('outline_json'))]);
+for (const file of [...fontChunks]) for (const child of importsOf(file)) fontChunks.add(child);
+const woff2Wasm = gzipSync(readFileSync(resolve(root, 'assets/woff2/encoder.wasm'))).byteLength;
+const fontBytes = compressedBytes([...fontChunks]) + woff2Wasm;
+process.stdout.write(`Font compiler lazy JS + WOFF2 WASM: ${(fontBytes / 1024).toFixed(2)} KiB gzip / 700 KiB budget\n`);
+if (fontBytes > 700 * 1024) throw new Error('Font compiler and encoder WASM exceed their compressed budget');
+if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes('font.css-prefix.invalid'))) throw new Error('Font compiler leaked into the shell');
+if (compilerWorkers.some(file => readFileSync(resolve(root, file), 'utf8').includes('font.css-prefix.invalid'))) throw new Error('Font compiler is not lazy inside the compiler worker');
 // WU-26: the outline worker, its WASM glue and the Expert geometry client are separate lazy chunks; the outline WASM
 // (S-03 budget: adapter + WASM <= 250 KB gzip) is a runtime asset fetched only when Outline stroke runs.
-const outlineScripts = lazyFiles.filter(file => /outline\.wasm-unavailable|iconforge_outline_wasm|outline_json/.test(readFileSync(resolve(root, file), 'utf8')));
+const outlineScripts = lazyFiles.filter(file => !fontChunks.has(file) && !compilerWorkers.includes(file) && /outline\.wasm-unavailable|iconforge_outline_wasm|outline_json/.test(readFileSync(resolve(root, file), 'utf8')));
 if (outlineScripts.length < 1) throw new Error('Expected an outline worker chunk');
 const outlineWasm = gzipSync(readFileSync(resolve(root, 'assets/outline/iconforge_outline_wasm_bg.wasm'))).byteLength;
 const outlineBytes = compressedBytes(outlineScripts) + outlineWasm;
@@ -85,7 +101,7 @@ for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 
   if (bytes > limit * 1024) throw new Error(`${label} chunk exceeds its compressed budget`);
   if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes(marker))) throw new Error(`${label} leaked into the shell`);
 }
-const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file)
+const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !fontChunks.has(file) && !compilerWorkers.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file)
   && !paletteChunks.includes(file) && !componentChunks.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);

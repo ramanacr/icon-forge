@@ -17,6 +17,8 @@ export function profileTarget(project: ProjectV1, profileName: string): ProjectV
  */
 export function compileProfile(project: ProjectV1, profileName: string, rasterizer?: RasterizerPort): ProfileBuild {
   const target = profileTarget(project, profileName);
+  // Font builds are async (WASM instantiation) and live in the lazy `@iconforge/compiler-core/font` entry point.
+  if (target === 'font') throw new TypeError('font.compiler-async: use compileFontProfile');
   if (target === 'sprite') return compileSpriteProfile(project, profileName);
   if (target === 'png' || target === 'ico') {
     if (!rasterizer) throw new TypeError('raster.wasm-unavailable: no rasterizer');

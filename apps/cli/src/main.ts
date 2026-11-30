@@ -3,9 +3,12 @@ import { readFile, mkdir, mkdtemp, rename, rm, writeFile, lstat, stat } from 'no
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileProfile, profileTarget, RASTER_TARGETS, type ProfileBuild } from '@iconforge/compiler-core';
+import { compileFontProfile } from '@iconforge/compiler-core/font';
 import { createResvgRasterizer } from '@iconforge/export-raster';
+import { WasmOutlineEngine } from '@iconforge/outline';
 import { openProjectArchive } from '@iconforge/persistence';
 import { loadResvgWasm } from './resvg-wasm.js';
+import { loadFontWasm } from './font-wasm.js';
 
 export interface CompileArgs { input: string; profile: string; out: string; check: boolean }
 
@@ -57,9 +60,16 @@ export async function compileCommand(args: CompileArgs): Promise<0 | 1> {
   catch (error) { throw new TypeError(`cli.project.invalid: ${error instanceof Error ? error.message : String(error)}`); }
   if (opened.mode !== 'read-write') throw new TypeError('cli.project.read-only');
   const target = profileTarget(opened.project, args.profile);
-  const rasterizer = target && (RASTER_TARGETS as readonly string[]).includes(target)
-    ? await createResvgRasterizer(await loadResvgWasm()) : undefined;
-  const build = compileProfile(opened.project, args.profile, rasterizer);
+  let build: ProfileBuild;
+  if (target === 'font') {
+    const wasm = await loadFontWasm();
+    build = await compileFontProfile(opened.project, args.profile,
+      { outline: await WasmOutlineEngine.create(wasm.outline), woff2Wasm: wasm.woff2 });
+  } else {
+    const rasterizer = target && (RASTER_TARGETS as readonly string[]).includes(target)
+      ? await createResvgRasterizer(await loadResvgWasm()) : undefined;
+    build = compileProfile(opened.project, args.profile, rasterizer);
+  }
   const out = resolve(args.out);
   if (args.check) {
     if (await verifyBuild(out, build)) return 0;
@@ -70,7 +80,10 @@ export async function compileCommand(args: CompileArgs): Promise<0 | 1> {
   await mkdir(dirname(out), { recursive: true });
   const stage = await mkdtemp(join(dirname(out), `.${basename(out)}-iconforge-`));
   try {
-    for (const [path, bytes] of Object.entries(build.artifacts)) await writeFile(join(stage, path), bytes, { flag: 'wx' });
+    for (const [path, bytes] of Object.entries(build.artifacts)) {
+      await mkdir(dirname(join(stage, path)), { recursive: true });
+      await writeFile(join(stage, path), bytes, { flag: 'wx' });
+    }
     await writeFile(join(stage, 'manifest.json'), build.manifestBytes, { flag: 'wx' });
     if (await exists(out)) throw new TypeError('cli.output.exists');
     await rename(stage, out);

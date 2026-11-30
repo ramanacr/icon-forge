@@ -18,7 +18,7 @@ export default [
           { sourceTag: 'layer:export-svg', onlyDependOnLibsWithTags: ['layer:model', 'layer:export-svg'] },
           { sourceTag: 'layer:compiler-core', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry', 'layer:export-svg', 'layer:import-svg', 'layer:export-raster', 'layer:export-ico', 'layer:export-font', 'layer:compiler-core'] },
           { sourceTag: 'layer:editor-core', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:application', 'layer:editor-core'] },
-          { sourceTag: 'layer:cli', onlyDependOnLibsWithTags: ['layer:model', 'layer:compiler-core', 'layer:export-raster', 'layer:persistence', 'layer:cli'] },
+          { sourceTag: 'layer:cli', onlyDependOnLibsWithTags: ['layer:model', 'layer:compiler-core', 'layer:export-raster', 'layer:outline', 'layer:persistence', 'layer:cli'] },
           { sourceTag: 'layer:geometry', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry'] },
           { sourceTag: 'layer:rules', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry', 'layer:rules'] },
           { sourceTag: 'layer:web', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:application', 'layer:editor-core', 'layer:geometry', 'layer:persistence', 'layer:compiler-core', 'layer:rules', 'layer:export-svg', 'layer:import-svg', 'layer:export-raster', 'layer:geometry-paper', 'layer:outline', 'layer:web'] },

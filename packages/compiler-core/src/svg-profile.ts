@@ -15,6 +15,8 @@ export interface BuildManifestV1 {
   compilerVersion: string;
   profile: { name: string; optionsSha256: string };
   artifacts: { path: string; sha256: string; bytes: number }[];
+  /** Font builds only: name ↔ codepoint ↔ glyph map (CE font outputs). */
+  glyphs?: { name: string; glyph: string; codepoint: number; ligature?: string }[];
 }
 
 export interface SvgProfileBuild {

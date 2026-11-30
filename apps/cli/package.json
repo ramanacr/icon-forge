@@ -16,7 +16,8 @@
     "@iconforge/compiler-core": "workspace:*",
     "@iconforge/persistence": "workspace:*",
     "@iconforge/project-model": "workspace:*",
-    "@iconforge/export-raster": "workspace:*"
+    "@iconforge/export-raster": "workspace:*",
+    "@iconforge/outline": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

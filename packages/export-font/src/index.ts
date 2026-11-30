@@ -20,8 +20,16 @@ export interface OtfFontInput {
   family: string;
   unitsPerEm: 1000 | 1024 | 2048;
   ligatures?: boolean;
+  /**
+   * Font units below the baseline where the bottom of each glyph viewBox lands (negative). Defaults to
+   * `-0.2 × unitsPerEm` (S-05/S-08 fixtures); the font profile compiler passes CE's `−round(0.125 × unitsPerEm)`.
+   */
+  descender?: number;
   glyphs: FilledFontGlyph[];
 }
+
+/** SHA-256 of the pinned `woff2-encode-wasm@0.1.1` `encoder.wasm` (S-08); the font compiler refuses any other module. */
+export const WOFF2_WASM_SHA256 = '749b5bd6a56b4e81e83de68470e7b60c2e535ad865cd21c4e22cef4f43f674c9';
 
 const FIXED_MAC_TIMESTAMP = 2_082_844_800n;
 
@@ -59,7 +67,9 @@ interface FontModel { font: opentype.Font; glyphs: opentype.Glyph[] }
 function buildFontModel(input: OtfFontInput): FontModel {
   const family = input.family.replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 31);
   if (!family || input.glyphs.length === 0) throw new TypeError('font.input.invalid');
-  const ascender = quantize(input.unitsPerEm * 0.8, 0);
+  if (input.descender !== undefined && (!Number.isInteger(input.descender) || input.descender > 0
+    || input.descender <= -input.unitsPerEm)) throw new TypeError('font.metrics.invalid');
+  const ascender = input.descender === undefined ? quantize(input.unitsPerEm * 0.8, 0) : input.unitsPerEm + input.descender;
   const seenCodepoints = new Set<number>();
   const seenNames = new Set<string>();
   const glyphs: opentype.Glyph[] = [];
@@ -170,6 +180,38 @@ export async function buildWoff2Font(input: OtfFontInput, wasmSource: WasmSource
   const { init, encode } = await import('woff2-encode-wasm');
   await init(wasmSource);
   return encode(flavour === 'glyf' ? buildTtfFont(input) : buildOtfFont(input));
+}
+
+/** Encode existing SFNT bytes (OTF or TTF) as WOFF2 with the pinned encoder WASM. */
+export async function encodeWoff2(sfnt: Uint8Array, wasmSource: WasmSource): Promise<Uint8Array> {
+  const { init, encode } = await import('woff2-encode-wasm');
+  await init(wasmSource);
+  return encode(sfnt);
+}
+
+/**
+ * Target validation (CE "validate target"): re-parse SFNT bytes and require every expected codepoint to map to its
+ * own non-`.notdef` glyph and the glyph count to match; WOFF2 is checked by signature, flavour and declared length.
+ * Throws `font.verify.*` on any mismatch.
+ */
+export function verifyFontBytes(bytes: Uint8Array, format: 'otf' | 'ttf' | 'woff2', codepoints: readonly number[], glyphCount: number): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (format === 'woff2') {
+    if (bytes.length < 48 || view.getUint32(0) !== 0x774f4632 || view.getUint32(4) !== 0x4f54544f || view.getUint32(8) !== bytes.length) {
+      throw new TypeError('font.verify.woff2');
+    }
+    return;
+  }
+  if (view.getUint32(0) !== (format === 'otf' ? 0x4f54544f : 0x00010000)) throw new TypeError(`font.verify.${format}-signature`);
+  const parsed = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  if (parsed.numGlyphs !== glyphCount) throw new TypeError(`font.verify.${format}-glyph-count`);
+  const map = (parsed.tables as { cmap?: { glyphIndexMap?: Record<number, number> } }).cmap?.glyphIndexMap ?? {};
+  const seen = new Set<number>();
+  for (const codepoint of codepoints) {
+    const index = map[codepoint];
+    if (!index || seen.has(index)) throw new TypeError(`font.verify.${format}-cmap`);
+    seen.add(index);
+  }
 }
 
 export type Point = [number, number];

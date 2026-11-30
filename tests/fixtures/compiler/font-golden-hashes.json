@@ -1,0 +1,80 @@
+{
+  "outline-24": {
+    "web-font": {
+      "manifestSha256": "7a840374c52ac75392ece9b16ef1f8f2fa6566851560a5deeccd08cc672c071f",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
+        "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
+        "demo.html": "27dd7a164a686bc79df74a63761a8d4856bea2f99dcf620f8b63ca94ad1722dc",
+        "fonts/icons.otf": "e20651937bfa991e203d9034a966f58991289a817eb6a426f44ca51f07234f5c",
+        "fonts/icons.ttf": "608ea3852167d939304b2645e273795001bf12be38be3205f9bbb5a7480483b6",
+        "fonts/icons.woff2": "e06c0d6430b24a2a8eefc55f77d48771b1ce01393efd5f1dd2f3732f5db8cac8",
+        "icons.css": "a725b8e16eddcad6e6dddc19f3c5df3c4aaad65c0179e9d58ca46d5b7f45fdf8"
+      }
+    },
+    "otf-2048": {
+      "manifestSha256": "93a69ea8c7b86052250fef4ae9b0b42516f552ac340d9ee52064325a86c77227",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
+        "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
+        "demo.html": "1fbecb17b3b0a59419299731dafedf3d641acb01d9671e70d6561f8df944a4d2",
+        "fonts/icons.otf": "31ea58c37422e96557c1e1b23c224fb05280d3d73c57bf8c51426500c49ab5f8",
+        "icons.css": "4a47c50863ab06de470b9051d5f3434b27beef3b05ba8f4a5468f117446f8d2f"
+      }
+    }
+  },
+  "filled": {
+    "web-font": {
+      "manifestSha256": "74b3697a4cf35b2297a6f86aa9994567ebd5f4e31fbc50fc99555a36bcff04ff",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "4b68b7eebb363d9cc32fe94d5ad163f98dfc63d467ab07aeadd18bd88c0d6142",
+        "LICENSES.txt": "8c84672da1da010f3339b290852b555c5317b392d1e5d1acd6642eef5068cfdb",
+        "demo.html": "d39267159f0dd262a30d9c0bdf1510476917f72f1112a7e325bbce92f00874b1",
+        "fonts/icons.ttf": "80b06451656be174ab44f494f9cbdf2c21e5b703fb23bb4fc129bbe4161ef502",
+        "fonts/icons.woff2": "83c79bdffdcbb4841b4ab25f1ff27cb1263fd18deb9dcebda8ce388e7c1e8dbd",
+        "icons.css": "2263b9565179713d8355807ffccaebce4b8af30b08ac73019f7508d2c75b1048"
+      }
+    }
+  },
+  "duotone": {
+    "merged": {
+      "manifestSha256": "176a97333370559c72eafd4e1e3029cc339dad0cc89fd1259b97c67bec7f34ba",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "a8cccd00ad7bc4842a5c534c763719da7cd0cd7fcbf3e43dd31bc16e4fcc9210",
+        "LICENSES.txt": "c6279af14522638f69cbac134d3d33fb15a9d495d5bdaffad84a6ebbb3257421",
+        "demo.html": "70b50f0c074e641a0645be705679c10c779281d3d05eb3d05075f46a5cff2319",
+        "fonts/icons.otf": "e4adc5aa4a584189f9edbe8cc6b90823da4f617dd761359cae709cea8674ba42",
+        "fonts/icons.ttf": "0a7ef212811525417788cfe89d2756f68edbbb0cc1840077df67f27f2beca995",
+        "fonts/icons.woff2": "ab60790560ca42d77d98c31a2d28b2fb7aaab86ba7b9acb95b3ad9ae24534bdb",
+        "icons.css": "2bbce420ff60526a6610ab77246af572c19794bc960acfeedeac2b73c200b4d0"
+      }
+    }
+  },
+  "unicode-names-ordering": {
+    "web-font": {
+      "manifestSha256": "4cff5c1a8c2a5cac87b122be4c32609f4f92d2f86a2c1d19db1d4052f06076f7",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "9e0ddc26bf14eb98cf2f95edf93c974b6d9fcac97cf8d9aed637b957882d5cf5",
+        "LICENSES.txt": "68a956fa4387654b8c13ce34f3cfe0e84b3f4b8d4e2dc6510afb0ecefdb24cc5",
+        "demo.html": "822c53be2b4d832a535d783cf0ee5c8455504c28b758b0538e79d30e27170f3f",
+        "fonts/icons.otf": "4c69a9ce62ad93bcb5694631354a3ec83662a3ea0cf297c45d0cca2fd563b5f6",
+        "fonts/icons.ttf": "c4193e25e5ac6e4e37e591aa61174e274862952f8623ffdc9e0ceae4d6e76966",
+        "fonts/icons.woff2": "53add104c41f8c749f64567c571436dabfd7e805612c99d3bf2a2ae82bcbe936",
+        "icons.css": "1658d3be9a65cb77a7375eca694b8c3a83e74d30607c603e2d407a9b0de8a83e"
+      }
+    }
+  },
+  "variants": {
+    "web-font": {
+      "manifestSha256": "f5df05b4e75333aac52ed6796d598ea3e22b83985224edc99dea16942a3d9a53",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
+        "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",
+        "demo.html": "4f236f4f70fa3bc132ad53b2e206fb58aef06cf7b4f1c82975410345ef336988",
+        "fonts/icons.otf": "8d2586f0af7d9b76c60738939190c87fc8b1d8f9005ce478103b24256318e59a",
+        "fonts/icons.woff2": "401ba3d538e73a13286b1e025201f2ae1dcc2ba68fde5243b15baec1e0d84895",
+        "icons.css": "f6ee4f299f87c9a223961d0f702ead01456e4183e8e8107b01552db39f84dd36"
+      }
+    }
+  }
+}

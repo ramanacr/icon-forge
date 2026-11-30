@@ -149,7 +149,7 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 | ID | Title | Spec refs | Acceptance criteria | Key files | Dep |
 | --- | --- | --- | --- | --- | --- |
 | WU-30 (DONE) | Font outline stage in compiler | `CE` Outline stage 1–5; ADR-022 | Stroke expand, union, winding normalize, degenerate drop, viewBox→font-unit mapping; `font.dash-unsupported`, `font.duotone-unsupported` unless `mergeLayers` | `packages/compiler-core`, `packages/outline` | WU-04 |
-| WU-31 | Font profile compiler + CLI | `CE` Font compilation, Outputs; `FC` Font | PUA auto-assign persisted via `icon.updateMetadata` (no renumbering); ligatures with input glyphs; OTF + WOFF2 (+TTF if WU-06 go); `icons.css`, `demo.html`, `manifest.json`, licences; Node + 3 engines byte-identical | `packages/export-font`, `packages/compiler-core`, `apps/cli` | WU-30, WU-06 |
+| WU-31 (DONE) | Font profile compiler + CLI | `CE` Font compilation, Outputs; `FC` Font | PUA auto-assign persisted via `icon.updateMetadata` (no renumbering); ligatures with input glyphs; OTF + WOFF2 (+TTF if WU-06 go); `icons.css`, `demo.html`, `manifest.json`, licences; Node + 3 engines byte-identical | `packages/export-font`, `packages/compiler-core`, `apps/cli` | WU-30, WU-06 |
 | WU-32 | Font Lab UI + verification harness | `UX` Font Lab; `WF` Font Lab; `RM` Phase 7 exit | Glyph table, codepoint/ligature/bearings/advance editing, outlined preview beside source, pre-compile flags; harness: independent reader + FontFace IoU ≥ 0.98 at 48 px in 3 engines | `apps/web`, `tests/font` | WU-31 |
 
 ### Phase 8 — automation and hardening

@@ -4,7 +4,7 @@ import type { IconV1, ProjectV1 } from '@iconforge/project-model';
 
 export interface CompileDiagnostic {
   code: 'compile.selfcheck.reparse-failed' | 'compile.selfcheck.mismatch' | 'compile.raster.render-failed'
-    | 'compile.raster.invalid-png' | 'compile.raster.invalid-ico';
+    | 'compile.raster.invalid-png' | 'compile.raster.invalid-ico' | 'compile.font.invalid' | `font.${string}`;
   severity: 'error';
   /** Artifact path (or sprite symbol id) the diagnostic applies to. */
   path: string;

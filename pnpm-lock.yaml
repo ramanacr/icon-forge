@@ -68,6 +68,9 @@ importers:
       '@iconforge/export-raster':
         specifier: workspace:*
         version: link:../../packages/export-raster
+      '@iconforge/outline':
+        specifier: workspace:*
+        version: link:../../packages/outline
       '@iconforge/persistence':
         specifier: workspace:*
         version: link:../../packages/persistence

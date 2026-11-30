@@ -44,7 +44,7 @@ async function waitForInstalled(page: Page, base: string): Promise<void> {
 test('served headers match the specification and cache policy', async ({ request }) => {
   const { url } = external ? { url: external } : await serve(build);
   const responses = await Promise.all(['/', '/manifest.webmanifest', '/ngsw.json', '/ngsw-worker.js'].map(path => request.get(url + path)));
-  const index = await readFile(join(build, 'index.html'), 'utf8');
+  const index = external ? await responses[0]!.text() : await readFile(join(build, 'index.html'), 'utf8');
   const hashed = /(?:src|href)="((?:main|styles)-[A-Za-z0-9_]{8}\.(?:js|css))"/.exec(index)![1]!;
   const wasm = await request.get(`${url}/assets/outline/iconforge_outline_wasm_bg.wasm`);
   const asset = await request.get(`${url}/${hashed}`);

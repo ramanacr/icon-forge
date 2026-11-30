@@ -1,5 +1,5 @@
-import { instantiateComponentNodes, type IconV1, type ProjectV1, type SceneNodeV1, type Severity,
-  type StrokeV1 } from '@iconforge/project-model';
+import { instantiateComponentNodes, quantize, quantizeMatrix, type DesignSystemV1, type IconV1, type MatrixV1,
+  type PaintV1, type ProjectV1, type SceneNodeV1, type Severity, type StrokeV1 } from '@iconforge/project-model';
 import { nodeGeometryBounds } from '@iconforge/geometry';
 
 export const STROKE_WIDTH_RULE = 'rule.stroke-width-mismatch';
@@ -7,141 +7,95 @@ export const SAFE_AREA_RULE = 'rule.safe-area';
 export const STROKE_CAP_RULE = 'rule.stroke-cap-mismatch';
 export const STROKE_JOIN_RULE = 'rule.stroke-join-mismatch';
 export const STROKE_MITER_LIMIT_RULE = 'rule.stroke-miter-limit-mismatch';
+export const GRID_ALIGNMENT_RULE = 'rule.grid-alignment';
+export const CORNER_RADIUS_RULE = 'rule.corner-radius-mismatch';
+export const DEFAULT_PAINT_RULE = 'rule.default-paint-token';
+export const NAMING_RULE = 'rule.naming-pattern';
+export const DUPLICATE_NAME_RULE = 'rule.duplicate-name';
+export const OPEN_PATH_FILL_RULE = 'rule.open-path-fill';
 
+/** Geometry is expected on half-unit grid lines; the tolerance absorbs quantization noise only. */
+export const GRID_STEP = 0.5;
+const EPSILON = 1e-9;
+const GRID_TOLERANCE = 0.002;
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** A located, deterministic rule violation. `nodeId` is absent for icon-level rules (naming, duplicates). */
 export interface RuleDiagnostic {
   code: string;
   severity: Exclude<Severity, 'off'>;
   iconId: string;
-  nodeId: string;
+  nodeId?: string;
+  /** Anchor index inside a path or polyline (start point = 0, then each segment end point). */
+  segmentIndex?: number;
   message: string;
+  /** Human text that says what to change; never parsed by machines. */
+  remediation: string;
 }
 
-export interface RuleFixProposal {
-  type: 'node.update';
-  payload: { iconId: string; nodeId: string; ops: [{ op: 'setStroke'; stroke: StrokeV1 }] };
-}
+export type RuleFixProposal =
+  | { type: 'node.update'; payload: { iconId: string; nodeId: string;
+    ops: [{ op: 'setStroke'; stroke: StrokeV1 }] | [{ op: 'setFill'; fill: PaintV1 }]
+    | [{ op: 'setCornerRadius'; radius: number }] } }
+  | { type: 'selection.transform'; payload: { iconId: string; nodeIds: [string]; matrix: MatrixV1 } }
+  | { type: 'icon.rename'; payload: { iconId: string; name: string } };
+
+type Active = Exclude<Severity, 'off'>;
+type Finding = Omit<RuleDiagnostic, 'severity' | 'iconId'> & { fix?: RuleFixProposal | null };
+type Leaf = Exclude<SceneNodeV1, { type: 'group' | 'instance' }>;
 
 export interface RuleDefinition {
   code: string;
-  defaultSeverity: Exclude<Severity, 'off'>;
-  check(project: ProjectV1, icon: IconV1, severity: Exclude<Severity, 'off'>): RuleDiagnostic[];
+  defaultSeverity: Active;
+  /** One-line statement of the rule, shown beside its severity setting. */
+  description: string;
+  check(project: ProjectV1, icon: IconV1): Finding[];
 }
 
-function visitPaintedStrokes(project: ProjectV1, icon: IconV1,
-  visitStroke: (stroke: StrokeV1, nodeId: string) => void): void {
-  const visit = (nodes: SceneNodeV1[], instanceId?: string): void => {
+export interface RuleResult { diagnostic: RuleDiagnostic; fix: RuleFixProposal | null }
+
+interface LeafVisit {
+  node: Leaf;
+  /** The reported node: the leaf, or the outermost component instance containing it. */
+  nodeId: string;
+  /** Accumulated transform in icon space; null inside component instances. */
+  matrix: MatrixV1 | null;
+}
+
+const IDENTITY: MatrixV1 = [1, 0, 0, 1, 0, 0];
+
+function compose(parent: MatrixV1, child: MatrixV1): MatrixV1 {
+  const [a, b, c, d, e, f] = parent;
+  const [g, h, i, j, k, l] = child;
+  return [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
+}
+
+function visitLeaves(project: ProjectV1, icon: IconV1, visit: (leaf: LeafVisit) => void): void {
+  const walk = (nodes: SceneNodeV1[], matrix: MatrixV1 | null, instanceId?: string): void => {
     for (const node of nodes) {
       if (!node.visible) continue;
-      if (node.type === 'group') visit(node.children, instanceId);
-      else if (node.type === 'instance') visit(instantiateComponentNodes(project, node), instanceId ?? node.id);
-      else if (node.stroke && node.stroke.paint.kind !== 'none') {
-        visitStroke(node.stroke, instanceId ?? node.id);
-      }
+      const own = matrix === null ? null : node.transform ? compose(matrix, node.transform) : matrix;
+      if (node.type === 'group') walk(node.children, own, instanceId);
+      else if (node.type === 'instance') walk(instantiateComponentNodes(project, node), null, instanceId ?? node.id);
+      else visit({ node, nodeId: instanceId ?? node.id, matrix: own });
     }
   };
-  visit(icon.nodes);
+  walk(icon.nodes, IDENTITY);
 }
 
-const strokeWidthRule: RuleDefinition = {
-  code: STROKE_WIDTH_RULE,
-  defaultSeverity: 'warning',
-  check(project, icon, severity) {
-    const expected = project.designSystem.stroke.width;
-    const diagnostics: RuleDiagnostic[] = [];
-    visitPaintedStrokes(project, icon, (stroke, nodeId) => {
-      if (Math.abs(stroke.width - expected) > 0.001) {
-        diagnostics.push({ code: STROKE_WIDTH_RULE, severity, iconId: icon.id, nodeId,
-          message: `Stroke width ${stroke.width} differs from set width ${expected}` });
-      }
-    });
-    return diagnostics;
-  },
-};
-
-function strokePropertyRule(code: string, property: 'cap' | 'join'): RuleDefinition {
-  return { code, defaultSeverity: 'warning', check(project, icon, severity) {
-    const expected = project.designSystem.stroke[property];
-    const diagnostics: RuleDiagnostic[] = [];
-    visitPaintedStrokes(project, icon, (stroke, nodeId) => {
-      if (stroke[property] !== expected) {
-        diagnostics.push({ code, severity, iconId: icon.id, nodeId,
-          message: `Stroke ${property} ${stroke[property]} differs from set ${property} ${expected}` });
-      }
-    });
-    return diagnostics;
-  } };
+function strokeOf(node: Leaf): StrokeV1 | undefined {
+  return 'stroke' in node ? node.stroke : undefined;
 }
 
-const safeAreaRule: RuleDefinition = {
-  code: SAFE_AREA_RULE,
-  defaultSeverity: 'warning',
-  check(project, icon, severity) {
-    const [x, y, width, height] = icon.viewBox;
-    const { left, right, top, bottom } = project.designSystem.safeArea;
-    const minX = x + left;
-    const maxX = x + width - right;
-    const minY = y + top;
-    const maxY = y + height - bottom;
-    return icon.nodes.flatMap(node => {
-      const bounds = nodeGeometryBounds(project, node);
-      if (!bounds || (bounds.minX >= minX && bounds.maxX <= maxX
-        && bounds.minY >= minY && bounds.maxY <= maxY)) return [];
-      return [{ code: SAFE_AREA_RULE, severity, iconId: icon.id, nodeId: node.id,
-        message: 'Visible geometry crosses the set safe area' }];
-    });
-  },
-};
-
-const strokeMiterLimitRule: RuleDefinition = {
-  code: STROKE_MITER_LIMIT_RULE,
-  defaultSeverity: 'warning',
-  check(project, icon, severity) {
-    const expected = project.designSystem.stroke.miterLimit;
-    const diagnostics: RuleDiagnostic[] = [];
-    visitPaintedStrokes(project, icon, (stroke, nodeId) => {
-      if (stroke.join === 'miter' && Math.abs(stroke.miterLimit - expected) > 0.001) {
-        diagnostics.push({ code: STROKE_MITER_LIMIT_RULE, severity, iconId: icon.id, nodeId,
-          message: `Stroke miter limit ${stroke.miterLimit} differs from set miter limit ${expected}` });
-      }
-    });
-    return diagnostics;
-  },
-};
-
-export const RULES: readonly RuleDefinition[] = [strokeWidthRule,
-  strokePropertyRule(STROKE_CAP_RULE, 'cap'), strokePropertyRule(STROKE_JOIN_RULE, 'join'),
-  strokeMiterLimitRule, safeAreaRule];
-
-/** Deterministic, read-only diagnostics with a scene location for each violation. */
-export function validateIconRules(project: ProjectV1, icon: IconV1): RuleDiagnostic[] {
-  return RULES.flatMap(rule => {
-    const severity = icon.ruleOverrides?.[rule.code]
-      ?? project.designSystem.severities[rule.code] ?? rule.defaultSeverity;
-    return severity === 'off' ? [] : rule.check(project, icon, severity);
-  });
+function fillOf(node: Leaf): PaintV1 | undefined {
+  return 'fill' in node ? node.fill : undefined;
 }
 
-/** A typed command proposal for a current, directly editable stroke violation. */
-export function proposeRuleFix(project: ProjectV1, diagnostic: RuleDiagnostic): RuleFixProposal | null {
-  if (![STROKE_WIDTH_RULE, STROKE_CAP_RULE, STROKE_JOIN_RULE,
-    STROKE_MITER_LIMIT_RULE].includes(diagnostic.code)) return null;
-  const icon = project.icons.find(candidate => candidate.id === diagnostic.iconId);
-  if (!icon || !validateIconRules(project, icon).some(current => current.code === diagnostic.code
-    && current.nodeId === diagnostic.nodeId && current.message === diagnostic.message
-    && current.severity === diagnostic.severity)) return null;
-  return proposeFixForValidatedDiagnostic(project, diagnostic);
-}
-
-/** Use only with a diagnostic returned by validateIconRules for this same project snapshot. */
-export function proposeFixForValidatedDiagnostic(project: ProjectV1,
-  diagnostic: RuleDiagnostic): RuleFixProposal | null {
-  if (![STROKE_WIDTH_RULE, STROKE_CAP_RULE, STROKE_JOIN_RULE,
-    STROKE_MITER_LIMIT_RULE].includes(diagnostic.code)) return null;
-  const icon = project.icons.find(candidate => candidate.id === diagnostic.iconId);
-  if (!icon) return null;
-  const find = (nodes: SceneNodeV1[], lockedParent = false): SceneNodeV1 | null => {
+/** The node a fix may edit: a visible-or-hidden leaf with no locked self or ancestor. */
+function editableNode(icon: IconV1, nodeId: string): SceneNodeV1 | null {
+  const find = (nodes: SceneNodeV1[], lockedParent: boolean): SceneNodeV1 | null => {
     for (const node of nodes) {
-      if (node.id === diagnostic.nodeId) return lockedParent || node.locked ? null : node;
+      if (node.id === nodeId) return lockedParent || node.locked ? null : node;
       if (node.type === 'group') {
         const found = find(node.children, lockedParent || node.locked);
         if (found) return found;
@@ -149,13 +103,367 @@ export function proposeFixForValidatedDiagnostic(project: ProjectV1,
     }
     return null;
   };
-  const node = find(icon.nodes);
+  return find(icon.nodes, false);
+}
+
+function strokeFix(icon: IconV1, nodeId: string, edit: (stroke: StrokeV1) => void): RuleFixProposal | null {
+  const node = editableNode(icon, nodeId);
   if (!node || node.type === 'group' || node.type === 'instance' || !node.stroke) return null;
   const stroke = structuredClone(node.stroke);
-  if (diagnostic.code === STROKE_WIDTH_RULE) stroke.width = project.designSystem.stroke.width;
-  else if (diagnostic.code === STROKE_CAP_RULE) stroke.cap = project.designSystem.stroke.cap;
-  else if (diagnostic.code === STROKE_JOIN_RULE) stroke.join = project.designSystem.stroke.join;
-  else stroke.miterLimit = project.designSystem.stroke.miterLimit;
-  return { type: 'node.update', payload: { iconId: icon.id, nodeId: node.id,
-    ops: [{ op: 'setStroke', stroke }] } };
+  edit(stroke);
+  return { type: 'node.update', payload: { iconId: icon.id, nodeId, ops: [{ op: 'setStroke', stroke }] } };
+}
+
+function strokeRule(code: string, description: string, issue: (project: ProjectV1, stroke: StrokeV1) =>
+  { message: string; remediation: string; edit: (stroke: StrokeV1) => void } | null): RuleDefinition {
+  return { code, defaultSeverity: 'warning', description, check(project, icon) {
+    const findings: Finding[] = [];
+    visitLeaves(project, icon, ({ node, nodeId }) => {
+      const stroke = strokeOf(node);
+      if (!stroke || stroke.paint.kind === 'none') return;
+      const found = issue(project, stroke);
+      if (found) findings.push({ code, nodeId, message: found.message, remediation: found.remediation,
+        fix: strokeFix(icon, nodeId, found.edit) });
+    });
+    return findings;
+  } };
+}
+
+const strokeWidthRule = strokeRule(STROKE_WIDTH_RULE, 'Painted strokes use the set stroke width.',
+  (project, stroke) => {
+    const expected = project.designSystem.stroke.width;
+    return Math.abs(stroke.width - expected) > 0.001 ? {
+      message: `Stroke width ${stroke.width} differs from set width ${expected}`,
+      remediation: `Set the stroke width to ${expected}.`,
+      edit: next => { next.width = expected; } } : null;
+  });
+
+function strokePropertyRule(code: string, property: 'cap' | 'join'): RuleDefinition {
+  return strokeRule(code, `Painted strokes use the set stroke ${property}.`, (project, stroke) => {
+    const expected = project.designSystem.stroke[property];
+    return stroke[property] !== expected ? {
+      message: `Stroke ${property} ${stroke[property]} differs from set ${property} ${expected}`,
+      remediation: `Set the stroke ${property} to ${expected}.`,
+      edit: next => { next[property] = expected as never; } } : null;
+  });
+}
+
+const strokeMiterLimitRule = strokeRule(STROKE_MITER_LIMIT_RULE,
+  'Mitered strokes use the set miter limit.', (project, stroke) => {
+    const expected = project.designSystem.stroke.miterLimit;
+    return stroke.join === 'miter' && Math.abs(stroke.miterLimit - expected) > 0.001 ? {
+      message: `Stroke miter limit ${stroke.miterLimit} differs from set miter limit ${expected}`,
+      remediation: `Set the stroke miter limit to ${expected}.`,
+      edit: next => { next.miterLimit = expected; } } : null;
+  });
+
+function floorTo(value: number, places: number): number {
+  const scale = 10 ** places;
+  return Math.floor(value * scale + EPSILON) / scale;
+}
+
+/** A translate (and, when the shape cannot fit, uniform scale) that moves a node inside the safe area. */
+function safeAreaMatrix(bounds: { minX: number; minY: number; maxX: number; maxY: number },
+  area: { minX: number; minY: number; maxX: number; maxY: number }): MatrixV1 | null {
+  const width = bounds.maxX - bounds.minX;
+  const height = bounds.maxY - bounds.minY;
+  const areaWidth = area.maxX - area.minX;
+  const areaHeight = area.maxY - area.minY;
+  if (areaWidth <= 0 || areaHeight <= 0) return null;
+  const needsScale = width > areaWidth + EPSILON || height > areaHeight + EPSILON;
+  const fit = needsScale ? floorTo(Math.min(areaWidth / width, areaHeight / height), 6) : 1;
+  const axis = (min: number, max: number, areaMin: number, areaMax: number, scale: number): number | null => {
+    const low = Math.ceil((areaMin - scale * min) * 1000 - EPSILON) / 1000;
+    const high = Math.floor((areaMax - scale * max) * 1000 + EPSILON) / 1000;
+    if (low > high) return null;
+    const keepCentre = quantize((min + max) / 2 * (1 - scale));
+    return Math.min(high, Math.max(low, keepCentre));
+  };
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const scale = needsScale ? fit - attempt * 0.001 : fit;
+    if (scale <= 0) return null;
+    const e = axis(bounds.minX, bounds.maxX, area.minX, area.maxX, scale);
+    const f = axis(bounds.minY, bounds.maxY, area.minY, area.maxY, scale);
+    if (e !== null && f !== null) return quantizeMatrix([scale, 0, 0, scale, e, f]);
+    if (!needsScale) return null;
+  }
+  return null;
+}
+
+const safeAreaRule: RuleDefinition = {
+  code: SAFE_AREA_RULE,
+  defaultSeverity: 'warning',
+  description: 'Visible geometry stays inside the set safe area.',
+  check(project, icon) {
+    const [x, y, width, height] = icon.viewBox;
+    const { left, right, top, bottom } = project.designSystem.safeArea;
+    const area = { minX: x + left, maxX: x + width - right, minY: y + top, maxY: y + height - bottom };
+    return icon.nodes.flatMap((node): Finding[] => {
+      const bounds = nodeGeometryBounds(project, node);
+      if (!bounds || (bounds.minX >= area.minX - EPSILON && bounds.maxX <= area.maxX + EPSILON
+        && bounds.minY >= area.minY - EPSILON && bounds.maxY <= area.maxY + EPSILON)) return [];
+      const matrix = editableNode(icon, node.id) ? safeAreaMatrix(bounds, area) : null;
+      return [{ code: SAFE_AREA_RULE, nodeId: node.id,
+        message: 'Visible geometry crosses the set safe area',
+        remediation: matrix && matrix[0] !== 1
+          ? 'Scale the shape down and move it inside the safe area.'
+          : 'Move the shape inside the safe area.',
+        fix: matrix ? { type: 'selection.transform', payload: { iconId: icon.id, nodeIds: [node.id], matrix } } : null }];
+    });
+  },
+};
+
+function offGrid(value: number): boolean {
+  const steps = value / GRID_STEP;
+  return Math.abs(steps - Math.round(steps)) * GRID_STEP > GRID_TOLERANCE;
+}
+
+function snap(value: number): number {
+  return quantize(Math.round(value / GRID_STEP) * GRID_STEP);
+}
+
+function leafAnchors(node: Leaf, matrix: MatrixV1): { points: [number, number][]; indexed: boolean } | null {
+  const [a, b, c, d, e, f] = matrix;
+  // Rotated or skewed geometry cannot sit on the grid by construction; only axis-aligned shapes are checked.
+  if (Math.abs(b) > EPSILON || Math.abs(c) > EPSILON) return null;
+  const at = (px: number, py: number): [number, number] => [a * px + e, d * py + f];
+  if (node.type === 'rect') {
+    return { indexed: false, points: [at(node.x, node.y), at(node.x + node.width, node.y + node.height)] };
+  }
+  if (node.type === 'ellipse') {
+    return { indexed: false, points: [at(node.cx - node.rx, node.cy - node.ry), at(node.cx + node.rx, node.cy + node.ry)] };
+  }
+  if (node.type === 'line') return { indexed: false, points: [at(node.x1, node.y1), at(node.x2, node.y2)] };
+  if (node.type === 'polyline') {
+    const points: [number, number][] = [];
+    for (let index = 0; index + 1 < node.points.length; index += 2) points.push(at(node.points[index]!, node.points[index + 1]!));
+    return { indexed: true, points };
+  }
+  const points: [number, number][] = [];
+  for (const subpath of node.path) {
+    points.push(at(subpath.start[0], subpath.start[1]));
+    for (const segment of subpath.segments) points.push(at(segment.to[0], segment.to[1]));
+  }
+  return { indexed: true, points };
+}
+
+const gridAlignmentRule: RuleDefinition = {
+  code: GRID_ALIGNMENT_RULE,
+  defaultSeverity: 'info',
+  description: `Anchor points and shape edges sit on the ${GRID_STEP}-unit grid.`,
+  check(project, icon) {
+    const findings: Finding[] = [];
+    visitLeaves(project, icon, ({ node, nodeId, matrix }) => {
+      if (matrix === null) return;
+      const anchors = leafAnchors(node, matrix);
+      if (!anchors) return;
+      const off = anchors.points.flatMap((point, index) =>
+        offGrid(point[0]) || offGrid(point[1]) ? [{ point, index }] : []);
+      if (!off.length) return;
+      const first = off[0]!;
+      const [fx, fy] = first.point;
+      findings.push({ code: GRID_ALIGNMENT_RULE, nodeId,
+        ...(anchors.indexed ? { segmentIndex: first.index } : {}),
+        message: `${off.length} ${off.length === 1 ? 'point is' : 'points are'} off the ${GRID_STEP}-unit grid, first at (${quantize(fx)}, ${quantize(fy)})`,
+        remediation: `Move the point to (${snap(fx)}, ${snap(fy)}) or the nearest grid line.`, fix: null });
+    });
+    return findings;
+  },
+};
+
+/** The radius a rectangle should have under the set corner policy (clamped to fit its size). */
+export function expectedCornerRadius(designSystem: Pick<DesignSystemV1, 'cornerRadius'>,
+  rect: { width: number; height: number }): number {
+  return quantize(Math.min(designSystem.cornerRadius, Math.min(rect.width, rect.height) / 2));
+}
+
+const cornerRadiusRule: RuleDefinition = {
+  code: CORNER_RADIUS_RULE,
+  defaultSeverity: 'warning',
+  description: 'Rectangles use the set corner radius (clamped to fit).',
+  check(project, icon) {
+    const findings: Finding[] = [];
+    visitLeaves(project, icon, ({ node, nodeId }) => {
+      if (node.type !== 'rect') return;
+      const expected = expectedCornerRadius(project.designSystem, node);
+      if (Math.abs(node.rx - expected) <= 0.001 && Math.abs(node.ry - expected) <= 0.001) return;
+      const editable = editableNode(icon, nodeId);
+      findings.push({ code: CORNER_RADIUS_RULE, nodeId,
+        message: node.rx === node.ry
+          ? `Corner radius ${node.rx} differs from set corner radius ${expected}`
+          : `Corner radii ${node.rx} and ${node.ry} differ from set corner radius ${expected}`,
+        remediation: `Set the corner radius to ${expected}.`,
+        fix: editable && editable.type === 'rect' && expected <= Math.min(node.width, node.height) / 2
+          ? { type: 'node.update', payload: { iconId: icon.id, nodeId, ops: [{ op: 'setCornerRadius', radius: expected }] } }
+          : null });
+    });
+    return findings;
+  },
+};
+
+/** Whether a painted fill or stroke follows the default-colour policy; secondary (duotone) layers are exempt. */
+export function paintFollowsPolicy(designSystem: Pick<DesignSystemV1, 'defaultPaintToken'>,
+  paint: PaintV1, role: 'primary' | 'secondary' | undefined): boolean {
+  return paint.kind === 'none' || role === 'secondary'
+    || (paint.kind === 'token' && paint.token === designSystem.defaultPaintToken);
+}
+
+function describePaint(paint: PaintV1): string {
+  return paint.kind === 'color' ? `colour ${paint.value}` : paint.kind === 'token' ? `token ${paint.token}` : 'none';
+}
+
+const defaultPaintRule: RuleDefinition = {
+  code: DEFAULT_PAINT_RULE,
+  defaultSeverity: 'info',
+  description: 'Fills and strokes use the set default colour token.',
+  check(project, icon) {
+    const token = project.designSystem.defaultPaintToken;
+    const findings: Finding[] = [];
+    visitLeaves(project, icon, ({ node, nodeId }) => {
+      const fill = fillOf(node);
+      if (fill && !paintFollowsPolicy(project.designSystem, fill, node.role)) {
+        const editable = editableNode(icon, nodeId);
+        findings.push({ code: DEFAULT_PAINT_RULE, nodeId,
+          message: `Fill uses ${describePaint(fill)} instead of the default token ${token}`,
+          remediation: `Use the ${token} token for this fill.`,
+          fix: editable && editable.id === node.id
+            ? { type: 'node.update', payload: { iconId: icon.id, nodeId,
+              ops: [{ op: 'setFill', fill: { kind: 'token', token } }] } } : null });
+      }
+      const stroke = strokeOf(node);
+      if (stroke && !paintFollowsPolicy(project.designSystem, stroke.paint, node.role)) {
+        findings.push({ code: DEFAULT_PAINT_RULE, nodeId,
+          message: `Stroke uses ${describePaint(stroke.paint)} instead of the default token ${token}`,
+          remediation: `Use the ${token} token for this stroke.`,
+          fix: editableNode(icon, nodeId)?.id === node.id
+            ? strokeFix(icon, nodeId, next => { next.paint = { kind: 'token', token }; }) : null });
+      }
+    });
+    return findings;
+  },
+};
+
+const openPathFillRule: RuleDefinition = {
+  code: OPEN_PATH_FILL_RULE,
+  defaultSeverity: 'warning',
+  description: 'Filled paths are closed, so the fill does not depend on implicit closing.',
+  check(project, icon) {
+    const findings: Finding[] = [];
+    visitLeaves(project, icon, ({ node, nodeId }) => {
+      const fill = fillOf(node);
+      if (!fill || fill.kind === 'none') return;
+      const open = node.type === 'path' ? node.path.some(subpath => !subpath.closed)
+        : node.type === 'polyline' ? !node.closed : false;
+      if (open) findings.push({ code: OPEN_PATH_FILL_RULE, nodeId,
+        message: 'An open path has a fill, so the renderer closes it implicitly',
+        remediation: 'Close the path, or remove its fill and keep only the stroke.', fix: null });
+    });
+    return findings;
+  },
+};
+
+function slugify(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/g, '');
+}
+
+const namingRule: RuleDefinition = {
+  code: NAMING_RULE,
+  defaultSeverity: 'warning',
+  description: 'Icon names and aliases follow the set naming pattern and avoid reserved names.',
+  check(project, icon) {
+    const reserved = new Set(project.designSystem.naming.reserved);
+    const taken = new Set(project.icons.map(other => other.name));
+    const findings: Finding[] = [];
+    const labelled = [{ value: icon.name, label: 'Icon name' }, ...icon.aliases.map(alias => ({ value: alias, label: 'Alias' }))];
+    for (const { value, label } of labelled) {
+      const badPattern = !SLUG.test(value) || value.length > 64;
+      if (!badPattern && !reserved.has(value)) continue;
+      let fix: RuleFixProposal | null = null;
+      if (label === 'Icon name') {
+        const candidate = badPattern ? slugify(value) : `${value}-icon`;
+        if (candidate && SLUG.test(candidate) && candidate.length <= 64 && !reserved.has(candidate)
+          && !taken.has(candidate)) fix = { type: 'icon.rename', payload: { iconId: icon.id, name: candidate } };
+      }
+      findings.push({ code: NAMING_RULE,
+        message: badPattern
+          ? `${label} "${value}" does not match the ${project.designSystem.naming.pattern} naming pattern`
+          : `${label} "${value}" is a reserved name`,
+        remediation: badPattern
+          ? `Use lower-case words joined by hyphens, for example "${slugify(value) || 'icon'}".`
+          : 'Choose a different name; reserved names cannot be used for icons.', fix });
+    }
+    return findings;
+  },
+};
+
+const duplicateNameRule: RuleDefinition = {
+  code: DUPLICATE_NAME_RULE,
+  defaultSeverity: 'error',
+  description: 'Every icon name and alias is unique across the set.',
+  check(project, icon) {
+    const findings: Finding[] = [];
+    const own = new Set<string>();
+    for (const value of [icon.name, ...icon.aliases]) {
+      if (own.has(value)) {
+        findings.push({ code: DUPLICATE_NAME_RULE, message: `"${value}" is repeated on this icon`,
+          remediation: 'Remove the repeated alias.', fix: null });
+        continue;
+      }
+      own.add(value);
+      const other = project.icons.find(candidate => candidate.id !== icon.id
+        && (candidate.name === value || candidate.aliases.includes(value)));
+      if (other) findings.push({ code: DUPLICATE_NAME_RULE,
+        message: `"${value}" is also used by icon "${other.name}"`,
+        remediation: 'Rename the icon or remove the alias so every name and alias is unique.', fix: null });
+    }
+    return findings;
+  },
+};
+
+export const RULES: readonly RuleDefinition[] = [strokeWidthRule,
+  strokePropertyRule(STROKE_CAP_RULE, 'cap'), strokePropertyRule(STROKE_JOIN_RULE, 'join'),
+  strokeMiterLimitRule, safeAreaRule, gridAlignmentRule, cornerRadiusRule, defaultPaintRule,
+  namingRule, duplicateNameRule, openPathFillRule];
+
+export const RULE_CODES: readonly string[] = RULES.map(rule => rule.code);
+
+export function isRuleCode(code: string): boolean { return RULE_CODES.includes(code); }
+
+/** The severity in force for a rule on an icon: icon override, then set policy, then the rule default. */
+export function effectiveSeverity(project: ProjectV1, icon: IconV1, rule: RuleDefinition): Severity {
+  return icon.ruleOverrides?.[rule.code] ?? project.designSystem.severities[rule.code] ?? rule.defaultSeverity;
+}
+
+/** Diagnostics with their current fix proposals, in registry order then scene order (deterministic). */
+export function evaluateIconRules(project: ProjectV1, icon: IconV1): RuleResult[] {
+  return RULES.flatMap(rule => {
+    const severity = effectiveSeverity(project, icon, rule);
+    if (severity === 'off') return [];
+    return rule.check(project, icon).map(({ fix, ...finding }): RuleResult => ({
+      diagnostic: { ...finding, severity, iconId: icon.id }, fix: fix ?? null }));
+  });
+}
+
+/** Deterministic, read-only diagnostics with a scene location for each violation. */
+export function validateIconRules(project: ProjectV1, icon: IconV1): RuleDiagnostic[] {
+  return evaluateIconRules(project, icon).map(result => result.diagnostic);
+}
+
+function sameDiagnostic(left: RuleDiagnostic, right: RuleDiagnostic): boolean {
+  return left.code === right.code && left.nodeId === right.nodeId && left.message === right.message
+    && left.severity === right.severity && left.segmentIndex === right.segmentIndex
+    && left.remediation === right.remediation && left.iconId === right.iconId;
+}
+
+/** A typed command proposal for a diagnostic that is still current in this project snapshot. */
+export function proposeRuleFix(project: ProjectV1, diagnostic: RuleDiagnostic): RuleFixProposal | null {
+  const icon = project.icons.find(candidate => candidate.id === diagnostic.iconId);
+  if (!icon) return null;
+  const match = evaluateIconRules(project, icon).find(result => sameDiagnostic(result.diagnostic, diagnostic));
+  return match?.fix ? structuredClone(match.fix) : null;
+}
+
+/** Use only with a diagnostic returned by validateIconRules for this same project snapshot. */
+export function proposeFixForValidatedDiagnostic(project: ProjectV1, diagnostic: RuleDiagnostic): RuleFixProposal | null {
+  return proposeRuleFix(project, diagnostic);
 }

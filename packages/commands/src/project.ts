@@ -2,7 +2,8 @@ import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorToken
   type SceneNodeV1, type UUID, type VariantV1 } from '@iconforge/project-model';
 import { duplicateIcon } from './duplicate.js';
 import { findNodePath, hasLockedAncestor, nodeArrayAt, removalOrder } from './scene-path.js';
-import { proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
+import { expectedCornerRadius, isRuleCode, paintFollowsPolicy, proposeRuleFix, type RuleDiagnostic,
+  type RuleFixProposal } from '@iconforge/rules';
 
 interface EnvelopeBase {
   commandVersion: '1.0';
@@ -15,10 +16,7 @@ interface EnvelopeBase {
   actor: { kind: 'user' | 'cli' | 'mcp' | 'webmcp' | 'ai-proposal'; id?: string };
 }
 
-export type RuleFixCommand = EnvelopeBase & {
-  type: 'node.update';
-  payload: { iconId: UUID; nodeId: UUID; ops: [{ op: 'setStroke'; stroke: StrokeV1 }] };
-};
+export type RuleFixCommand = EnvelopeBase & RuleFixProposal;
 
 export type ProjectCommand = EnvelopeBase & (
   | { type: 'project.create'; payload: { id: UUID; name: string; designSystem?: DesignSystemV1 } }
@@ -68,8 +66,12 @@ export type NodeUpdateOp =
   | { op: 'setVisible'; value: boolean }
   | { op: 'setLocked'; value: boolean };
 
-/** Initial batch normalization capability: copy the set stroke policy to painted scene strokes. */
-export type StyleChange = { op: 'setStrokePolicy' };
+/**
+ * Batch normalization capabilities (SC §7). Each copies a set policy onto scene nodes:
+ * `setStrokePolicy` the stroke width/cap/join/miter limit of painted strokes, `setCornerPolicy` the corner radius
+ * of rectangles (clamped to fit), `setPaintPolicy` the default paint token for painted fills and strokes.
+ */
+export type StyleChange = { op: 'setStrokePolicy' } | { op: 'setCornerPolicy' } | { op: 'setPaintPolicy' };
 
 export type IconMetadataPatch = Partial<Pick<IconV1, 'aliases' | 'tags' | 'accessibility'>> & {
   /** Explicit null removes the optional font mapping. */
@@ -179,7 +181,7 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
       projectId: project.id, issuedAt: command.issuedAt, actor: command.actor,
       expectedRevision: project.revision, dryRun: command.dryRun ?? false,
       ...(command.confirmsDryRun === undefined ? {} : { confirmsDryRun: command.confirmsDryRun }),
-      type: 'node.update', payload: fix.payload });
+      type: fix.type, payload: fix.payload } as ProjectCommand);
   }
   if (command.type === 'icon.importSvg') {
     const { icon, provenance, diagnostics } = command.payload;
@@ -213,6 +215,9 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
     };
   }
   if (command.type === 'project.updateDesignSystem') {
+    if (Object.keys(command.payload.patch.severities ?? {}).some(code => !isRuleCode(code))) {
+      throw new TypeError('rule.code.unknown');
+    }
     const designSystem = { ...project.designSystem, ...structuredClone(command.payload.patch) };
     const next = assertProject({ ...project, designSystem, revision: project.revision + 1 });
     return { project: next,
@@ -223,14 +228,39 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
   }
   if (command.type === 'set.applyStyle') {
     const { iconIds, changes } = command.payload;
-    if (!iconIds.length || new Set(iconIds).size !== iconIds.length
-      || changes.length !== 1 || changes[0]?.op !== 'setStrokePolicy') {
+    const ops = changes.map(change => change.op);
+    if (!iconIds.length || new Set(iconIds).size !== iconIds.length || !changes.length
+      || new Set(ops).size !== ops.length
+      || ops.some(op => op !== 'setStrokePolicy' && op !== 'setCornerPolicy' && op !== 'setPaintPolicy')) {
       throw new TypeError('set.applyStyle.invalid-targets');
     }
     const icons = structuredClone(project.icons);
     const patches: StructuralPatch[] = [];
     const changedIds: UUID[] = [];
-    const policy = project.designSystem.stroke;
+    const design = project.designSystem;
+    const stroke = ops.includes('setStrokePolicy');
+    const corner = ops.includes('setCornerPolicy');
+    const paint = ops.includes('setPaintPolicy');
+    const defaultPaint: PaintV1 = { kind: 'token', token: design.defaultPaintToken };
+    /** The node after every requested change; the original object when nothing changes. */
+    const restyle = <T extends Exclude<SceneNodeV1, { type: 'group' | 'instance' }>>(node: T): T => {
+      const after = structuredClone(node);
+      if (stroke && 'stroke' in after && after.stroke && after.stroke.paint.kind !== 'none') {
+        after.stroke = { ...after.stroke, ...design.stroke };
+      }
+      if (corner && after.type === 'rect') {
+        const radius = expectedCornerRadius(design, after);
+        after.rx = radius;
+        after.ry = radius;
+      }
+      if (paint) {
+        if ('fill' in after && after.fill && !paintFollowsPolicy(design, after.fill, after.role)) after.fill = defaultPaint;
+        if ('stroke' in after && after.stroke && !paintFollowsPolicy(design, after.stroke.paint, after.role)) {
+          after.stroke = { ...after.stroke, paint: defaultPaint };
+        }
+      }
+      return canonicalJson(after) === canonicalJson(node) ? node : after;
+    };
     for (const iconId of iconIds) {
       const iconIndex = icons.findIndex(icon => icon.id === iconId);
       if (iconIndex < 0) throw new TypeError('icon.not-found');
@@ -242,16 +272,14 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
           if (node.type === 'instance') throw new TypeError('set.applyStyle.instance-unsupported');
           if (node.type === 'group') {
             visit(node.children, [...nodePath, 'children'], lockedParent || node.locked);
-          } else if (node.stroke && node.stroke.paint.kind !== 'none') {
-            const before = node;
-            const stroke = { ...node.stroke, ...policy };
-            if (canonicalJson(stroke) === canonicalJson(node.stroke)) continue;
-            if (lockedParent || node.locked) throw new TypeError('set.applyStyle.locked');
-            const after = { ...node, stroke };
-            nodes[index] = after;
-            patches.push({ op: 'replace', path: ['icons', String(iconIndex), ...nodePath], before, after });
-            changedIds.push(node.id);
+            continue;
           }
+          const after = restyle(node);
+          if (after === node) continue;
+          if (lockedParent || node.locked) throw new TypeError('set.applyStyle.locked');
+          nodes[index] = after;
+          patches.push({ op: 'replace', path: ['icons', String(iconIndex), ...nodePath], before: node, after });
+          changedIds.push(node.id);
         }
       };
       visit(icon.nodes, ['nodes']);

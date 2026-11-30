@@ -2359,8 +2359,16 @@
                     "nodeId": {
                       "type": "string"
                     },
+                    "segmentIndex": {
+                      "type": "number",
+                      "description": "Anchor index inside a path or polyline (start point = 0, then each segment end point)."
+                    },
                     "message": {
                       "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string",
+                      "description": "Human text that says what to change; never parsed by machines."
                     }
                   },
                   "required": [
@@ -2368,7 +2376,7 @@
                     "fix",
                     "iconId",
                     "message",
-                    "nodeId",
+                    "remediation",
                     "severity"
                   ]
                 }
@@ -4028,119 +4036,368 @@
       "description": "Explicit node field operations; callers cannot merge arbitrary scene data."
     },
     "StyleChange": {
-      "type": "object",
-      "properties": {
-        "op": {
-          "type": "string",
-          "const": "setStrokePolicy"
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setStrokePolicy"
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setCornerPolicy"
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setPaintPolicy"
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "op"
       ],
-      "additionalProperties": false,
-      "description": "Initial batch normalization capability: copy the set stroke policy to painted scene strokes."
+      "description": "Batch normalization capabilities (SC §7). Each copies a set policy onto scene nodes: `setStrokePolicy` the stroke width/cap/join/miter limit of painted strokes, `setCornerPolicy` the corner radius of rectangles (clamped to fit), `setPaintPolicy` the default paint token for painted fills and strokes."
     },
     "RuleFixCommand": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "type": {
-          "type": "string",
-          "const": "node.update"
-        },
-        "payload": {
+      "anyOf": [
+        {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "iconId": {
-              "$ref": "#/$defs/UUID"
-            },
-            "nodeId": {
-              "$ref": "#/$defs/UUID"
-            },
-            "ops": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "op": {
-                    "type": "string",
-                    "const": "setStroke"
-                  },
-                  "stroke": {
-                    "$ref": "#/$defs/StrokeV1"
-                  }
-                },
-                "required": [
-                  "op",
-                  "stroke"
-                ],
-                "additionalProperties": false
-              },
-              "minItems": 1,
-              "maxItems": 1
-            }
-          },
-          "required": [
-            "iconId",
-            "nodeId",
-            "ops"
-          ],
-          "additionalProperties": false
-        },
-        "commandVersion": {
-          "type": "string",
-          "const": "1.0"
-        },
-        "commandId": {
-          "$ref": "#/$defs/UUID"
-        },
-        "projectId": {
-          "$ref": "#/$defs/UUID"
-        },
-        "expectedRevision": {
-          "type": "number"
-        },
-        "dryRun": {
-          "type": "boolean"
-        },
-        "confirmsDryRun": {
-          "$ref": "#/$defs/UUID"
-        },
-        "issuedAt": {
-          "type": "string"
-        },
-        "actor": {
-          "type": "object",
-          "properties": {
-            "kind": {
+            "type": {
               "type": "string",
-              "enum": [
-                "user",
-                "cli",
-                "mcp",
-                "webmcp",
-                "ai-proposal"
-              ]
+              "const": "node.update"
             },
-            "id": {
+            "payload": {
+              "type": "object",
+              "properties": {
+                "iconId": {
+                  "type": "string"
+                },
+                "nodeId": {
+                  "type": "string"
+                },
+                "ops": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "setStroke"
+                          },
+                          "stroke": {
+                            "$ref": "#/$defs/StrokeV1"
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "stroke"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1,
+                      "maxItems": 1
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "setFill"
+                          },
+                          "fill": {
+                            "$ref": "#/$defs/PaintV1"
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "fill"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1,
+                      "maxItems": 1
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "setCornerRadius"
+                          },
+                          "radius": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "radius"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1,
+                      "maxItems": 1
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "iconId",
+                "nodeId",
+                "ops"
+              ],
+              "additionalProperties": false
+            },
+            "commandVersion": {
+              "type": "string",
+              "const": "1.0"
+            },
+            "commandId": {
+              "$ref": "#/$defs/UUID"
+            },
+            "projectId": {
+              "$ref": "#/$defs/UUID"
+            },
+            "expectedRevision": {
+              "type": "number"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "confirmsDryRun": {
+              "$ref": "#/$defs/UUID"
+            },
+            "issuedAt": {
               "type": "string"
+            },
+            "actor": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "cli",
+                    "mcp",
+                    "webmcp",
+                    "ai-proposal"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
-            "kind"
-          ],
-          "additionalProperties": false
+            "actor",
+            "commandId",
+            "commandVersion",
+            "issuedAt",
+            "payload",
+            "projectId",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "selection.transform"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "iconId": {
+                  "type": "string"
+                },
+                "nodeIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "maxItems": 1
+                },
+                "matrix": {
+                  "$ref": "#/$defs/MatrixV1"
+                }
+              },
+              "required": [
+                "iconId",
+                "nodeIds",
+                "matrix"
+              ],
+              "additionalProperties": false
+            },
+            "commandVersion": {
+              "type": "string",
+              "const": "1.0"
+            },
+            "commandId": {
+              "$ref": "#/$defs/UUID"
+            },
+            "projectId": {
+              "$ref": "#/$defs/UUID"
+            },
+            "expectedRevision": {
+              "type": "number"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "confirmsDryRun": {
+              "$ref": "#/$defs/UUID"
+            },
+            "issuedAt": {
+              "type": "string"
+            },
+            "actor": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "cli",
+                    "mcp",
+                    "webmcp",
+                    "ai-proposal"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "actor",
+            "commandId",
+            "commandVersion",
+            "issuedAt",
+            "payload",
+            "projectId",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "icon.rename"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "iconId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "iconId",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "commandVersion": {
+              "type": "string",
+              "const": "1.0"
+            },
+            "commandId": {
+              "$ref": "#/$defs/UUID"
+            },
+            "projectId": {
+              "$ref": "#/$defs/UUID"
+            },
+            "expectedRevision": {
+              "type": "number"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "confirmsDryRun": {
+              "$ref": "#/$defs/UUID"
+            },
+            "issuedAt": {
+              "type": "string"
+            },
+            "actor": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "cli",
+                    "mcp",
+                    "webmcp",
+                    "ai-proposal"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "actor",
+            "commandId",
+            "commandVersion",
+            "issuedAt",
+            "payload",
+            "projectId",
+            "type"
+          ]
         }
-      },
-      "required": [
-        "actor",
-        "commandId",
-        "commandVersion",
-        "issuedAt",
-        "payload",
-        "projectId",
-        "type"
       ]
     },
     "ExportProfileV1": {

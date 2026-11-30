@@ -36,7 +36,8 @@ describe('project command handlers', () => {
     expect(changed.patches).toHaveLength(1);
     expect(() => applyProjectCommand(changed.project, command)).toThrow('rule.fix.stale-or-unsupported');
     const altered = structuredClone(command);
-    altered.payload.diagnostic.fix.payload.ops[0]!.stroke.width = 4;
+    const alteredOp = (altered.payload.diagnostic.fix.payload as { ops: [{ stroke: { width: number } }] }).ops[0];
+    alteredOp.stroke.width = 4;
     expect(() => applyProjectCommand(added.project, altered)).toThrow('rule.fix.stale-or-unsupported');
   });
   it('applies distinct selection matrices as one reversible command', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { canonicalizeSvgAst } from '../../../packages/import-svg/src/canonicalize.js';
 import { parseSvgAst } from '../../../packages/import-svg/src/safe-ast.js';
 import type { ProjectV1 } from '../../../packages/project-model/src/types.js';
-import { validateIconRules } from '../../../packages/rules/src/index.js';
+import { SAFE_AREA_RULE, validateIconRules } from '../../../packages/rules/src/index.js';
 import { STARTER_LIBRARY } from '../../../apps/web/src/starter-library.data.js';
 import { filterStarters, starterCategories, starterSvg } from '../../../apps/web/src/starter-library.js';
 
@@ -36,7 +36,10 @@ describe('bundled starter library', () => {
     });
     const project: ProjectV1 = { schemaVersion: '1.0', id: nextNodeId(), name: 'starters', revision: 0, designSystem,
       tokens: [], components: [], icons: imported, exportProfiles: [], provenance: [] };
-    for (const icon of imported) expect(validateIconRules(project, icon), icon.name).toEqual([]);
+    // Starters keep literal colours and freehand curves, so only the stroke and safe-area rules must pass.
+    for (const icon of imported) {
+      expect(validateIconRules(project, icon).filter(item => item.code.startsWith('rule.stroke') || item.code === SAFE_AREA_RULE), icon.name).toEqual([]);
+    }
   });
 
   it('filters by name, label, tags and category', () => {

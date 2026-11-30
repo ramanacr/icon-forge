@@ -7,7 +7,7 @@ import { prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { DexieProjectRepository, ProjectWriteLock, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
   requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
 import { quantize, quantizeMatrix, type IconV1, type MatrixV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1 } from '@iconforge/project-model';
-import { proposeFixForValidatedDiagnostic, proposeRuleFix, validateIconRules, type RuleDiagnostic } from '@iconforge/rules';
+import { evaluateIconRules, proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
 import { planExport, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
@@ -93,8 +93,8 @@ export class BrowserWorkspace {
   get ruleFindings(): (RuleDiagnostic & { fixable: boolean })[] {
     const project = this.project;
     const icon = this.icon;
-    return project && icon ? validateIconRules(project, icon).map(item => ({ ...item,
-      fixable: this.writable && proposeFixForValidatedDiagnostic(project, item) !== null })) : [];
+    return project && icon ? evaluateIconRules(project, icon).map(({ diagnostic, fix }) => ({ ...diagnostic,
+      fixable: this.writable && fix !== null })) : [];
   }
   get selectedNode(): SceneNodeV1 | null {
     const selectedIds = this.selection.snapshot.nodeIds;
@@ -605,7 +605,9 @@ export class BrowserWorkspace {
     const fix = { ...this.base(project.id), ...proposal };
     await this.persist({ ...this.base(project.id), type: 'rule.applyFix',
       payload: { diagnostic: { code: diagnostic.code, severity: diagnostic.severity,
-        iconId: diagnostic.iconId, nodeId: diagnostic.nodeId, message: diagnostic.message, fix } } });
+        iconId: diagnostic.iconId, message: diagnostic.message, remediation: diagnostic.remediation,
+        ...(diagnostic.nodeId === undefined ? {} : { nodeId: diagnostic.nodeId }),
+        ...(diagnostic.segmentIndex === undefined ? {} : { segmentIndex: diagnostic.segmentIndex }), fix } } });
   }
 
   async importSvg(originalSvg: Uint8Array, requestedName: string,

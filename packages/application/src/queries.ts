@@ -1,7 +1,7 @@
 import { assertProject, type ExportProfileV1, type IconV1, type ProjectV1, type SceneNodeV1, type UUID } from '@iconforge/project-model';
 import type { CommandEnvelopeV1 } from '@iconforge/commands';
 import { COMMAND_SCHEMA } from '@iconforge/commands/schema';
-import { proposeFixForValidatedDiagnostic, validateIconRules } from '@iconforge/rules';
+import { evaluateIconRules } from '@iconforge/rules';
 import { compileSpriteProfile, compileSvgProfile, SVG_COMPILER_VERSION } from '@iconforge/compiler-core';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -27,8 +27,10 @@ export interface DiagnosticV1 {
   severity: 'info' | 'warning' | 'error';
   code: string;
   message: string;
+  /** What to change to resolve the diagnostic (rule diagnostics only). */
+  remediation?: string;
   objectId?: UUID;
-  location?: { iconId?: UUID; nodeId?: UUID };
+  location?: { iconId?: UUID; nodeId?: UUID; segmentIndex?: number };
   fix?: CommandEnvelopeV1;
 }
 export interface ArtifactRefV1 { path: string; mediaType: string; bytes: number; sha256: string }
@@ -130,13 +132,16 @@ function execute(input: ProjectV1, query: QueryV1, context?: FixEnvelopeContext)
       const ids = query.params?.iconIds;
       if (ids && ids.some(id => !project.icons.some(icon => icon.id === id))) throw new TypeError('icon.not-found');
       const icons = ids ? project.icons.filter(icon => ids.includes(icon.id)) : project.icons;
-      return icons.flatMap(icon => validateIconRules(project, icon).map((diagnostic): DiagnosticV1 => {
-        const proposal = context ? proposeFixForValidatedDiagnostic(project, diagnostic) : null;
+      return icons.flatMap(icon => evaluateIconRules(project, icon).map(({ diagnostic, fix }): DiagnosticV1 => {
+        const proposal = context ? fix : null;
         return { severity: diagnostic.severity, code: diagnostic.code, message: diagnostic.message,
-          objectId: diagnostic.nodeId, location: { iconId: diagnostic.iconId, nodeId: diagnostic.nodeId },
+          remediation: diagnostic.remediation, objectId: diagnostic.nodeId ?? diagnostic.iconId,
+          location: { iconId: diagnostic.iconId,
+            ...(diagnostic.nodeId === undefined ? {} : { nodeId: diagnostic.nodeId }),
+            ...(diagnostic.segmentIndex === undefined ? {} : { segmentIndex: diagnostic.segmentIndex }) },
           ...(proposal && context ? { fix: { commandVersion: '1.0', commandId: context.newId(), projectId: project.id,
             expectedRevision: project.revision, dryRun: true, issuedAt: context.issuedAt, actor: context.actor,
-            type: proposal.type, payload: proposal.payload } } : {}) };
+            type: proposal.type, payload: proposal.payload } as CommandEnvelopeV1 } : {}) };
       }));
     }
     case 'exportProfile.list':

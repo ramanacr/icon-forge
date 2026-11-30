@@ -67,6 +67,29 @@ test('served headers match the specification and cache policy', async ({ request
   expect((await health.text()).trim()).toBe('ok');
 });
 
+test('B-12: no default Trusted Types policy; script URLs outside the named allowlist are refused; the editor and service worker still start', async ({ page, browserName }) => {
+  const { url } = external ? { url: external } : await serve(build);
+  const violations: string[] = [];
+  page.on('console', message => { if (/trusted ?type|Refused to/i.test(message.text())) violations.push(message.text()); });
+  await page.goto(url);
+  await page.waitForSelector('[data-testid="app-ready"], main, app-root');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  const startupViolations = violations.filter(text => /trusted ?type/i.test(text));
+  const probe = await page.evaluate(async () => {
+    const api = (window as unknown as { trustedTypes?: { createPolicy(name: string, rules: object): unknown } }).trustedTypes;
+    const outcome = async (action: () => unknown): Promise<string> => { try { await action(); return 'allowed'; } catch (error) { return (error as Error).name; } };
+    return { supported: Boolean(api),
+      defaultPolicy: api ? await outcome(() => api.createPolicy('default', { createScriptURL: (value: string) => value })) : 'n/a',
+      stringWorker: api ? await outcome(() => new Worker('/capability-worker.js', { type: 'module' })) : 'n/a',
+      blobWorker: api ? await outcome(() => new Worker(URL.createObjectURL(new Blob(['postMessage(1)'], { type: 'text/javascript' })))) : 'n/a' };
+  });
+  if (browserName !== 'firefox') {
+    expect(probe.supported).toBe(true);
+    expect(probe).toMatchObject({ defaultPolicy: 'TypeError', stringWorker: 'TypeError', blobWorker: 'TypeError' });
+  }
+  expect(startupViolations).toEqual([]);
+});
+
 test('the web manifest is installable and its precache covers app and WASM', async ({ request }) => {
   const { url } = external ? { url: external } : await serve(build);
   const manifest = await (await request.get(`${url}/manifest.webmanifest`)).json();

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CSP_DIRECTIVES, SECURITY_HEADERS, TRUSTED_TYPES_DEVIATION, cacheControlFor, contentSecurityPolicy } from '../../deploy/web/headers.mjs';
+import { CSP_DIRECTIVES, SECURITY_HEADERS, cacheControlFor, contentSecurityPolicy } from '../../deploy/web/headers.mjs';
 import { renderNginxConf } from '../../deploy/web/generate-nginx.mjs';
 
 /** WU-35 / I-4: the shipped headers equal the normative text in SEC, and nginx.conf is generated from the same module. */
@@ -10,10 +10,8 @@ const normative = spec.slice(spec.indexOf('## Content Security Policy (normative
 const directives = (policy: string): string[] => policy.replace(/\{[^}]*\}/g, '').split(';').map(part => part.trim().replace(/\s+/g, ' ')).filter(Boolean);
 
 describe('web deployment headers', () => {
-  it('serves the normative CSP, directive for directive, with only the documented Trusted Types deviation (B-12)', () => {
-    expect(TRUSTED_TYPES_DEVIATION).toBe('default');
-    const shipped = directives(contentSecurityPolicy()).map(directive => directive.startsWith('trusted-types ')
-      ? directive.replace(` ${TRUSTED_TYPES_DEVIATION}`, '') : directive);
+  it('serves the normative CSP, directive for directive, with no Trusted Types deviation (B-12 closed)', () => {
+    const shipped = directives(contentSecurityPolicy());
     expect(shipped).toEqual(directives(normative));
     expect(CSP_DIRECTIVES.map(([name]) => name)).toContain('upgrade-insecure-requests');
   });
@@ -23,7 +21,8 @@ describe('web deployment headers', () => {
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'");
     expect(csp).not.toMatch(/'unsafe-eval'|script-src[^;]*'unsafe-inline'/);
     expect(csp).toContain("require-trusted-types-for 'script'");
-    expect(csp).toContain('trusted-types angular angular#bundler iconforge-preview');
+    expect(csp).toContain('trusted-types angular angular#bundler iconforge-preview;');
+    expect(csp).not.toMatch(/trusted-types[^;]*\bdefault\b/);
     expect(contentSecurityPolicy({ upgradeInsecureRequests: false })).not.toContain('upgrade-insecure-requests');
   });
 

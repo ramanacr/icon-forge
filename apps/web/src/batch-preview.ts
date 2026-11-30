@@ -1,5 +1,6 @@
 import type { ProjectCommand, StructuralPatch } from '@iconforge/commands';
 import type { ProjectV1 } from '@iconforge/project-model';
+import { Worker } from '@iconforge/trusted-worker';
 
 type BatchCommand = Extract<ProjectCommand, { type: 'set.applyStyle' }>;
 type IconPreview = { iconId: string; beforeSvg: string; afterSvg: string };

@@ -1,5 +1,6 @@
 import type { BooleanOp, FillRule } from '@iconforge/geometry';
 import type { PathDataV1, StrokeV1 } from '@iconforge/project-model';
+import { Worker } from '@iconforge/trusted-worker';
 
 /**
  * Expert geometry workers (WU-25, WU-26). Each request runs in its own short-lived module worker, so the Paper.js

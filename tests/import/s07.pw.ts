@@ -1,9 +1,19 @@
 import { createServer, type Server } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { expect, test } from '@playwright/test';
+
+/** Test bundles name the worker like the production bundler does (`worker-<8 chars>.js`) so the named Trusted Types allowlist applies unchanged. */
+const WORKER_FILE = 'worker-TEST0001.js';
+const workerNamePlugin = {
+  name: 'worker-name',
+  setup(builder: import('esbuild').PluginBuild) {
+    builder.onLoad({ filter: /import-svg[\\/]src[\\/]browser\.ts$/ }, async args => ({
+      contents: (await readFile(args.path, 'utf8')).replace("'./worker.js'", `'./${WORKER_FILE}'`), loader: 'ts', resolveDir: dirname(args.path) }));
+  },
+};
 
 let outputDir: string;
 let server: Server;
@@ -12,13 +22,13 @@ let baseUrl: string;
 test.beforeAll(async () => {
   outputDir = await mkdtemp(join(tmpdir(), 'iconforge-s07-'));
   await Promise.all([
-    build({ entryPoints: [resolve('packages/import-svg/src/worker.ts')], outfile: join(outputDir, 'worker.js'),
+    build({ entryPoints: [resolve('packages/import-svg/src/worker.ts')], outfile: join(outputDir, WORKER_FILE),
       bundle: true, format: 'esm', platform: 'browser', target: 'es2022' }),
-    build({ entryPoints: [resolve('packages/import-svg/src/browser.ts')], outfile: join(outputDir, 'browser.js'),
+    build({ entryPoints: [resolve('packages/import-svg/src/browser.ts')], outfile: join(outputDir, 'browser.js'), plugins: [workerNamePlugin],
       bundle: true, format: 'esm', platform: 'browser', target: 'es2022' }),
   ]);
   server = createServer(async (request, response) => {
-    if (request.url !== '/worker.js' && request.url !== '/browser.js') {
+    if (request.url !== `/${WORKER_FILE}` && request.url !== '/browser.js') {
       response.writeHead(200, { 'content-type': 'text/html',
         'content-security-policy': "default-src 'self'; script-src 'self'; worker-src 'self'; object-src 'none'" }).end('<!doctype html>');
       return;
@@ -149,7 +159,7 @@ test('S-07 parses near-limit 2 MB SVG sources within 300 ms in the worker', asyn
     const results = [];
     for (const source of sources) {
       results.push(await new Promise<{ ok: boolean; parseMs: number; ast: { name: string } }>((resolve, reject) => {
-        const worker = new Worker('/worker.js', { type: 'module' });
+        const worker = new Worker('/worker-TEST0001.js', { type: 'module' });
         worker.onmessage = event => { worker.terminate(); resolve(event.data); };
         worker.onerror = event => { worker.terminate(); reject(new Error(event.message)); };
         worker.postMessage({ source });

@@ -1,6 +1,7 @@
 import type { ProjectV1 } from '@iconforge/project-model';
 import { ExportCompileError, type CompiledExport } from './export-wizard.js';
 import type { CompileReply, CompileRequest, FontBuildInfo } from './compiler.worker.js';
+import { Worker } from '@iconforge/trusted-worker';
 
 const COMPILE_TIMEOUT_MS = 60_000;
 let worker: Worker | undefined;

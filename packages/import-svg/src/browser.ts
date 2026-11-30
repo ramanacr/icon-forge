@@ -3,6 +3,7 @@ import type { IconV1, ProvenanceRecordV1 } from '@iconforge/project-model';
 import type { CanonicalSvgImport } from './canonicalize.js';
 
 import { ImportError } from './errors.js';
+import { Worker } from '@iconforge/trusted-worker';
 
 type WorkerReply<T> = { ok: true; result: T } | { ok: false; error: string; line?: number; column?: number };
 

@@ -7,6 +7,7 @@
     "@iconforge/geometry": "workspace:*",
     "@iconforge/geometry-paper": "workspace:*",
     "@iconforge/project-model": "workspace:*",
+    "@iconforge/trusted-worker": "workspace:*",
     "color-name": "2.1.1",
     "saxes": "6.0.0",
     "svgpath": "2.6.0"

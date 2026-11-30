@@ -1,6 +1,7 @@
 import type { ProjectV1 } from '@iconforge/project-model';
 import type { IconConsistencyWarning } from './consistency.js';
 import type { ValidateSetReply } from './validate-set.worker.js';
+import { Worker } from '@iconforge/trusted-worker';
 
 export interface SetValidation { revision: number; warnings: Map<string, IconConsistencyWarning[]>; computeMs: number }
 

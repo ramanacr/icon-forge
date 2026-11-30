@@ -1,4 +1,3 @@
-export const TRUSTED_TYPES_DEVIATION: string;
 export const CSP_DIRECTIVES: ReadonlyArray<readonly [string, string]>;
 export function contentSecurityPolicy(options?: { upgradeInsecureRequests?: boolean }): string;
 export const SECURITY_HEADERS: Readonly<Record<string, string>>;

@@ -1,0 +1,7 @@
+{
+  "name": "trusted-worker",
+  "tags": ["scope:core", "type:lib", "layer:trusted-worker"],
+  "targets": {
+    "typecheck": { "command": "tsc --noEmit" }
+  }
+}

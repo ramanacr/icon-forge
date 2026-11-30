@@ -4,14 +4,6 @@
 // icon-platform-engineering/security/SECURITY_AND_LICENSING.md. Change a header here, then run
 // `node deploy/web/generate-nginx.mjs` and commit nginx.conf.
 
-/**
- * DOCUMENTED DEVIATION (BLOCKERS B-12): the normative `trusted-types` list does not name `default`, but the app creates one
- * `default` policy (apps/web/src/browser-capabilities.ts) so bundler-emitted `new Worker(new URL(...))` calls satisfy
- * `require-trusted-types-for 'script'` (it admits only same-origin `worker-<hash>.js`). Without it the editor cannot start,
- * and every existing Playwright server already allowed it. tests/deploy/headers.test.ts permits exactly this one token.
- */
-export const TRUSTED_TYPES_DEVIATION = 'default';
-
 /** Normative CSP (SEC "Content Security Policy"). `connect-src` gains origins only when an AI/cloud feature is enabled. */
 export const CSP_DIRECTIVES = [
   ["default-src", "'self'"],
@@ -26,7 +18,7 @@ export const CSP_DIRECTIVES = [
   ["frame-ancestors", "'none'"],
   ["form-action", "'none'"],
   ["require-trusted-types-for", "'script'"],
-  ["trusted-types", `angular angular#bundler iconforge-preview ${TRUSTED_TYPES_DEVIATION}`],
+  ["trusted-types", "angular angular#bundler iconforge-preview"],
   ["upgrade-insecure-requests", ""],
 ];
 

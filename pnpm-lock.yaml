@@ -156,6 +156,9 @@ importers:
       '@iconforge/rules':
         specifier: workspace:*
         version: link:../../packages/rules
+      '@iconforge/trusted-worker':
+        specifier: workspace:*
+        version: link:../../packages/trusted-worker
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
@@ -331,6 +334,9 @@ importers:
       '@iconforge/project-model':
         specifier: workspace:*
         version: link:../project-model
+      '@iconforge/trusted-worker':
+        specifier: workspace:*
+        version: link:../trusted-worker
       color-name:
         specifier: 2.1.1
         version: 2.1.1
@@ -385,6 +391,8 @@ importers:
       '@iconforge/project-model':
         specifier: workspace:*
         version: link:../project-model
+
+  packages/trusted-worker: {}
 
 packages:
 

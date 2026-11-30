@@ -1,3 +1,5 @@
+import { Worker } from '@iconforge/trusted-worker';
+
 /** Fail before opening storage when a required editing capability is unavailable. */
 export async function assertBrowserCapabilities(): Promise<void> {
   const missing: string[] = [];
@@ -10,27 +12,7 @@ export async function assertBrowserCapabilities(): Promise<void> {
 
   await new Promise<void>((resolve, reject) => {
     let worker: Worker;
-    try {
-      const url = new URL('/capability-worker.js', location.origin);
-      const trustedTypes = (globalThis as typeof globalThis & { trustedTypes?: {
-        createPolicy(name: string, rules: { createScriptURL(value: string): string }): {
-          createScriptURL(value: string): unknown } } }).trustedTypes;
-      trustedTypes?.createPolicy('default', { createScriptURL(value) {
-        const workerUrl = new URL(value, location.href);
-        if (workerUrl.origin !== location.origin
-          || !/^(?:worker-[A-Z0-9]{8}|ngsw-worker)\.js$/.test(workerUrl.pathname.split('/').at(-1) ?? '')) {
-          throw new TypeError('worker.url.invalid');
-        }
-        return value;
-      } });
-      const source = trustedTypes?.createPolicy('iconforge-preview', {
-        createScriptURL(value) {
-          if (value !== url.href || url.origin !== location.origin) throw new TypeError('worker.url.invalid');
-          return value;
-        },
-      }).createScriptURL(url.href) ?? url.href;
-      worker = new Worker(source as string, { type: 'module' });
-    }
+    try { worker = new Worker(new URL('/capability-worker.js', location.origin), { type: 'module' }); }
     catch { reject(new Error('This browser cannot start module Web Workers.')); return; }
     let settled = false;
     const timer = setTimeout(() => finish(false), 2_000);

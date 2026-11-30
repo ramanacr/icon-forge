@@ -16,8 +16,15 @@ export interface CompileRequest {
   outlineWasmUrl?: string; woff2WasmUrl?: string;
 }
 export type CompileReply =
-  | { id: number; ok: true; artifacts: Record<string, Uint8Array>; manifestBytes: Uint8Array; archive: Uint8Array; compilerVersion: string }
-  | { id: number; ok: false; error: string; paths: string[] };
+  | { id: number; ok: true; artifacts: Record<string, Uint8Array>; manifestBytes: Uint8Array; archive: Uint8Array; compilerVersion: string;
+    /** Font builds only: the glyph map, info diagnostics and the codepoints the build auto-assigned (WU-32 persists them). */
+    font?: FontBuildInfo }
+  | { id: number; ok: false; error: string; paths: string[]; details?: string[] };
+export interface FontBuildInfo {
+  glyphs: { name: string; glyph: string; codepoint: number; ligature?: string; icon: string; variant?: string }[];
+  diagnostics: { code: string; severity: string; path: string; nodeId?: string; message: string }[];
+  assignedCodepoints: Record<string, number>;
+}
 
 let rasterizer: Promise<IRasterizer> | undefined;
 function loadRasterizer(wasmUrl: string): Promise<IRasterizer> {
@@ -46,7 +53,7 @@ async function pinned(url: string | undefined, sha256: string, code: string): Pr
  * Font builds load lazily: opentype.js, the font compiler and the WOFF2/outline glue are a separate chunk fetched on
  * the first font compile only (budget: font compiler + encoder WASM <= 700 KB gzip).
  */
-async function compileFont(request: CompileRequest): Promise<ProfileBuild> {
+async function compileFont(request: CompileRequest): Promise<ProfileBuild & Partial<FontBuildInfo>> {
   const [{ compileFontProfile, WOFF2_WASM_SHA256 }, { WasmOutlineEngine, OUTLINE_WASM_SHA256 }] = await Promise.all([
     import('@iconforge/compiler-core/font'), import('@iconforge/outline')]);
   const base = new URL(request.wasmUrl, self.location.href);
@@ -62,18 +69,20 @@ self.addEventListener('message', (event: MessageEvent<CompileRequest>) => {
     let reply: CompileReply;
     try {
       const target = profileTarget(project, profileName);
-      let build: ProfileBuild;
+      let build: ProfileBuild & Partial<FontBuildInfo>;
       if (target === 'font') build = await compileFont(event.data);
       else {
         const engine = target && (RASTER_TARGETS as readonly string[]).includes(target) ? await loadRasterizer(wasmUrl) : undefined;
         build = compileProfile(project, profileName, engine);
       }
       const archive = packageBuild(build);
-      reply = { id, ok: true, artifacts: build.artifacts, manifestBytes: build.manifestBytes, archive, compilerVersion: build.manifest.compilerVersion };
+      reply = { id, ok: true, artifacts: build.artifacts, manifestBytes: build.manifestBytes, archive, compilerVersion: build.manifest.compilerVersion,
+        ...(build.glyphs ? { font: { glyphs: build.glyphs, diagnostics: build.diagnostics ?? [], assignedCodepoints: build.assignedCodepoints ?? {} } } : {}) };
     } catch (error) {
-      const diagnostics = (error as { diagnostics?: { path: string }[] }).diagnostics;
+      const diagnostics = (error as { diagnostics?: { path: string; message?: string }[] }).diagnostics;
       reply = { id, ok: false, error: error instanceof Error ? error.message : String(error),
-        paths: Array.isArray(diagnostics) ? diagnostics.map(item => item.path) : [] };
+        paths: Array.isArray(diagnostics) ? diagnostics.map(item => item.path) : [],
+        ...(Array.isArray(diagnostics) ? { details: diagnostics.map(item => `${item.path}: ${item.message ?? ''}`.trim()) } : {}) };
     }
     (self as unknown as Worker).postMessage(reply);
   })();

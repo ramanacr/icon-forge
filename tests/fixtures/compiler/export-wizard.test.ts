@@ -8,19 +8,19 @@ import { nodeRasterizer } from './node-rasterizer.js';
 const project = GOLDEN_CASES['outline-24']!.project;
 
 describe('export wizard model', () => {
-  it('lists every target and disables unavailable ones with a reason', () => {
+  it('lists every target; Font is enabled (WU-32) but compiles only through the worker', () => {
     expect(EXPORT_TARGETS.map(card => card.target)).toEqual(['svg', 'sprite', 'project', 'png', 'ico', 'font']);
     const plan = planExport(project, 'font');
-    expect(plan.error).toMatch(/arrives with/);
+    expect(plan.error).toMatch(/font\.compiler-async/);
     expect(plan.files).toEqual([]);
-    expect(EXPORT_TARGETS.filter(card => card.unavailable).map(card => card.target)).toEqual(['font']);
+    expect(EXPORT_TARGETS.filter(card => card.unavailable)).toEqual([]);
   });
 
   it('disables PNG and ICO with a reason once the raster engine failed, leaving other targets usable', () => {
     const cards = exportCards(true);
-    expect(cards.filter(card => card.unavailable).map(card => card.target)).toEqual(['png', 'ico', 'font']);
+    expect(cards.filter(card => card.unavailable).map(card => card.target)).toEqual(['png', 'ico']);
     expect(cards.find(card => card.target === 'png')!.unavailable).toBe(RASTER_UNAVAILABLE_REASON);
-    expect(exportCards(false).filter(card => card.unavailable).map(card => card.target)).toEqual(['font']);
+    expect(exportCards(false).filter(card => card.unavailable)).toEqual([]);
   });
 
   it('plans PNG and ICO through a compile callback, packages once, and offers nothing when a stage fails', async () => {

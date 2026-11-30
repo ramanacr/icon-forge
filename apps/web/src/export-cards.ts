@@ -14,7 +14,7 @@ export const EXPORT_TARGETS: readonly ExportTargetCard[] = [
   { target: 'project', label: 'Project file', blurb: 'The whole editable project as an .iconproj file.' },
   { target: 'png', label: 'PNG images', blurb: 'Transparent bitmaps at chosen sizes.' },
   { target: 'ico', label: 'ICO', blurb: 'Windows icon files with several sizes each.' },
-  { target: 'font', label: 'Icon font', blurb: 'OTF and WOFF2 fonts with CSS.', unavailable: 'Font export arrives with Font Lab (Phase 7).' },
+  { target: 'font', label: 'Icon font', blurb: 'OTF and WOFF2 fonts with CSS and a demo page. Settings live in the Font tab.' },
 ];
 
 export interface ExportAdvanced {

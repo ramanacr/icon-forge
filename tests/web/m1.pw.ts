@@ -1895,8 +1895,7 @@ test('WU-16 export wizard previews files and licences, disables unavailable targ
   await expect(dialog.getByRole('list', { name: 'Files in this export' })).toContainText('ATTRIBUTIONS.md');
   await expect(dialog.locator('.export-licence')).toContainText('MIT: 1');
   for (const name of ['PNG images', 'ICO']) await expect(dialog.getByRole('radio', { name: new RegExp(name) })).toBeEnabled();
-  await expect(dialog.getByRole('radio', { name: /Icon font/ })).toBeDisabled();
-  await expect(dialog).toContainText('arrives with');
+  await expect(dialog.getByRole('radio', { name: /Icon font/ })).toBeEnabled();
   const violations = await page.evaluate(async () => {
     const axe = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{
       violations: { id: string }[] }> } }).axe;

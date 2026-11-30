@@ -248,3 +248,22 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .parameter-form legend { font-size: 12px; }
 .variant-banner { margin: 0; padding: var(--space-2) var(--space-3); background: var(--selection-surface); border-bottom: 1px solid var(--selection-border); font-size: 13px; }
 .component-picker [aria-pressed="true"] { border-color: var(--accent); background: var(--selection-surface); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.font-lab { display: grid; gap: var(--space-2); font-size: 13px; }
+.font-lab h3 { margin: var(--space-2) 0 0; font-size: 14px; }
+.font-lab fieldset { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+.font-lab label { display: grid; gap: 2px; font-size: 12px; }
+.font-lab label.check { display: flex; align-items: center; gap: var(--space-1); }
+.font-lab .inline-choices { border: 0; padding: 0; }
+.font-table-wrap { overflow: auto; max-height: 260px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.font-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.font-table th, .font-table td { padding: 2px var(--space-2); text-align: left; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+.font-table input { width: 9em; }
+.font-table input[type="number"] { width: 6em; }
+.font-table tr[data-conflict="true"] { background: var(--danger-surface); }
+.glyph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
+.glyph-cell { display: grid; gap: 2px; justify-items: center; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface); }
+.glyph-pair { display: flex; align-items: center; gap: var(--space-3); }
+.glyph-font { font-size: 48px; line-height: 1; min-width: 48px; text-align: center; color: var(--text); }
+.glyph-source { display: block; }
+.font-test-output { font-size: 32px; line-height: 1.3; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); overflow-wrap: anywhere; min-height: 1.3em; }

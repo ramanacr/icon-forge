@@ -1,6 +1,6 @@
 import type { ProjectV1 } from '@iconforge/project-model';
 import { ExportCompileError, type CompiledExport } from './export-wizard.js';
-import type { CompileReply, CompileRequest } from './compiler.worker.js';
+import type { CompileReply, CompileRequest, FontBuildInfo } from './compiler.worker.js';
 
 const COMPILE_TIMEOUT_MS = 60_000;
 let worker: Worker | undefined;
@@ -29,7 +29,7 @@ function ensureWorker(): Worker {
 }
 
 /** Compile one profile of `project` in the shared compiler worker; rejects with `ExportCompileError`, never a partial result. */
-export function compileInWorker(project: ProjectV1, profileName: string): Promise<CompiledExport> {
+export function compileInWorker(project: ProjectV1, profileName: string): Promise<CompiledExport & { font?: FontBuildInfo }> {
   const id = nextId++;
   const request: CompileRequest = { id, project, profileName, wasmUrl: new URL('assets/resvg/index_bg.wasm', document.baseURI).href };
   return new Promise<CompileReply>((resolve, reject) => {
@@ -38,7 +38,7 @@ export function compileInWorker(project: ProjectV1, profileName: string): Promis
     try { ensureWorker().postMessage(request); }
     catch (error) { clearTimeout(timer); pending.delete(id); reject(error instanceof Error ? error : new TypeError(String(error))); }
   }).then(reply => {
-    if (!reply.ok) throw new ExportCompileError(reply.error, reply.paths);
-    return { artifacts: reply.artifacts, manifestBytes: reply.manifestBytes, archive: reply.archive };
+    if (!reply.ok) throw new ExportCompileError(reply.error, reply.paths, reply.details);
+    return { artifacts: reply.artifacts, manifestBytes: reply.manifestBytes, archive: reply.archive, ...(reply.font ? { font: reply.font } : {}) };
   });
 }

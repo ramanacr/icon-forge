@@ -12,6 +12,7 @@ import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-
 import { previewBatchInWorker } from './batch-preview.js';
 import { assertComponentRenders, cloneWithFreshIds, findNode, overridesForEdit, slugName, unboundParameters, variantScene } from './components-model.js';
 import { compileInWorker } from './compiler-client.js';
+import { fontOptionsOf, fontProfileFor, fontProfileOf, type FontOptions, type IconFont } from './font-lab-model.js';
 import { planExportWith, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
 
 const POINTER = 'iconforge:last-project';
@@ -1358,10 +1359,60 @@ export class BrowserWorkspace {
     return planExportWith(project, target, advanced, attachmentBytes, compileInWorker);
   }
 
+  /**
+   * Font Lab (WU-32): the profile edit is one journalled `exportProfile.upsert`. Skipped when nothing changed, so undo
+   * history stays free of no-op entries.
+   */
+  async saveFontProfile(options: FontOptions): Promise<void> {
+    const project = this.project;
+    if (!project) throw new TypeError('Create a project first');
+    const existing = fontProfileOf(project);
+    if (existing && JSON.stringify(existing.options) === JSON.stringify(options)) return;
+    await this.persist({ ...this.base(project.id), type: 'exportProfile.upsert', payload: { profile: fontProfileFor(project, options) } });
+  }
+
+  /** One icon's glyph mapping (codepoint, glyph name, ligature, advance, left bearing); `null` clears it. One undo step. */
+  async setIconFont(iconId: string, font: IconFont | null): Promise<void> {
+    const project = this.project;
+    const icon = project?.icons.find(candidate => candidate.id === iconId);
+    if (!project || !icon) throw new TypeError('That icon no longer exists');
+    if (JSON.stringify(icon.font ?? null) === JSON.stringify(font)) return;
+    if (font === null && icon.font === undefined) return;
+    await this.persist({ ...this.base(project.id), type: 'icon.updateMetadata', payload: { iconId, patch: { font: font === null ? null : structuredClone(font) } } });
+  }
+
+  /**
+   * Persists auto-assigned codepoints (and the font profile when the project has none) as ONE journalled transaction, so
+   * later builds are stable and adding icons never renumbers (UX_FLOWS "Font Lab"). Variant glyphs have no persisted
+   * codepoint: font metadata is per icon in the schema, so they keep the deterministic name-order assignment.
+   */
+  async persistFontCodepoints(assigned: Record<string, number>): Promise<boolean> {
+    const project = this.project;
+    if (!project || !this.writable || this.recovery) return false;
+    const commands: CommandEnvelopeV1[] = [];
+    const next = () => ({ ...this.base(project.id), expectedRevision: this.dispatcher.revision + commands.length });
+    if (!fontProfileOf(project)) {
+      commands.push({ ...next(), type: 'exportProfile.upsert', payload: { profile: fontProfileFor(project, fontOptionsOf(project)) } });
+    }
+    for (const [iconId, codepoint] of Object.entries(assigned)) {
+      const icon = project.icons.find(candidate => candidate.id === iconId);
+      if (!icon || icon.font?.codepoint !== undefined) continue;
+      commands.push({ ...next(), type: 'icon.updateMetadata', payload: { iconId, patch: { font: { ...icon.font, codepoint } } } });
+    }
+    if (!commands.length) return false;
+    await this.persistTransaction(commands);
+    return true;
+  }
+
   /** Re-plans at click time so a stale dialog can never download an out-of-date build. */
   async downloadExport(target: ExportTarget, advanced: ExportAdvanced): Promise<void> {
-    const plan = await this.planExport(target, advanced);
+    let plan = await this.planExport(target, advanced);
     if (plan.error) throw new TypeError(plan.error);
+    if (target === 'font' && plan.assignedCodepoints && await this.persistFontCodepoints(plan.assignedCodepoints)) {
+      // Rebuild from the persisted project so the package's manifest hash matches what `iconforge compile --check` sees.
+      plan = await this.planExport(target, advanced);
+      if (plan.error) throw new TypeError(plan.error);
+    }
     if (target === 'project') { await this.downloadProject(); return; }
     await downloadArchiveBytes(plan.filename, plan.archive!);
   }

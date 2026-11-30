@@ -2,6 +2,7 @@ import { analyseLicences, compileProfile, packageBuild, type LicenceImpact, type
 import { canonicalJson, type ExportProfileV1, type ProjectV1 } from '@iconforge/project-model';
 
 /** Export wizard model (UX_FLOWS step 8; WIREFRAMES "Export dialog"). Pure: the UI renders what this returns. */
+import { fontExportWarnings, fontOptionsOf, fontProfileFor } from './font-lab-model.js';
 import { DEFAULT_ADVANCED, EXPORT_TARGETS, RASTER_UNAVAILABLE_REASON, type ExportAdvanced, type ExportTarget } from './export-cards.js';
 export * from './export-cards.js';
 
@@ -22,20 +23,26 @@ export interface ExportPlan {
   archive: Uint8Array | null;
   /** True when the failure is the raster engine itself (WASM missing or failed), not the project. */
   rasterUnavailable?: boolean;
+  /** Font target: codepoints the build auto-assigned to icons without one; the app persists them before download (WU-32). */
+  assignedCodepoints?: Record<string, number>;
 }
 
 /** A finished compiler run as the plan needs it (worker reply or in-process build). */
-export interface CompiledExport { artifacts: Record<string, Uint8Array>; manifestBytes: Uint8Array; archive: Uint8Array }
+export interface CompiledExport {
+  artifacts: Record<string, Uint8Array>; manifestBytes: Uint8Array; archive: Uint8Array;
+  font?: { assignedCodepoints: Record<string, number> };
+}
 export class ExportCompileError extends Error {
-  constructor(message: string, readonly paths: readonly string[] = []) { super(message); this.name = 'ExportCompileError'; }
+  constructor(message: string, readonly paths: readonly string[] = [], readonly details: readonly string[] = []) { super(message); this.name = 'ExportCompileError'; }
 }
 
 const safeName = (name: string): string => name.replace(/[^A-Za-z0-9 _.-]/g, '_').slice(0, 110) || 'project';
 
-type CompiledTarget = 'svg' | 'sprite' | 'png' | 'ico';
+type CompiledTarget = 'svg' | 'sprite' | 'png' | 'ico' | 'font';
 
 function profileFor(project: ProjectV1, target: CompiledTarget, advanced: ExportAdvanced): ExportProfileV1 {
   // Fixed ids keep wizard builds deterministic when the project has no profile of this target.
+  if (target === 'font') return { ...fontProfileFor(project, fontOptionsOf(project)), name: 'wizard' };
   const id = project.exportProfiles.find(profile => profile.target === target)?.id
     ?? `0198e09b-a810-7000-8000-00000000e00${['svg', 'sprite', 'png', 'ico'].indexOf(target)}`;
   if (target === 'svg') return { id, name: 'wizard', target, options: { precision: advanced.precision, sizeAttrs: true, paintMode: 'currentColor', metadata: false } };
@@ -62,7 +69,7 @@ function licenceWarnings(impact: LicenceImpact): string[] {
 const failure = (base: Omit<ExportPlan, 'filename' | 'files' | 'totalBytes' | 'warnings' | 'error'>, warnings: string[], error: string,
   extra: Partial<ExportPlan> = {}): ExportPlan => ({ ...base, filename: '', files: [], totalBytes: 0, warnings, error, ...extra });
 
-const isCompiled = (target: ExportTarget): target is CompiledTarget => target === 'svg' || target === 'sprite' || target === 'png' || target === 'ico';
+const isCompiled = (target: ExportTarget): target is CompiledTarget => target === 'svg' || target === 'sprite' || target === 'png' || target === 'ico' || target === 'font';
 
 function diagnosticPaths(error: unknown): string[] {
   const diagnostics = (error as { diagnostics?: { path: string }[] } | null)?.diagnostics;
@@ -75,6 +82,10 @@ function describeFailure(error: unknown): { message: string; rasterUnavailable: 
   if (/^png\.padding\.invalid/.test(raw)) return { message: 'Padding must be between 0 and 40 percent.', rasterUnavailable: false };
   if (raw.includes('raster.wasm-unavailable')) return { message: RASTER_UNAVAILABLE_REASON, rasterUnavailable: true };
   const paths = error instanceof ExportCompileError ? error.paths : diagnosticPaths(error);
+  if (error instanceof ExportCompileError && error.details.length) {
+    return { message: `The font could not be built: ${error.details.slice(0, 3).join('; ')}${error.details.length > 3 ? `; and ${error.details.length - 3} more` : ''}. Nothing was packaged.`,
+      rasterUnavailable: false };
+  }
   if (paths.length) {
     return { message: `The export check failed for ${paths.join(', ')}. Nothing was packaged.`, rasterUnavailable: false };
   }
@@ -86,7 +97,8 @@ export function planFromBuild(project: ProjectV1, target: CompiledTarget, build:
     { path: 'manifest.json', bytes: build.manifestBytes.length }].sort((a, b) => (a.path < b.path ? -1 : 1));
   return { target, licence, error: null, sizeKind: 'exact', filename: `${safeName(project.name)}-${target}.zip`, files,
     totalBytes: files.reduce((sum, file) => sum + file.bytes, 0), warnings,
-    artifacts: build.artifacts, manifestBytes: build.manifestBytes, archive: build.archive };
+    artifacts: build.artifacts, manifestBytes: build.manifestBytes, archive: build.archive,
+    ...(build.font && Object.keys(build.font.assignedCodepoints).length ? { assignedCodepoints: build.font.assignedCodepoints } : {}) };
 }
 
 type Prepared = { done: ExportPlan } | { scoped: ProjectV1; target: CompiledTarget; warnings: string[]; base: PlanBase; licence: LicenceImpact };
@@ -97,7 +109,7 @@ function prepare(project: ProjectV1, target: ExportTarget, advanced: ExportAdvan
   const base: PlanBase = { target, licence, artifacts: null, manifestBytes: null, archive: null, sizeKind: 'exact' };
   const card = EXPORT_TARGETS.find(item => item.target === target);
   if (!card || card.unavailable) return { done: failure(base, [], card?.unavailable ?? 'Unknown export target.') };
-  const warnings = licenceWarnings(licence);
+  const warnings = [...licenceWarnings(licence), ...(target === 'font' ? fontExportWarnings(project) : [])];
   if (!project.icons.length) return { done: failure(base, warnings, 'Add at least one icon before exporting.') };
   if (target === 'project') {
     const bytes = new TextEncoder().encode(canonicalJson(project)).length + attachmentBytes;
@@ -135,6 +147,7 @@ export function planExport(project: ProjectV1, target: ExportTarget, advanced: E
   const prepared = prepare(project, target, advanced, attachmentBytes);
   if ('done' in prepared) return prepared.done;
   try {
+    if (prepared.target === 'font') throw new ExportCompileError('font.compiler-async: use the compiler worker');
     if (prepared.target === 'png' || prepared.target === 'ico') throw new ExportCompileError('raster.wasm-unavailable: use the compiler worker');
     const build: ProfileBuild = compileProfile(prepared.scoped, 'wizard');
     return settled(project, prepared, { artifacts: build.artifacts, manifestBytes: build.manifestBytes, archive: packageBuild(build) });

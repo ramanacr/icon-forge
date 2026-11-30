@@ -94,7 +94,9 @@ if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes('svg
 const chunkWith = marker => lazyFiles.filter(file => !paperScripts.includes(file) && readFileSync(resolve(root, file), 'utf8').includes(marker));
 const paletteChunks = [...new Set([...chunkWith('palette-option-'), ...chunkWith('dock.validation')])];
 const componentChunks = chunkWith('data-components-panel');
-for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 24, 'palette-option-'], ['Components and variants docks', componentChunks, 40, 'data-components-panel']]) {
+// WU-32: the Font Lab dock (settings, glyph table, preview grid, verification harness) is its own deferred chunk.
+const fontLabChunks = chunkWith('data-font-lab');
+for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 24, 'palette-option-'], ['Components and variants docks', componentChunks, 40, 'data-components-panel'], ['Font Lab dock', fontLabChunks, 40, 'data-font-lab']]) {
   if (!files.length) throw new Error(`Expected a ${label} chunk`);
   const bytes = compressedBytes(files);
   process.stdout.write(`${label} lazy JS: ${(bytes / 1024).toFixed(2)} KiB gzip / ${limit} KiB budget\n`);
@@ -102,7 +104,7 @@ for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 
   if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes(marker))) throw new Error(`${label} leaked into the shell`);
 }
 const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !fontChunks.has(file) && !compilerWorkers.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file)
-  && !paletteChunks.includes(file) && !componentChunks.includes(file));
+  && !paletteChunks.includes(file) && !componentChunks.includes(file) && !fontLabChunks.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);
 if (lazyBytes > 350 * 1024) throw new Error('Editor lazy JS exceeds its compressed budget');

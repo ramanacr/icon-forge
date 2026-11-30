@@ -6,6 +6,7 @@ import { convertSegmentEdits, deleteNodeEdits, insertNodeEdits, movePointEdits, 
 import type { IconV1, ProjectV1 } from '@iconforge/project-model';
 import { SvgEditor, type SourceApply } from './svg-editor.js';
 import { ValidationDock, type DockDiagnostic } from './validation-dock.js';
+import { FontLab } from './font-lab.js';
 import { ComponentsPanel, VariantsPanel, type PanelHost } from './component-panels.js';
 import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './expert-inspector.js';
 
@@ -152,7 +153,7 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
 
 @Component({
   selector: 'iconforge-expert-dock',
-  imports: [SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel],
+  imports: [SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel, FontLab],
   template: `
     <section class="dock" aria-label="Playground dock">
       <div class="dock-tabs" role="tablist" aria-label="Playground panels" (keydown)="onKeydown($event)">
@@ -180,6 +181,11 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
               <iconforge-variants-panel [icon]="sourceIcon()" [editable]="sourceEditable()" [writable]="sourceEditable()"
                 [editingId]="editingVariantId()" [host]="host()" />
             } @placeholder { <p class="hint">Loading variants…</p> }
+          }
+          @case ('Font') {
+            @defer (on immediate) {
+              <iconforge-font-lab [project]="sourceProject()" [editable]="sourceEditable()" [host]="host()" />
+            } @placeholder { <p class="hint">Loading Font Lab…</p> }
           }
           @case ('SVG') {
             @defer (on immediate) {

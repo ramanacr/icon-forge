@@ -1,6 +1,8 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import type { NodeUpdateOp } from '@iconforge/commands';
-import type { SceneNodeV1, StrokeV1 } from '@iconforge/project-model';
+import type { NodeUpdateOp, PathSegmentEditV1 } from '@iconforge/commands';
+import { quantize, type PathDataV1, type SceneNodeV1, type SegmentV1, type StrokeV1 } from '@iconforge/project-model';
+import { convertSegmentEdits, deleteNodeEdits, insertNodeEdits, movePointEdits, pathAnchors, setClosedEdits, setPointEdits,
+  type PathAnchorView, type PathPointRef } from '@iconforge/editor-core';
 import type { RuleDiagnostic } from '@iconforge/rules';
 import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './expert-inspector.js';
 
@@ -141,6 +143,9 @@ export class ExpertInspector {
 
 const DOCK_TABS = ['SVG', 'Paths', 'Font', 'Preview', 'Validation', 'Recipe'] as const;
 type DockTab = (typeof DOCK_TABS)[number];
+export interface PathEditRequest { edits: PathSegmentEditV1[]; next: PathPointRef | null }
+const PART_LABEL = { anchor: 'Node', in: 'Incoming handle', out: 'Outgoing handle' } as const;
+const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as const;
 
 @Component({
   selector: 'iconforge-expert-dock',
@@ -159,7 +164,53 @@ type DockTab = (typeof DOCK_TABS)[number];
               <ul>@for (item of diagnostics(); track item.code + item.nodeId + item.message) { <li>{{ item.message }}</li> }</ul>
             } @else { <p class="hint">No current rule warnings.</p> }
           }
-          @case ('Paths') { <p class="hint">Select a path layer to edit its nodes.</p> }
+          @case ('Paths') {
+            @if (path(); as data) {
+              <div class="path-editor">
+                <div class="path-nodes" role="group" aria-label="Path nodes" aria-describedby="path-keys">
+                  @for (view of anchors(); track view.subpath + ':' + view.anchor) {
+                    <button type="button" class="path-node" [attr.data-anchor]="view.subpath + ',' + view.anchor"
+                      [attr.aria-pressed]="isChosen(view)" (click)="choose(view)" (keydown)="onNodeKeydown(view, $event)">
+                      {{ data.length > 1 ? 'Subpath ' + (view.subpath + 1) + ' · ' : '' }}Node {{ view.anchor + 1 }} ({{ view.at[0] }}, {{ view.at[1] }})
+                    </button>
+                  }
+                </div>
+                <div class="path-tools">
+                  @if (chosen(); as ref) {
+                    <fieldset class="path-part">
+                      <legend>Edit</legend>
+                      @for (part of parts; track part) {
+                        <label><input type="radio" name="path-part" [value]="part" [checked]="ref.part === part"
+                          [disabled]="!hasPart(part)" (change)="choosePart(part)"> {{ partLabel[part] }}</label>
+                      }
+                    </fieldset>
+                    <div class="numeric-fields">
+                      <label>{{ partLabel[ref.part] }} X <input type="text" inputmode="decimal" autocomplete="off" [value]="point()?.[0]"
+                        [disabled]="!editable()" (change)="setCoordinate(0, $event)" (keydown.enter)="setCoordinate(0, $event)"></label>
+                      <label>{{ partLabel[ref.part] }} Y <input type="text" inputmode="decimal" autocomplete="off" [value]="point()?.[1]"
+                        [disabled]="!editable()" (change)="setCoordinate(1, $event)" (keydown.enter)="setCoordinate(1, $event)"></label>
+                      <label>Segment after this node
+                        <select [disabled]="!editable() || !segmentAfter()" (change)="convert($event)">
+                          @if (!segmentAfter()) { <option value="">None (last node)</option> }
+                          @for (kind of kinds; track kind) {
+                            <option [value]="kind" [selected]="segmentAfter()?.k === kind">{{ segmentLabel[kind] }}</option>
+                          }
+                        </select>
+                      </label>
+                    </div>
+                    <div class="path-actions">
+                      <button type="button" (click)="addNode()" [disabled]="!editable() || !segmentAfter()">Add node after</button>
+                      <button type="button" (click)="deleteNode()" [disabled]="!editable() || nodeCount() < 3">Delete node</button>
+                    </div>
+                  } @else { <p class="hint">Choose a node to edit it.</p> }
+                  <button type="button" (click)="toggleClosed()" [disabled]="!editable()">{{ closed() ? 'Open path' : 'Close path' }}</button>
+                  @if (locked()) { <p class="hint">Unlock this layer to edit its nodes.</p> }
+                  <p class="hint" id="path-keys">On a chosen node: arrow keys move it by 0.5 (Shift: 5), Delete removes it,
+                    Plus adds a node after it. Drag nodes and handles on the canvas; each drag is one undo step.</p>
+                </div>
+              </div>
+            } @else { <p class="hint">Select a path layer to edit its nodes.</p> }
+          }
           @default { <p class="hint">{{ active() }} tools are not available in this version yet.</p> }
         }
       </div>
@@ -167,8 +218,118 @@ type DockTab = (typeof DOCK_TABS)[number];
 })
 export class ExpertDock {
   readonly diagnostics = input<RuleDiagnostic[]>([]);
+  readonly path = input<PathDataV1 | null>(null);
+  readonly point$ = input<PathPointRef | null>(null, { alias: 'point' });
+  readonly editable = input(false);
+  readonly locked = input(false);
+  readonly pathEdit = output<PathEditRequest>();
+  readonly pointChange = output<PathPointRef | null>();
+  readonly failed = output<string>();
   readonly tabs = DOCK_TABS;
+  readonly parts = ['anchor', 'in', 'out'] as const;
+  readonly kinds = ['L', 'Q', 'C'] as const;
+  readonly partLabel = PART_LABEL;
+  readonly segmentLabel = SEGMENT_LABEL;
   readonly active = signal<DockTab>('Paths');
+  readonly anchors = computed(() => { const path = this.path(); return path ? pathAnchors(path) : []; });
+  readonly chosen = computed(() => this.point$());
+  readonly view = computed(() => {
+    const ref = this.chosen();
+    return ref ? this.anchors().find(view => view.subpath === ref.subpath && view.anchor === ref.anchor) ?? null : null;
+  });
+  readonly point = computed(() => {
+    const ref = this.chosen();
+    const view = this.view();
+    return ref && view ? (ref.part === 'anchor' ? view.at : view[ref.part]) ?? null : null;
+  });
+  readonly segmentAfter = computed(() => {
+    const ref = this.chosen();
+    return ref ? this.path()?.[ref.subpath]?.segments[ref.anchor] ?? null : null;
+  });
+  readonly nodeCount = computed(() => {
+    const ref = this.chosen();
+    const subpath = ref ? this.path()?.[ref.subpath] : undefined;
+    return subpath ? subpath.segments.length + 1 : 0;
+  });
+  readonly closed = computed(() => this.path()?.[this.chosen()?.subpath ?? 0]?.closed ?? false);
+
+  isChosen(view: PathAnchorView): boolean {
+    const ref = this.chosen();
+    return Boolean(ref && ref.subpath === view.subpath && ref.anchor === view.anchor);
+  }
+
+  hasPart(part: PathPointRef['part']): boolean { return part === 'anchor' || Boolean(this.view()?.[part]); }
+
+  choose(view: PathAnchorView): void { this.pointChange.emit({ subpath: view.subpath, anchor: view.anchor, part: 'anchor' }); }
+
+  choosePart(part: PathPointRef['part']): void {
+    const ref = this.chosen();
+    if (ref) this.pointChange.emit({ ...ref, part });
+  }
+
+  private edit(build: () => PathSegmentEditV1[], next: PathPointRef | null = this.chosen()): void {
+    if (!this.editable()) return;
+    try {
+      const edits = build();
+      if (edits.length) this.pathEdit.emit({ edits, next });
+    } catch (error) { this.failed.emit(pathMessage(error)); }
+  }
+
+  onNodeKeydown(view: PathAnchorView, event: KeyboardEvent): void {
+    const path = this.path();
+    if (!path) return;
+    if (!this.isChosen(view)) {
+      if (event.key === 'Enter' || event.key === ' ') return;
+      if (!event.key.startsWith('Arrow') && event.key !== 'Delete' && event.key !== 'Backspace' && event.key !== '+') return;
+      this.choose(view);
+    }
+    const ref = this.isChosen(view) ? this.chosen()! : { subpath: view.subpath, anchor: view.anchor, part: 'anchor' as const };
+    const step = event.shiftKey ? 5 : 0.5;
+    const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+    if (delta) { event.preventDefault(); this.edit(() => movePointEdits(path, ref, delta[0]!, delta[1]!), ref); return; }
+    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); this.deleteNode(ref); return; }
+    if (event.key === '+') { event.preventDefault(); this.addNode(ref); }
+  }
+
+  setCoordinate(axis: 0 | 1, event: Event): void {
+    const path = this.path();
+    const ref = this.chosen();
+    const current = this.point();
+    const input = event.target as HTMLInputElement;
+    if (!path || !ref || !current) return;
+    const value = evaluateNumber(input.value);
+    if (value === null) { this.failed.emit('Enter a number or an arithmetic expression'); input.value = String(current[axis]); return; }
+    const at: [number, number] = [current[0], current[1]];
+    at[axis] = quantize(value);
+    if (at[axis] === current[axis]) return;
+    this.edit(() => setPointEdits(path, ref, at));
+  }
+
+  convert(event: Event): void {
+    const path = this.path();
+    const ref = this.chosen();
+    const kind = (event.target as HTMLSelectElement).value as SegmentV1['k'];
+    if (path && ref && (kind === 'L' || kind === 'Q' || kind === 'C')) {
+      this.edit(() => convertSegmentEdits(path, ref.subpath, ref.anchor, kind), { ...ref, part: 'anchor' });
+    }
+  }
+
+  addNode(ref = this.chosen()): void {
+    const path = this.path();
+    if (path && ref) this.edit(() => insertNodeEdits(path, ref.subpath, ref.anchor), { subpath: ref.subpath, anchor: ref.anchor + 1, part: 'anchor' });
+  }
+
+  deleteNode(ref = this.chosen()): void {
+    const path = this.path();
+    if (path && ref) this.edit(() => deleteNodeEdits(path, ref.subpath, ref.anchor),
+      { subpath: ref.subpath, anchor: Math.max(0, ref.anchor - 1), part: 'anchor' });
+  }
+
+  toggleClosed(): void {
+    const path = this.path();
+    const subpath = this.chosen()?.subpath ?? 0;
+    if (path) this.edit(() => setClosedEdits(path, subpath, !this.closed()));
+  }
 
   onKeydown(event: KeyboardEvent): void {
     const index = DOCK_TABS.indexOf(this.active());
@@ -182,4 +343,10 @@ export class ExpertDock {
     const tablist = event.currentTarget as HTMLElement;
     queueMicrotask(() => (tablist.querySelector(`#dock-tab-${DOCK_TABS[next]}`) as HTMLElement | null)?.focus());
   }
+}
+
+function pathMessage(error: unknown): string {
+  const code = error instanceof Error ? error.message : String(error);
+  return code === 'path.node.minimum' ? 'A path needs at least two nodes.'
+    : code === 'path.point.not-found' ? 'That node or handle no longer exists.' : code;
 }

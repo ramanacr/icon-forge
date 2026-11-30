@@ -127,3 +127,61 @@ test('WU-23 numeric inspector edits exact geometry, transform and stroke as jour
   await page.reload();
   await expect(page.locator('svg rect[data-node-id]')).toHaveAttribute('width', '6');
 });
+
+test('WU-24 path nodes and handles drag as one transaction and edit by keyboard in the Paths dock', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await newIcon(page);
+  await page.getByRole('switch', { name: 'Expert mode' }).click();
+  await page.getByRole('button', { name: 'Add path' }).click();
+  const path = page.locator('svg path[data-node-id]');
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 4 12 12L20 20');
+  await expect(page.locator('[data-path-point$=",anchor"]')).toHaveCount(3);
+  await expect(page.locator('[data-path-point$=",in"], [data-path-point$=",out"]')).toHaveCount(2);
+  const journalLength = async () => JSON.parse(await storedRow(page)).journal.length as number;
+  const before = await journalLength();
+
+  // Drag the end node: many preview frames, one journalled command.
+  const end = page.locator('[data-path-point="0,2,anchor"]');
+  const box = (await end.boundingBox())!;
+  const svgBox = (await page.locator('.canvas svg').boundingBox())!;
+  const unit = svgBox.width / 24;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let step = 1; step <= 8; step++) await page.mouse.move(box.x + box.width / 2 - step * unit / 4, box.y + box.height / 2);
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 4 12 12L18 20');
+  expect(await journalLength()).toBe(before);
+  await page.mouse.up();
+  await expect(page.getByText('Saved in browser only')).toBeVisible();
+  await expect.poll(journalLength).toBe(before + 1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 4 12 12L20 20');
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 4 12 12L18 20');
+
+  // Keyboard: choose, nudge, add, convert, delete and close.
+  await page.getByRole('tab', { name: 'Paths' }).click();
+  const node2 = page.getByRole('button', { name: /^Node 2 \(12, 12\)/ });
+  await node2.click();
+  await expect(node2).toHaveAttribute('aria-pressed', 'true');
+  await node2.press('ArrowUp');
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 3.5 12 11.5L18 20');
+  await page.getByRole('button', { name: /^Node 2 \(12, 11.5\)/ }).press('+');
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 3.5 12 11.5L15 15.75L18 20');
+  await expect(page.getByRole('button', { name: /^Node 3 \(15, 15.75\)/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Segment after this node').selectOption('C');
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 3.5 12 11.5L15 15.75C16 17.167 17 18.583 18 20');
+  await page.getByRole('radio', { name: 'Outgoing handle' }).check();
+  await page.getByLabel('Outgoing handle X').fill('17');
+  await page.getByLabel('Outgoing handle X').press('Enter');
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 3.5 12 11.5L15 15.75C17 17.167 17 18.583 18 20');
+  await page.getByRole('button', { name: /^Node 3 / }).press('Delete');
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 3.5 12 11.5C12 11.5 17 18.583 18 20');
+  await page.getByRole('button', { name: 'Close path' }).click();
+  await expect(path).toHaveAttribute('d', /Z$/);
+  await expect(page.getByRole('button', { name: 'Open path' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(path).toHaveAttribute('d', 'M4 20C4 4 12 3.5 12 11.5C12 11.5 17 18.583 18 20');
+  await page.reload();
+  await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', 'M4 20C4 4 12 3.5 12 11.5C12 11.5 17 18.583 18 20');
+});

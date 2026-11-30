@@ -205,3 +205,15 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .dock-panel { padding: var(--space-2) var(--space-3); max-height: 200px; overflow: auto; }
 .dock-panel:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .mode-switch[aria-checked="true"]:hover:not(:disabled) { background: #1d47a8; border-color: #1d47a8; }
+.path-handles { pointer-events: all; }
+.path-handles .path-handle-line { stroke: var(--selection-border); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.path-handles .path-anchor, .path-handles .path-control { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: move; }
+.path-handles .path-control { fill: var(--selection-surface); }
+.path-handles [data-selected="true"] { fill: var(--accent); }
+.path-editor { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: var(--space-3); }
+.path-nodes { display: flex; flex-direction: column; gap: var(--space-1); max-height: 168px; overflow: auto; }
+.path-node[aria-pressed="true"] { border-color: var(--accent); background: var(--selection-surface); }
+.path-tools { display: grid; gap: var(--space-2); align-content: start; }
+.path-part { display: flex; flex-wrap: wrap; gap: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); font-size: 12px; }
+.path-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.mode-switch { transition: none; }

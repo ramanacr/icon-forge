@@ -195,6 +195,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             <button type="button" (click)="runAddLine()" [disabled]="!canEdit() || !hasIcon()">Add line</button>
             <button type="button" (click)="runAddPolygon()" [disabled]="!canEdit() || !hasIcon()">Add polygon</button>
             <button type="button" (click)="runAddPolyline()" [disabled]="!canEdit() || !hasIcon()">Add polyline</button>
+            @if (expert()) { <button type="button" (click)="runAddPath()" [disabled]="!canEdit() || !hasIcon()">Add path</button> }
             <button type="button" (click)="runMoveRight()" [disabled]="!canEdit() || !selected()">Move right</button>
             <button type="button" (click)="runUndo()" [disabled]="!canEdit()">Undo</button>
             <button type="button" (click)="runRedo()" [disabled]="!canEdit()">Redo</button>
@@ -528,6 +529,8 @@ export class App implements OnInit, OnDestroy {
   readonly licenceSummary = (plan: ExportPlan): string => licenceImpactSummary(plan.licence);
   private workspace!: BrowserWorkspace;
   private renderIconSvg!: typeof import('@iconforge/editor-core')['renderIconSvg'];
+  private editorCore!: typeof import('@iconforge/editor-core');
+  private pathFrame: { pointerId: number; startX: number; startY: number; inverse: DOMMatrix; tolerance: number } | null = null;
   private readonly phoneMedia = window.matchMedia('(max-width: 600px) and (pointer: coarse)');
   private readonly onPhoneMediaChange = (): void => {
     this.previewOnly.set(this.phoneMedia.matches);
@@ -631,9 +634,11 @@ export class App implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     try {
       await assertBrowserCapabilities();
-      const [{ BrowserWorkspace }, { renderIconSvg }] = await Promise.all([
+      const [{ BrowserWorkspace }, editorCore] = await Promise.all([
         import('./workspace.js'), import('@iconforge/editor-core'),
       ]);
+      const { renderIconSvg } = editorCore;
+      this.editorCore = editorCore;
       this.workspace = new BrowserWorkspace();
       this.workspace.onChanged = () => this.refresh();
       this.renderIconSvg = renderIconSvg;
@@ -724,20 +729,36 @@ export class App implements OnInit, OnDestroy {
     this.error.set(this.workspace.error);
     this.refreshOverview(project);
     this.refreshSizePreview(project, icon);
+    this.renderCanvas();
+  }
+
+  private renderCanvas(): void {
+    const project = this.workspace.project;
+    const icon = this.workspace.icon;
     const host = this.canvas?.nativeElement;
-    if (host) {
-      host.replaceChildren();
-      if (project && icon) {
-        const svg = this.renderIconSvg(document, project, icon,
-          this.workspace.preview ? { preview: this.workspace.preview } : {});
-        svg.setAttribute('aria-label', `${icon.name} drawing`);
-        if (this.showGrid()) this.addGuides(svg, project.designSystem.safeArea, icon.viewBox);
-        for (const id of this.workspace.selection.snapshot.nodeIds) {
-          svg.querySelector(`[data-node-id="${id}"]`)?.setAttribute('data-selected', 'true');
-        }
-        host.append(svg);
-      }
+    if (!host) return;
+    host.replaceChildren();
+    if (!project || !icon) return;
+    const options: Parameters<App['renderIconSvg']>[3] = {};
+    if (this.workspace.preview) options.preview = this.workspace.preview;
+    if (this.workspace.pathPreview) options.pathPreview = this.workspace.pathPreview;
+    const svg = this.renderIconSvg(document, project, icon, options);
+    svg.setAttribute('aria-label', `${icon.name} drawing`);
+    if (this.showGrid()) this.addGuides(svg, project.designSystem.safeArea, icon.viewBox);
+    for (const id of this.workspace.selection.snapshot.nodeIds) {
+      svg.querySelector(`[data-node-id="${id}"]`)?.setAttribute('data-selected', 'true');
     }
+    const pathNode = this.expert() ? this.workspace.selectedPath : null;
+    const rendered = pathNode && svg.querySelector(`[data-node-id="${pathNode.id}"]`);
+    if (pathNode && rendered) {
+      // Node handles share the path's coordinate system: same parent, same transform.
+      const handles = this.editorCore.renderPathHandles(document, this.workspace.pathPreview?.path ?? pathNode.path,
+        this.workspace.currentPathPoint, Math.max(icon.viewBox[2], icon.viewBox[3]) / 24);
+      const transform = rendered.getAttribute('transform');
+      if (transform) handles.setAttribute('transform', transform);
+      rendered.after(handles);
+    }
+    host.append(svg);
   }
 
   private refreshFileReminder(): void {
@@ -1163,6 +1184,11 @@ export class App implements OnInit, OnDestroy {
       inspector.instance.apply.subscribe(ops => this.applyExpert(ops));
       inspector.instance.failed.subscribe(message => this.error.set(message));
       const dock = this.expertDockHost.createComponent(ExpertDock);
+      dock.instance.pointChange.subscribe(ref => { this.workspace.selectPathPoint(ref); this.refresh(); });
+      dock.instance.pathEdit.subscribe(request => {
+        if (this.expertEditable() && !this.busy()) void this.run(() => this.workspace.editSelectedPath(request.edits, request.next));
+      });
+      dock.instance.failed.subscribe(message => this.error.set(message));
       this.expertPanels = { inspector, dock };
       this.updateExpertPanels();
     }, error => { this.expertLoading = false; this.error.set(this.message(error)); });
@@ -1175,6 +1201,11 @@ export class App implements OnInit, OnDestroy {
     panels.inspector.setInput('editable', this.expertEditable());
     panels.inspector.setInput('busy', this.busy());
     panels.dock.setInput('diagnostics', this.ruleDiagnostics());
+    const path = this.workspace.selectedPath;
+    panels.dock.setInput('path', path?.path ?? null);
+    panels.dock.setInput('point', path ? this.workspace.currentPathPoint : null);
+    panels.dock.setInput('editable', Boolean(path) && this.expertEditable());
+    panels.dock.setInput('locked', Boolean(path?.locked));
   }
 
   applyExpert(ops: NodeUpdateOp[]): void {
@@ -1183,6 +1214,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   toggleGrid(): void { this.showGrid.update(value => !value); this.refresh(); }
+  runAddPath(): void { void this.run(() => this.workspace.addPath()); }
   runMoveRight(): void { void this.run(() => this.workspace.moveRight()); }
   runUndo(): void { void this.run(() => this.workspace.undo()); }
   runRedo(): void { void this.run(() => this.workspace.redo()); }
@@ -1335,6 +1367,22 @@ export class App implements OnInit, OnDestroy {
     if (event.button !== 0 || !this.canEdit()) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
+    const pointElement = this.expert() ? target.closest('[data-path-point]') : null;
+    const ref = pointElement ? this.editorCore.parsePathPointRef(pointElement.getAttribute('data-path-point')) : null;
+    const handles = pointElement?.closest('g.path-handles');
+    if (ref && handles instanceof SVGGraphicsElement) {
+      const matrix = handles.getScreenCTM();
+      if (!matrix) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.workspace.beginPathDrag(ref);
+      this.canvas!.nativeElement.setPointerCapture(event.pointerId);
+      const inverse = matrix.inverse();
+      this.pathFrame = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, inverse,
+        tolerance: 6 * Math.hypot(inverse.a, inverse.b) };
+      this.refresh();
+      return;
+    }
     const nodeId = target.closest('[data-node-id]')?.getAttribute('data-node-id');
     if (nodeId && event.shiftKey) {
       event.preventDefault();
@@ -1364,6 +1412,15 @@ export class App implements OnInit, OnDestroy {
   }
 
   onPointerMove(event: PointerEvent): void {
+    const pathFrame = this.pathFrame;
+    if (pathFrame && pathFrame.pointerId === event.pointerId) {
+      const { inverse } = pathFrame;
+      const ddx = event.clientX - pathFrame.startX;
+      const ddy = event.clientY - pathFrame.startY;
+      this.workspace.updatePathDrag(inverse.a * ddx + inverse.c * ddy, inverse.b * ddx + inverse.d * ddy, pathFrame.tolerance);
+      this.renderCanvas();
+      return;
+    }
     const frame = this.dragFrame;
     if (!frame || frame.pointerId !== event.pointerId) return;
     const start = performance.now();
@@ -1380,6 +1437,12 @@ export class App implements OnInit, OnDestroy {
   }
 
   onPointerUp(event: PointerEvent): void {
+    if (this.pathFrame && this.pathFrame.pointerId === event.pointerId) {
+      this.pathFrame = null;
+      if (this.canvas?.nativeElement.hasPointerCapture(event.pointerId)) this.canvas.nativeElement.releasePointerCapture(event.pointerId);
+      void this.run(() => this.workspace.finishPathDrag());
+      return;
+    }
     if (!this.dragFrame || this.dragFrame.pointerId !== event.pointerId) return;
     this.dragFrame = null;
     if (this.canvas?.nativeElement.hasPointerCapture(event.pointerId)) {
@@ -1389,6 +1452,12 @@ export class App implements OnInit, OnDestroy {
   }
 
   onPointerCancel(event: PointerEvent): void {
+    if (this.pathFrame && this.pathFrame.pointerId === event.pointerId) {
+      this.pathFrame = null;
+      this.workspace.cancelPathDrag();
+      this.refresh();
+      return;
+    }
     if (!this.dragFrame || this.dragFrame.pointerId !== event.pointerId) return;
     this.dragFrame = null;
     this.workspace.cancelDrag();

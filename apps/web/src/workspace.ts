@@ -1,7 +1,7 @@
 import { ProjectDispatcher } from '@iconforge/application';
-import { defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type StyleChange } from '@iconforge/commands';
+import { defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
-import { SelectionModel, TransformGesture } from '@iconforge/editor-core';
+import { PathEditGesture, SelectionModel, TransformGesture, movePointEdits, pathPoint, type PathPointRef } from '@iconforge/editor-core';
 import { gridGuides, nodeGeometryBounds, snapPointToGrid } from '@iconforge/geometry';
 import { prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
@@ -75,6 +75,9 @@ export class BrowserWorkspace {
   private compaction: Promise<void> | null = null;
   private idleCompaction: ReturnType<typeof setTimeout> | null = null;
   private drag: TransformGesture | null = null;
+  private pathDrag: { gesture: PathEditGesture; ref: PathPointRef } | null = null;
+  /** The node or handle chosen in Expert path editing; cleared when the selected path changes shape or identity. */
+  pathPoint: PathPointRef | null = null;
   private recovery: { kind: 'journal' | 'checkpoint'; projectId: string; storedRevision: number; validLength: number } | null = null;
   readonly selection = new SelectionModel();
   currentIconId: string | null = null;
@@ -101,6 +104,11 @@ export class BrowserWorkspace {
       || this.project.revision !== this.fileSavedRevision));
   }
   get preview() { return this.drag?.preview; }
+  get pathPreview() { return this.pathDrag?.gesture.preview; }
+  get selectedPath(): Extract<SceneNodeV1, { type: 'path' }> | null {
+    const node = this.selectedNode;
+    return node?.type === 'path' ? node : null;
+  }
   get needsRecovery(): boolean { return this.recovery !== null; }
   get checkpointRecovery(): boolean { return this.recovery?.kind === 'checkpoint'; }
   get guides() { return this.icon ? gridGuides(this.icon.viewBox, [1, 1]) : null; }
@@ -742,6 +750,7 @@ export class BrowserWorkspace {
   }
 
   select(nodeId: string, toggle = false): void {
+    this.pathPoint = null;
     const project = this.project;
     const icon = this.icon;
     if (project && icon) {
@@ -850,6 +859,73 @@ export class BrowserWorkspace {
     await this.persist({ ...this.base(project.id), type: 'node.update', payload: { iconId: icon.id, nodeId: node.id, ops } });
   }
 
+  async addPath(): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    if (!project || !icon) throw new TypeError('Add an icon first');
+    const size = project.designSystem.grid.width;
+    const a = Math.round(size / 6);
+    const b = size - a;
+    const mid = size / 2;
+    const node: SceneNodeV1 = { id: uuidV7(), type: 'path', visible: true, locked: false, fillRule: 'nonzero',
+      path: [{ start: [a, b], closed: false, segments: [{ k: 'C', c1: [a, a], c2: [mid, a], to: [mid, mid] },
+        { k: 'L', to: [b, b] }] }],
+      stroke: { paint: { kind: 'token', token: project.designSystem.defaultPaintToken }, ...project.designSystem.stroke } };
+    await this.persist({ ...this.base(project.id), type: 'node.add',
+      payload: { iconId: icon.id, index: icon.nodes.length, node } });
+    this.selection.replace(this.project!, icon.id, [node.id]);
+    this.pathPoint = null;
+  }
+
+  /** The chosen path point if it still exists (undo or another edit may have removed it). */
+  get currentPathPoint(): PathPointRef | null {
+    const node = this.selectedPath;
+    const ref = this.pathPoint;
+    if (!node || !ref) return null;
+    try { pathPoint(node.path, ref); return ref; } catch { return null; }
+  }
+
+  selectPathPoint(ref: PathPointRef | null): void { this.pathPoint = ref ? { ...ref } : null; }
+
+  /** One journalled `path.editSegments` for the selected path (keyboard and dock actions). */
+  async editSelectedPath(edits: PathSegmentEditV1[], next: PathPointRef | null = this.pathPoint): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    const node = this.selectedPath;
+    if (!project || !icon || !node) throw new TypeError('Select one path layer');
+    if (node.locked) throw new TypeError('Unlock the layer to edit its nodes');
+    if (!edits.length) return;
+    await this.persist({ ...this.base(project.id), type: 'path.editSegments', payload: { iconId: icon.id, nodeId: node.id, edits } });
+    this.pathPoint = next;
+  }
+
+  beginPathDrag(ref: PathPointRef): void {
+    const project = this.project;
+    const icon = this.icon;
+    const node = this.selectedPath;
+    if (!project || !icon || !node || node.locked || !this.writable) return;
+    this.pathPoint = { ...ref };
+    this.pathDrag = { ref: { ...ref }, gesture: new PathEditGesture(this.dispatcher, { ...this.base(project.id),
+      iconId: icon.id, nodeId: node.id }) };
+  }
+
+  /** `dx`/`dy` are in the path's local units from the drag start; points snap to the 0.5 grid within `tolerance`. */
+  updatePathDrag(dx: number, dy: number, tolerance: number): void {
+    const drag = this.pathDrag;
+    if (!drag) return;
+    const snapped = snapPointToGrid([dx, dy], [0.5, 0.5], [0, 0], tolerance).point;
+    drag.gesture.update(movePointEdits(drag.gesture.basePath, drag.ref, quantize(snapped[0]), quantize(snapped[1])));
+  }
+
+  cancelPathDrag(): void { this.pathDrag?.gesture.cancel(); this.pathDrag = null; }
+
+  async finishPathDrag(): Promise<void> {
+    const drag = this.pathDrag;
+    this.pathDrag = null;
+    const id = this.project?.id;
+    if (drag && id) await this.commitGesture(drag.gesture, id);
+  }
+
   beginDrag(nodeId: string): void {
     const project = this.project;
     const icon = this.icon;
@@ -868,7 +944,7 @@ export class BrowserWorkspace {
 
   cancelDrag(): void { this.drag?.cancel(); this.drag = null; }
 
-  private async commitGesture(gesture: TransformGesture, projectId: string): Promise<void> {
+  private async commitGesture(gesture: TransformGesture | PathEditGesture, projectId: string): Promise<void> {
     if (this.idleCompaction) clearTimeout(this.idleCompaction);
     this.idleCompaction = null;
     const before = this.dispatcher.revision;

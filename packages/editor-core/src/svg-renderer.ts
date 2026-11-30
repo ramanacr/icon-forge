@@ -4,9 +4,11 @@ import {
 } from '@iconforge/project-model';
 import { SelectionModel } from './selection.js';
 import type { TransformPreview } from './transform-gesture.js';
+import { pathAnchors, type PathEditPreview, type PathPointRef } from './path-editing.js';
+import type { PathDataV1 } from '@iconforge/project-model';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-export interface RenderIconOptions { variantId?: string; theme?: 'light' | 'dark'; preview?: TransformPreview }
+export interface RenderIconOptions { variantId?: string; theme?: 'light' | 'dark'; preview?: TransformPreview; pathPreview?: PathEditPreview }
 
 /** Build an interactive SVG DOM tree directly from the validated model. */
 export function renderIconSvg(document: Document, input: ProjectV1, iconInput: IconV1,
@@ -21,6 +23,10 @@ export function renderIconSvg(document: Document, input: ProjectV1, iconInput: I
       throw new TypeError('renderer.preview.invalid');
     }
     new SelectionModel().replace(project, icon.id, preview.nodeIds);
+  }
+  const pathPreview = options.pathPreview;
+  if (pathPreview && (pathPreview.iconId !== icon.id || pathPreview.revision !== project.revision)) {
+    throw new TypeError('renderer.preview.invalid');
   }
   const previewIds = new Set(preview?.nodeIds ?? []);
   const baseNodeIds = new Set<string>();
@@ -88,7 +94,7 @@ export function renderIconSvg(document: Document, input: ProjectV1, iconInput: I
     if ('fill' in node) target.setAttribute('fill', node.fill ? paint(node.fill) : 'none');
     if ('stroke' in node && node.stroke) applyStroke(target, node.stroke);
     if (node.type === 'path') {
-      target.setAttribute('d', pathData(node.path));
+      target.setAttribute('d', pathData(selectable && pathPreview?.nodeId === node.id ? pathPreview.path : node.path));
       target.setAttribute('fill-rule', node.fillRule);
     } else if (node.type === 'rect') {
       for (const key of ['x', 'y', 'width', 'height', 'rx', 'ry'] as const) target.setAttribute(key, n(node[key]));
@@ -120,4 +126,53 @@ export function renderIconSvg(document: Document, input: ProjectV1, iconInput: I
     if (rendered) svg.appendChild(rendered);
   }
   return svg;
+}
+
+/**
+ * Editor-only node and handle overlay for one path, in the path's own coordinates (place it next to the rendered path
+ * with the same transform). Presentational: keyboard access to the same points is the Paths dock.
+ */
+export function renderPathHandles(document: Document, path: PathDataV1, selected: PathPointRef | null,
+  unit: number): SVGGElement {
+  const element = <K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[K] => document.createElementNS(SVG_NS, tag);
+  const n = canonicalNumber;
+  const group = element('g');
+  group.setAttribute('class', 'path-handles');
+  group.setAttribute('aria-hidden', 'true');
+  const size = unit * 0.9;
+  const point = (ref: PathPointRef, at: [number, number], anchor: [number, number] | null): void => {
+    if (anchor) {
+      const line = element('line');
+      line.setAttribute('x1', n(anchor[0])); line.setAttribute('y1', n(anchor[1]));
+      line.setAttribute('x2', n(at[0])); line.setAttribute('y2', n(at[1]));
+      line.setAttribute('class', 'path-handle-line');
+      group.appendChild(line);
+    }
+    let shape: SVGElement;
+    if (ref.part === 'anchor') {
+      shape = element('rect');
+      shape.setAttribute('x', n(at[0] - size / 2)); shape.setAttribute('y', n(at[1] - size / 2));
+      shape.setAttribute('width', n(size)); shape.setAttribute('height', n(size));
+    } else {
+      shape = element('circle');
+      shape.setAttribute('cx', n(at[0])); shape.setAttribute('cy', n(at[1])); shape.setAttribute('r', n(size / 2));
+    }
+    shape.setAttribute('class', ref.part === 'anchor' ? 'path-anchor' : 'path-control');
+    shape.setAttribute('data-path-point', `${ref.subpath},${ref.anchor},${ref.part}`);
+    if (selected && selected.subpath === ref.subpath && selected.anchor === ref.anchor && selected.part === ref.part) {
+      shape.setAttribute('data-selected', 'true');
+    }
+    group.appendChild(shape);
+  };
+  for (const view of pathAnchors(path)) {
+    if (view.in) point({ subpath: view.subpath, anchor: view.anchor, part: 'in' }, view.in, view.at);
+    if (view.out) point({ subpath: view.subpath, anchor: view.anchor, part: 'out' }, view.out, view.at);
+  }
+  for (const view of pathAnchors(path)) point({ subpath: view.subpath, anchor: view.anchor, part: 'anchor' }, view.at, null);
+  return group;
+}
+
+export function parsePathPointRef(value: string | null): PathPointRef | null {
+  const match = value ? /^(\d+),(\d+),(anchor|in|out)$/.exec(value) : null;
+  return match ? { subpath: Number(match[1]), anchor: Number(match[2]), part: match[3] as PathPointRef['part'] } : null;
 }

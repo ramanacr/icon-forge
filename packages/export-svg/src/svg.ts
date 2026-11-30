@@ -10,6 +10,8 @@ export interface SvgSerializeOptions {
   metadata: boolean;
   theme?: 'light' | 'dark';
   variantId?: string;
+  /** Live SVG editor only: write each node's id as `data-if-id`. Never set by compiler output (hints are stripped in export). */
+  idHints?: boolean;
 }
 
 function escapeXml(value: string): string {
@@ -38,7 +40,7 @@ export function serializeIconSvg(projectInput: ProjectV1, iconInput: IconV1, opt
     + (value.dash ? attr('stroke-dasharray', value.dash.map(dash => number(dash)).join(' ')) : '');
   const drawing = (node: SceneNodeV1): string => {
     if (!node.visible) return '';
-    const shared = (node.transform ? attr('transform', `matrix(${node.transform.map((part, index) => number(part, index < 4 ? 6 : options.precision)).join(' ')})`) : '')
+    const shared = (options.idHints ? attr('data-if-id', node.id) : '') + (node.transform ? attr('transform', `matrix(${node.transform.map((part, index) => number(part, index < 4 ? 6 : options.precision)).join(' ')})`) : '')
       + (node.opacity === undefined ? '' : attr('opacity', number(node.opacity)));
     if (node.type === 'group') return `<g${shared}>${node.children.map(drawing).join('')}</g>`;
     if (node.type === 'instance') {
@@ -91,4 +93,13 @@ function pathData(subpath: SubpathV1, precision: number, number: (value: number,
     else result += `C${pair(segment.c1)} ${pair(segment.c2)} ${pair(segment.to)}`;
   }
   return result + (subpath.closed ? 'Z' : '');
+}
+
+/**
+ * Text for the Expert live SVG editor: full-precision, token paints, one `data-if-id` hint per node, and no
+ * accessibility markup (title, role, aria-hidden), which the importer rejects as content and the icon record owns.
+ */
+export function serializeIconSource(project: ProjectV1, icon: IconV1): string {
+  return serializeIconSvg(project, icon, { precision: 3, sizeAttrs: false, paintMode: 'tokens', metadata: false, idHints: true })
+    .replace(/<title>[^<]*<\/title>/, '').replace(' aria-hidden="true"', '').replace(' role="img"', '');
 }

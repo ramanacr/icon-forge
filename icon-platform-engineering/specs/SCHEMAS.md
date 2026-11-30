@@ -223,9 +223,9 @@ Handler contract: `(project: ProjectV1, cmd: CommandEnvelope) → { project, pat
 | `selection.transform` | `{ iconId, nodeIds, matrix }` | Matrix is pre-computed and quantized by the adapter. |
 | `selection.transformMany` | `{ iconId, transforms: { nodeId, matrix }[] }` | Distinct pre-computed, quantized matrices for non-overlapping nodes; one reversible layout edit. |
 | `path.editSegments` | `{ iconId, nodeId, edits }` | Node editing in Expert Mode. |
-| `node.boolean` | `{ iconId, nodeIds, op: "union"\|"subtract"\|"intersect"\|"exclude", resultId }` | Inputs must be closed and stroke-free; else `boolean.invalid-input`. |
-| `node.outlineStroke` | `{ iconId, nodeIds, resultIds }` | Uses `IOutlineEngine` (ADR-022). |
-| `source.replaceIcon` | `{ iconId, source, idHints }` | Live SVG editor; ID-preserving reconciliation. |
+| `node.boolean` | `{ iconId, nodeIds, op: "union"\|"subtract"\|"intersect"\|"exclude", resultId, result }` | Inputs must be closed and stroke-free; else `boolean.invalid-input`. `result` is the quantized engine output, so replay never depends on an engine version. |
+| `node.outlineStroke` | `{ iconId, nodeIds, resultIds, results }` | Uses `IOutlineEngine` (ADR-022); `results[i]` is the engine output for `nodeIds[i]`. Dashed strokes are rejected. |
+| `source.replaceIcon` | `{ iconId, source, idHints, viewBox, nodes }` | Live SVG editor; ID-preserving reconciliation. `nodes` and `viewBox` are the importer's reconciled result; `idHints` lists the kept node ids. |
 | `variant.add` / `variant.update` / `variant.remove` | | |
 | `component.add` / `component.update` / `component.remove` / `component.instantiate` | instantiate: `{ iconId, parentId?, index, nodeId, componentId, arguments, transform? }` | Instantiate inserts one instance node; unknown components or argument names are rejected. |
 | `set.applyStyle` | `{ iconIds, changes: StyleChange[] }` | The batch command. Expected to be run with `dryRun: true` first by every UI. |

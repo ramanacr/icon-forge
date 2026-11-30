@@ -15,6 +15,11 @@ export interface CanonicalizeOptions {
   nextNodeId(): UUID;
   /** Accept `var(--if-<token>)` paints as design tokens (compiler export self-check only). */
   tokenPaint?: boolean;
+  /**
+   * Live SVG editor reconciliation: an element's `data-if-id` becomes its node id when it is listed here and not yet
+   * used in this import. Any other value (unknown, repeated, copied from elsewhere) is ignored and gets a fresh id.
+   */
+  hintIds?: ReadonlySet<UUID> | undefined;
   /** Boolean engine for `clipPath` flattening; without one, any clip is rejected. */
   geometry?: IGeometryEngine | undefined;
 }
@@ -39,7 +44,7 @@ interface Style {
 
 const COMMON = ['id', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
   'stroke-miterlimit', 'stroke-dasharray', 'fill-opacity', 'stroke-opacity', 'opacity', 'transform', 'fill-rule',
-  'clip-path', 'clip-rule'];
+  'clip-path', 'clip-rule', 'data-if-id'];
 const CLIP_SHAPES = new Set(['rect', 'circle', 'ellipse', 'polygon', 'polyline', 'path']);
 const GEOMETRY: Record<string, string[]> = {
   svg: ['viewBox', 'width', 'height', 'x', 'y', 'preserveAspectRatio'], g: [],
@@ -237,6 +242,7 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     stroke: { kind: 'none' }, strokeOpacity: 1,
     fillRule: 'nonzero', strokeWidth: 1, cap: 'butt', join: 'miter', miterLimit: 4 };
   let arcConverted = false;
+  const usedHints = new Set<UUID>();
   // Clip bookkeeping for the flattening pass: source element and referenced clip id per scene node.
   const sourceOf = new WeakMap<SceneNodeV1, SvgElement>();
   const clipOf = new Map<SceneNodeV1, string>();
@@ -275,7 +281,10 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     }
     const style = styled(inherited, element.attributes, viewport.diagonal, options.tokenPaint);
     const matrix = transform(element.attributes.transform);
-    const base = { id: options.nextNodeId(), visible: true, locked: false,
+    const hint = element.attributes['data-if-id'];
+    const hinted = hint !== undefined && options.hintIds?.has(hint) && !usedHints.has(hint) ? hint : undefined;
+    if (hinted !== undefined) usedHints.add(hinted);
+    const base = { id: hinted ?? options.nextNodeId(), visible: true, locked: false,
       ...(element.attributes.id ? { name: element.attributes.id } : {}),
       ...(element.attributes.opacity === undefined ? {} : { opacity: num(element.attributes.opacity) }),
       ...(matrix ? { transform: matrix } : {}) };

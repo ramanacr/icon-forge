@@ -67,7 +67,14 @@ const outlineBytes = compressedBytes(outlineScripts) + outlineWasm;
 process.stdout.write(`Outline worker + WASM: ${(outlineBytes / 1024).toFixed(2)} KiB gzip / 250 KiB budget\n`);
 if (outlineBytes > 250 * 1024) throw new Error('Outline worker and WASM exceed their compressed budget');
 if (scripts.some(file => /outline\.wasm-unavailable|outline_json/.test(readFileSync(resolve(root, file), 'utf8')))) throw new Error('Outline worker code leaked into the shell');
-const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file));
+// WU-27: the live SVG editor (component, source helpers, reconciliation) is its own deferred chunk, loaded when the SVG tab opens.
+const sourceEditors = lazyFiles.filter(file => !paperScripts.includes(file) && readFileSync(resolve(root, file), 'utf8').includes('svg-source-status'));
+if (sourceEditors.length !== 1) throw new Error(`Expected exactly one SVG editor chunk, found ${sourceEditors.length}`);
+const sourceBytes = compressedBytes(sourceEditors);
+process.stdout.write(`SVG source editor lazy JS: ${(sourceBytes / 1024).toFixed(2)} KiB gzip / 40 KiB budget\n`);
+if (sourceBytes > 40 * 1024) throw new Error('SVG source editor chunk exceeds its compressed budget');
+if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes('svg-source-status'))) throw new Error('SVG editor leaked into the shell');
+const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);
 if (lazyBytes > 350 * 1024) throw new Error('Editor lazy JS exceeds its compressed budget');

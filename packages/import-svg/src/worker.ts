@@ -20,10 +20,37 @@ function referencesClip(node: SvgElement): boolean {
   return (node.attributes['clip-path'] ?? 'none').trim() !== 'none' || node.children.some(referencesClip);
 }
 
+/** Live SVG editor source limit: the journalled `source.replaceIcon` text is capped (see commands `MAX_SOURCE_BYTES`). */
+const MAX_EDITOR_SOURCE = 256 * 1024;
+
 self.addEventListener('message', async (event: MessageEvent<{ kind?: string; source?: unknown;
-  limits?: Partial<ImportLimits>; bytes?: unknown; iconId?: string; provenanceId?: string; name?: string }>) => {
+  limits?: Partial<ImportLimits>; bytes?: unknown; iconId?: string; provenanceId?: string; name?: string; hintIds?: unknown }>) => {
   const start = performance.now();
   try {
+    if (event.data?.kind === 'source') {
+      // Live SVG editor: same hardened pipeline as import; text is data only and never reaches the DOM.
+      const { source, hintIds, iconId, provenanceId } = event.data;
+      if (typeof source !== 'string' || source.length > MAX_EDITOR_SOURCE || typeof iconId !== 'string'
+        || typeof provenanceId !== 'string' || !Array.isArray(hintIds)
+        || hintIds.some(id => typeof id !== 'string')) throw new TypeError('import.source-invalid');
+      const ast = parseSvgAst(source);
+      const geometry = referencesClip(ast)
+        ? new (await import('@iconforge/geometry-paper')).PaperGeometryEngine() : undefined;
+      const known = new Set<string>(hintIds as string[]);
+      const canonical = canonicalizeSvgAst(ast, { iconId, provenanceId, name: 'source', nextNodeId: uuidV7,
+        tokenPaint: true, hintIds: known, geometry });
+      const kept: string[] = [];
+      const walk = (nodes: typeof canonical.icon.nodes): void => {
+        for (const node of nodes) {
+          if (known.has(node.id)) kept.push(node.id);
+          if (node.type === 'group') walk(node.children);
+        }
+      };
+      walk(canonical.icon.nodes);
+      self.postMessage({ ok: true, result: { viewBox: canonical.icon.viewBox, nodes: canonical.icon.nodes,
+        diagnostics: canonical.diagnostics, idHints: kept }, parseMs: performance.now() - start });
+      return;
+    }
     if (event.data?.kind === 'prepare') {
       if (!(event.data.bytes instanceof Uint8Array) || event.data.bytes.length > 2 * 1024 * 1024
         || typeof event.data.iconId !== 'string' || typeof event.data.provenanceId !== 'string'

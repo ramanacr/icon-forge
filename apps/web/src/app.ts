@@ -1201,6 +1201,9 @@ export class App implements OnInit, OnDestroy {
       dock.instance.pathEdit.subscribe(request => {
         if (this.expertEditable() && !this.busy()) void this.run(() => this.workspace.editSelectedPath(request.edits, request.next));
       });
+      dock.instance.sourceApply.subscribe(request => {
+        if (this.workspace.writable && !this.workspace.needsRecovery && !this.busy()) void this.run(() => this.workspace.replaceIconSource(request));
+      });
       dock.instance.failed.subscribe(message => this.error.set(message));
       this.expertPanels = { inspector, dock };
       this.updateExpertPanels();
@@ -1219,6 +1222,9 @@ export class App implements OnInit, OnDestroy {
     panels.dock.setInput('point', path ? this.workspace.currentPathPoint : null);
     panels.dock.setInput('editable', Boolean(path) && this.expertEditable());
     panels.dock.setInput('locked', Boolean(path?.locked));
+    panels.dock.setInput('sourceProject', this.workspace.project);
+    panels.dock.setInput('sourceIcon', this.workspace.icon);
+    panels.dock.setInput('sourceEditable', this.workspace.writable && !this.workspace.needsRecovery && !this.previewOnly() && !this.busy());
   }
 
   applyExpert(ops: NodeUpdateOp[]): void {

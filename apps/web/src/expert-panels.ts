@@ -4,6 +4,8 @@ import { quantize, type PathDataV1, type SceneNodeV1, type SegmentV1, type Strok
 import { convertSegmentEdits, deleteNodeEdits, insertNodeEdits, movePointEdits, pathAnchors, setClosedEdits, setPointEdits,
   type PathAnchorView, type PathPointRef } from '@iconforge/editor-core';
 import type { RuleDiagnostic } from '@iconforge/rules';
+import type { IconV1, ProjectV1 } from '@iconforge/project-model';
+import { SvgEditor, type SourceApply } from './svg-editor.js';
 import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './expert-inspector.js';
 
 /**
@@ -149,6 +151,7 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
 
 @Component({
   selector: 'iconforge-expert-dock',
+  imports: [SvgEditor],
   template: `
     <section class="dock" aria-label="Playground dock">
       <div class="dock-tabs" role="tablist" aria-label="Playground panels" (keydown)="onKeydown($event)">
@@ -163,6 +166,11 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
             @if (diagnostics().length) {
               <ul>@for (item of diagnostics(); track item.code + item.nodeId + item.message) { <li>{{ item.message }}</li> }</ul>
             } @else { <p class="hint">No current rule warnings.</p> }
+          }
+          @case ('SVG') {
+            @defer (on immediate) {
+              <iconforge-svg-editor [project]="sourceProject()" [icon]="sourceIcon()" [editable]="sourceEditable()" (apply)="sourceApply.emit($event)" />
+            } @placeholder { <p class="hint">Loading the SVG editor…</p> }
           }
           @case ('Paths') {
             @if (path(); as data) {
@@ -222,6 +230,10 @@ export class ExpertDock {
   readonly point$ = input<PathPointRef | null>(null, { alias: 'point' });
   readonly editable = input(false);
   readonly locked = input(false);
+  readonly sourceProject = input<ProjectV1 | null>(null);
+  readonly sourceIcon = input<IconV1 | null>(null);
+  readonly sourceEditable = input(false);
+  readonly sourceApply = output<SourceApply>();
   readonly pathEdit = output<PathEditRequest>();
   readonly pointChange = output<PathPointRef | null>();
   readonly failed = output<string>();

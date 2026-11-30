@@ -937,6 +937,15 @@ export class BrowserWorkspace {
     this.pathPoint = null;
   }
 
+  /** Live SVG editor apply: one `source.replaceIcon` with the importer's reconciled scene; invalid input never gets here. */
+  async replaceIconSource(payload: { source: string; idHints: string[]; viewBox: IconV1['viewBox']; nodes: SceneNodeV1[] }): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    if (!project || !icon) throw new TypeError('Select an icon first');
+    await this.persist({ ...this.base(project.id), type: 'source.replaceIcon', payload: { iconId: icon.id, ...payload } });
+    this.pathPoint = null;
+  }
+
   async addPath(): Promise<void> {
     const project = this.project;
     const icon = this.icon;

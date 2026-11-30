@@ -247,3 +247,46 @@ test('WU-26 Outline stroke expands strokes through the WASM engine as one undoab
   await expect(page.locator('svg line[data-node-id]')).toHaveCount(1);
   await expect(page.locator('svg path[data-node-id]')).toHaveCount(0);
 });
+
+test('WU-27 live SVG editor validates in the importer worker and applies one undoable source.replaceIcon with ids preserved', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await newIcon(page);
+  await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await page.getByRole('button', { name: 'Add ellipse' }).click();
+  await page.getByRole('switch', { name: 'Expert mode' }).click();
+  await page.getByRole('tab', { name: 'SVG' }).click();
+  const source = page.getByRole('textbox', { name: 'SVG source' });
+  await expect(source).toBeVisible();
+  const text = await source.inputValue();
+  expect(text.match(/data-if-id="/g)).toHaveLength(2);
+  expect(text).not.toContain('<title');
+  expect(await axeViolations(page)).toEqual([]);
+  const rectId = await page.locator('svg rect[data-node-id]').getAttribute('data-node-id');
+  const apply = page.getByRole('button', { name: 'Apply to icon' });
+  await expect(apply).toBeDisabled();
+
+  // Invalid edit: inline line/column diagnostic, nothing to apply, canvas untouched.
+  const before = await page.locator('svg [data-node-id]').count();
+  await source.fill(text.replace('<rect ', '<rect onclick="alert(1)" '));
+  await expect(page.locator('#svg-source-status')).toContainText('import.attribute-unsupported');
+  await expect(page.locator('#svg-source-status').getByRole('button', { name: /Line \d+, column \d+/ })).toBeVisible();
+  await expect(source).toHaveAttribute('aria-invalid', 'true');
+  await expect(apply).toBeDisabled();
+  await expect(page.locator('svg [data-node-id]')).toHaveCount(before);
+
+  // Valid edit: the rectangle keeps its identity, a new circle gets one, one undo step reverts everything.
+  const edited = text.replace(/width="[\d.]+"/, 'width="9.5"').replace('</svg>', '<circle cx="4" cy="4" r="2"/></svg>');
+  await source.fill(edited);
+  await expect(page.locator('#svg-source-status')).toContainText('valid');
+  await apply.click();
+  await expect(page.locator('svg rect[data-node-id]')).toHaveAttribute('width', '9.5');
+  await expect(page.locator('svg rect[data-node-id]')).toHaveAttribute('data-node-id', rectId!);
+  await expect(page.locator('svg ellipse[data-node-id]')).toHaveCount(2);
+  await expect(page.getByRole('textbox', { name: 'SVG source' })).toHaveValue(/width="9.5"/);
+  await page.reload();
+  await expect(page.locator('svg ellipse[data-node-id]')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('svg ellipse[data-node-id]')).toHaveCount(1);
+  await expect(page.locator('svg rect[data-node-id]')).not.toHaveAttribute('width', '9.5');
+  await expect(page.locator('svg rect[data-node-id]')).toHaveAttribute('data-node-id', rectId!);
+});

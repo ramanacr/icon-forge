@@ -6,7 +6,9 @@ const attributes = new Set(['id', 'viewBox', 'width', 'height', 'x', 'y', 'x1', 
   'cx', 'cy', 'r', 'rx', 'ry', 'points', 'd', 'transform', 'fill', 'fill-rule', 'fill-opacity',
   'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
   'stroke-opacity', 'stroke-dasharray', 'opacity', 'href', 'xlink:href', 'preserveAspectRatio',
-  'clip-path', 'clip-rule', 'clipPathUnits']);
+  'clip-path', 'clip-rule', 'clipPathUnits', 'data-if-id']);
+/** Live SVG editor ID hint: only a v7 UUID is accepted, and the canonicalizer honors it only for ids the caller allows. */
+const hintPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** Only a local fragment reference; any other `url()` stays forbidden. */
 const clipReference = /^\s*(?:none|url\(#[^\s#()'"]+\))\s*$/;
 /** Reported explicitly (SECURITY_AND_LICENSING: mask/filter are rejected and the original is preserved). */
@@ -118,7 +120,9 @@ function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits:
   for (const [name, value] of Object.entries(node.attributes)) {
     if (reported[name]) throw new TypeError(reported[name]);
     if (name.toLowerCase().startsWith('on') || !attributes.has(name)) throw new TypeError('import.attribute-unsupported');
-    if (name === 'clip-path') {
+    if (name === 'data-if-id') {
+      if (!hintPattern.test(value)) throw new TypeError('import.id-hint-invalid');
+    } else if (name === 'clip-path') {
       if (!clipReference.test(value)) throw new TypeError('import.clip-reference-invalid');
     } else if (/url\s*\(|javascript\s*:|data\s*:|@import/i.test(value)) throw new TypeError('import.url-unsupported');
     if (name === 'href' || name === 'xlink:href') {

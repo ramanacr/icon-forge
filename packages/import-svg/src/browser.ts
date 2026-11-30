@@ -41,6 +41,25 @@ export function parseSvgInWorker(source: string,
   return runWorker<SvgElement>({ kind: 'parse', source, limits: options.limits }, options.timeoutMs);
 }
 
+export interface ParsedSvgSource {
+  viewBox: IconV1['viewBox'];
+  nodes: IconV1['nodes'];
+  diagnostics: CanonicalSvgImport['diagnostics'];
+  /** Existing node ids carried over through `data-if-id` hints. */
+  idHints: string[];
+}
+
+/**
+ * Live SVG editor parse (UX Live SVG editor): hardened import pipeline in a worker, never in the DOM. Rejects with an
+ * `ImportError` carrying the stable code and the 1-based line and column when known.
+ */
+export function parseSvgSourceInWorker(source: string, options: { iconId: string; hintIds: readonly string[]; timeoutMs?: number }): Promise<ParsedSvgSource> {
+  if (typeof source !== 'string') return Promise.reject(new TypeError('import.source-invalid'));
+  if (source.length > 256 * 1024) return Promise.reject(new TypeError('import.source-limit'));
+  return runWorker<ParsedSvgSource>({ kind: 'source', source, iconId: options.iconId, provenanceId: options.iconId,
+    hintIds: [...options.hintIds] }, options.timeoutMs);
+}
+
 export interface PreparedSvgImport extends CanonicalSvgImport {
   provenance: ProvenanceRecordV1;
   originalSvg: Uint8Array;

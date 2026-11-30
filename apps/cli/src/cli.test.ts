@@ -167,6 +167,20 @@ describe('import, export and migrate', () => {
     expect((await run(['compile', file, '--profile', 'web-svg', '--out', out, '--check', '--json'])).code).toBe(1);
   });
 
+  it('flattens clip paths on import (Paper.js in Node) and rejects unsupported clips atomically', async () => {
+    const { root, file } = await setup();
+    const clip = join(root, 'clip-simple.svg');
+    await writeFile(clip, await readFile(join(import.meta.dirname, '../../../tests/fixtures/import/valid/clip-simple.svg')));
+    const imported = await run(['import', file, '--svg', clip, '--json']);
+    expect(imported.code).toBe(0);
+    expect(JSON.stringify(imported.json)).toContain('import.clip-flattened');
+    expect((await reopen(file)).project.icons).toHaveLength(3);
+    const bad = join(root, 'clip-stroked.svg');
+    await writeFile(bad, await readFile(join(import.meta.dirname, '../../../tests/fixtures/import/reject/clip-stroked.svg')));
+    expect((await run(['import', file, '--svg', bad, '--name', 'bad'])).code).toBe(2);
+    expect((await reopen(file)).project.icons).toHaveLength(3);
+  });
+
   it('migrates to a new file atomically, never overwriting', async () => {
     const { root, file } = await setup();
     const out = join(root, 'new.iconproj');

@@ -102,6 +102,11 @@ describe('MCP server over stdio', () => {
     const stored = await onDisk();
     expect(stored.project.icons.at(-1)!.name).toBe('box');
     expect(Object.keys(stored.attachments)).toHaveLength(1);
+    // The bundled server flattens clip paths with the embedded Paper.js engine, like the browser worker.
+    await writeFile(join(root, 'art', 'clip.svg'), await readFile(join(import.meta.dirname, '../../../tests/fixtures/import/valid/clip-simple.svg')));
+    const clipped = await call('import_svg', { path: 'art/clip.svg' });
+    expect(clipped.data).toMatchObject({ status: 'applied' });
+    expect(JSON.stringify(clipped.data)).toContain('import.clip-flattened');
     for (const path of ['../' + root.split('/').pop() + '-outside.svg', '/etc/hostname', 'art/../../x.svg']) {
       expect((await call('import_svg', { path })).data.error.code, path).toMatch(/^(sandbox|cli)\./);
     }

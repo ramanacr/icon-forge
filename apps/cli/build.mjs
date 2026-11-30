@@ -3,11 +3,28 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 
+/**
+ * Paper.js's Node entry points load jsdom, node-canvas, PaperScript hooks and `source-map-support`. The CLI uses only the
+ * DOM-free geometry kernel (the same call path as the browser worker), so the two Node-only helper modules are replaced
+ * by what they reduce to without jsdom: a bare `self` with a Node user agent, and no PaperScript/canvas extension.
+ */
+const paperNodeStubs = {
+  name: 'paper-node-stubs',
+  setup(b) {
+    b.onResolve({ filter: /\/node\/(self|extend)\.js$/ }, args =>
+      args.importer.includes('/paper/dist/') ? { path: args.path, namespace: 'paper-stub' } : undefined);
+    b.onLoad({ filter: /.*/, namespace: 'paper-stub' }, args => ({ loader: 'js', contents: args.path.endsWith('self.js')
+      ? "module.exports = { navigator: { userAgent: 'Node.js (' + process.platform + '; U; rv:' + process.version + ')' } };"
+      : 'module.exports = function () {};' }));
+  },
+};
+
 const here = fileURLToPath(new URL('.', import.meta.url));
 await build({
   entryPoints: [resolve(here, 'src/main.ts')],
   outfile: process.argv[2] ? resolve(process.argv[2]) : resolve(here, 'dist/iconforge.mjs'),
   bundle: true,
+  plugins: [paperNodeStubs],
   platform: 'node',
   format: 'esm',
   target: 'node24',

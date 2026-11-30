@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { IconV1, ProvenanceRecordV1 } from '@iconforge/project-model';
 import { parseSvgAst } from './safe-ast.js';
+import type { SvgElement } from './xml-reader.js';
 import { canonicalizeSvgAst, type CanonicalSvgImport } from './canonicalize.js';
 
 export interface NodeSvgImport extends CanonicalSvgImport { provenance: ProvenanceRecordV1; originalSvg: Uint8Array }
@@ -18,22 +19,43 @@ function uuidV7(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/**
- * In-process import for Node adapters (CLI, MCP): the same hardened parse and canonicalization as the browser worker
- * (`prepareSvgImportInWorker`). `clipPath` flattening needs the Paper.js engine, which is browser-only, so a clip is
- * rejected with the importer's stable diagnostic instead of being flattened.
- */
-export function prepareSvgImportSync(originalSvg: Uint8Array,
-  options: { iconId: string; provenanceId: string; name: string }): NodeSvgImport {
+/** True when any element carries a `clip-path` reference, i.e. the Boolean engine is needed to flatten it. */
+export function referencesClip(node: SvgElement): boolean {
+  return (node.attributes['clip-path'] ?? 'none').trim() !== 'none' || node.children.some(referencesClip);
+}
+
+export interface NodeImportOptions { iconId: string; provenanceId: string; name: string; nextNodeId?: () => string }
+
+function finish(originalSvg: Uint8Array, canonical: CanonicalSvgImport, options: NodeImportOptions): NodeSvgImport {
+  const icon: IconV1 = canonical.icon;
+  return { ...canonical, icon, originalSvg: new Uint8Array(originalSvg), provenance: { id: options.provenanceId,
+    originalSha256: createHash('sha256').update(originalSvg).digest('hex'), license: 'UNKNOWN', modified: false } };
+}
+
+function parseSource(originalSvg: Uint8Array): ReturnType<typeof parseSvgAst> {
   if (!(originalSvg instanceof Uint8Array)) throw new TypeError('import.source-invalid');
   if (originalSvg.length > 2 * 1024 * 1024) throw new TypeError('import.source-limit');
   let source: string;
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(originalSvg); }
   catch { throw new TypeError('import.source-invalid'); }
-  const canonical = canonicalizeSvgAst(parseSvgAst(source), { ...options, nextNodeId: uuidV7 });
-  const icon: IconV1 = canonical.icon;
-  return { ...canonical, icon, originalSvg: new Uint8Array(originalSvg), provenance: { id: options.provenanceId,
-    originalSha256: createHash('sha256').update(originalSvg).digest('hex'), license: 'UNKNOWN', modified: false } };
+  return parseSvgAst(source);
+}
+
+/**
+ * In-process import for Node adapters (CLI, MCP): the same hardened parse and canonicalization as the browser worker
+ * (`prepareSvgImportInWorker`), including `clipPath` flattening. Paper.js runs DOM- and canvas-free (S-02), so the same
+ * `PaperGeometryEngine` the worker lazily loads is loaded here only when the SVG references a clip.
+ */
+export async function prepareSvgImport(originalSvg: Uint8Array, options: NodeImportOptions): Promise<NodeSvgImport> {
+  const ast = parseSource(originalSvg);
+  const geometry = referencesClip(ast) ? new (await import('@iconforge/geometry-paper')).PaperGeometryEngine() : undefined;
+  return finish(originalSvg, canonicalizeSvgAst(ast, { ...options, nextNodeId: options.nextNodeId ?? uuidV7, geometry }), options);
+}
+
+/** Synchronous variant without a Boolean engine: a `clipPath` reference is rejected with `import.clip-unsupported`. */
+export function prepareSvgImportSync(originalSvg: Uint8Array, options: NodeImportOptions): NodeSvgImport {
+  const ast = parseSource(originalSvg);
+  return finish(originalSvg, canonicalizeSvgAst(ast, { ...options, nextNodeId: options.nextNodeId ?? uuidV7 }), options);
 }
 
 export { uuidV7 };

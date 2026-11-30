@@ -106,6 +106,9 @@ jobs:
       - run: cargo fmt --manifest-path packages/outline-wasm/Cargo.toml --check
       - run: cargo test --locked --manifest-path packages/outline-wasm/Cargo.toml
       - run: cargo install wasm-pack --version 0.15.0 --locked
+      # wasm-pack otherwise downloads a prebuilt wasm-bindgen CLI whose producers section differs from the cargo-built one;
+      # building the CLI from source with its own lockfile makes pkg/ byte-reproducible (matches the committed build).
+      - run: cargo install wasm-bindgen-cli --version 0.2.105 --locked
       - run: packages/outline-wasm/build-wasm.sh
       - name: Committed pkg must equal the rebuild
         run: |

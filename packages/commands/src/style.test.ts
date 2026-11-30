@@ -13,7 +13,7 @@ const token = { kind: 'token' as const, token: 'currentColor' };
 const stroke = (width: number) => ({ paint: { kind: 'color' as const, value: '#112233' }, width,
   cap: 'butt' as const, join: 'miter' as const, miterLimit: 8 });
 const rect = (n: number, extra: Partial<SceneNodeV1> = {}): SceneNodeV1 => ({ id: uuid(n), type: 'rect', visible: true,
-  locked: false, x: 4, y: 4, width: 10, height: 10, rx: 0, ry: 0, fill: { kind: 'color', value: '#ff0000' },
+  locked: false, x: 4, y: 4, width: 10, height: 10, rx: 1, ry: 1, fill: { kind: 'color', value: '#ff0000' },
   stroke: stroke(3), ...extra } as SceneNodeV1);
 const icon = (n: number, name: string, nodes: SceneNodeV1[]): IconV1 => ({ id: uuid(n), name, aliases: [], tags: [],
   viewBox: [0, 0, 24, 24], nodes, variants: [], accessibility: { kind: 'decorative' }, provenanceIds: [] });
@@ -53,14 +53,16 @@ describe('set.applyStyle breadth', () => {
   });
 
   it('clamps corner radius to the shape, spares secondary layers and leaves compliant nodes untouched', () => {
-    const project = setup([icon(10, 'one', [rect(11, { width: 2, height: 2 }), rect(12, { role: 'secondary' }),
+    const project = setup([icon(10, 'one', [rect(11, { width: 2, height: 2, rx: 0.5, ry: 0.5 }), rect(14, { rx: 0, ry: 0 }), rect(12, { role: 'secondary' }),
       rect(13, { rx: 2, ry: 2, fill: token, stroke: { ...stroke(1.75), paint: token, cap: 'round', join: 'round', miterLimit: 4 } } as never)])]);
     const result = applyProjectCommand(project, cmd(50, { type: 'set.applyStyle', payload: { iconIds: [uuid(10)],
       changes: [{ op: 'setCornerPolicy' }, { op: 'setPaintPolicy' }] } }));
     const nodes = result.project.icons[0]!.nodes as Extract<SceneNodeV1, { type: 'rect' }>[];
     expect(nodes[0]).toMatchObject({ rx: 1, ry: 1, fill: token });
-    expect(nodes[1]).toMatchObject({ rx: 2, fill: { kind: 'color', value: '#ff0000' } });
-    expect(result.patches.map(patch => patch.path.at(-1))).toEqual(['0', '1']);
+    expect(nodes[1]).toMatchObject({ rx: 0, ry: 0, fill: token });
+    expect(nodes[2]).toMatchObject({ rx: 2, fill: { kind: 'color', value: '#ff0000' } });
+    expect(nodes[3]).toMatchObject({ rx: 2 });
+    expect(result.patches.map(patch => patch.path.at(-1))).toEqual(['0', '1', '2']);
   });
 
   it('rejects the whole batch for a locked mismatch, duplicate or unknown operations and empty targets', () => {

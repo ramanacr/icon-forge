@@ -3,10 +3,10 @@ import type { ProjectV1, SceneNodeV1 } from '@iconforge/project-model';
 import { iconConsistencyWarnings, STROKE_WIDTH_RULE } from './consistency.js';
 import { SAFE_AREA_RULE, STROKE_CAP_RULE, STROKE_JOIN_RULE } from '@iconforge/rules';
 
-const stroke = { paint: { kind: 'color' as const, value: '#123456' }, width: 2.5,
+const stroke = { paint: { kind: 'token' as const, token: 'currentColor' }, width: 2.5,
   cap: 'round' as const, join: 'round' as const, miterLimit: 4 };
 const rectangle: SceneNodeV1 = { id: 'node', type: 'rect', visible: true, locked: false,
-  x: 2, y: 2, width: 10, height: 10, rx: 0, ry: 0, stroke };
+  x: 2, y: 2, width: 10, height: 10, rx: 2, ry: 2, stroke };
 const project: ProjectV1 = {
   schemaVersion: '1.0', id: 'project', name: 'Set', revision: 0,
   designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
@@ -35,6 +35,13 @@ describe('overview consistency warnings', () => {
     expect(iconConsistencyWarnings(configured, configured.icons[0]!)[0]?.severity).toBe('error');
     expect(iconConsistencyWarnings(configured, { ...configured.icons[0]!,
       ruleOverrides: { [STROKE_WIDTH_RULE]: 'off' } })).toEqual([]);
+  });
+
+  it('summarizes corner radius and default paint warnings', () => {
+    const icon = { ...project.icons[0]!, nodes: [{ ...rectangle, width: 10, rx: 1, ry: 1,
+      stroke: { ...stroke, width: 1.75, paint: { kind: 'color' as const, value: '#123456' } } }] };
+    expect(iconConsistencyWarnings(project, icon).map(warning => warning.message)).toEqual([
+      '1 rectangle differs from set corner radius 2', '1 paint differs from the default colour token']);
   });
 
   it('summarizes located safe area warnings', () => {

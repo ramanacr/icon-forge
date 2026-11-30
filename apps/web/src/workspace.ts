@@ -1,5 +1,5 @@
 import { ProjectDispatcher } from '@iconforge/application';
-import { defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1 } from '@iconforge/commands';
+import { defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type StyleChange } from '@iconforge/commands';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { SelectionModel, TransformGesture } from '@iconforge/editor-core';
 import { gridGuides, nodeGeometryBounds, snapPointToGrid } from '@iconforge/geometry';
@@ -24,7 +24,18 @@ function sessionMarker(projectId: string, value: 'open' | 'clean'): void {
   try { localStorage.setItem(SESSION_PREFIX + projectId, value); } catch { /* best effort */ }
 }
 
+export type BatchKind = 'stroke' | 'consistent';
+
+/** `stroke` copies only the set stroke policy; `consistent` also normalizes corner radius and default paint. */
+export const BATCH_CHANGES: Record<BatchKind, StyleChange[]> = {
+  stroke: [{ op: 'setStrokePolicy' }],
+  consistent: [{ op: 'setStrokePolicy' }, { op: 'setCornerPolicy' }, { op: 'setPaintPolicy' }],
+};
+
 export interface BatchStylePreview {
+  kind: BatchKind;
+  /** The subset was chosen by the user in the set overview (not derived from rejected icons). */
+  selected: boolean;
   revision: number;
   commandId: string;
   iconIds: string[];
@@ -550,7 +561,7 @@ export class BrowserWorkspace {
     } } });
   }
 
-  async previewBatchStrokePolicy(subsetIconIds?: string[]): Promise<BatchStylePreview> {
+  async previewBatchStyle(kind: BatchKind, subsetIconIds?: string[], selected = false): Promise<BatchStylePreview> {
     const project = this.project;
     if (!project || !this.writable || !project.icons.length) throw new TypeError('Add icons before applying a set style');
     if (subsetIconIds && (!subsetIconIds.length
@@ -560,10 +571,28 @@ export class BrowserWorkspace {
     const iconIds = subsetIconIds ?? project.icons.map(icon => icon.id);
     const base = this.base(project.id);
     const preview = await previewBatchInWorker(project, { ...base, dryRun: true,
-      type: 'set.applyStyle', payload: { iconIds, changes: [{ op: 'setStrokePolicy' }] } });
-    const format = (node: SceneNodeV1): string => {
-      if (!('stroke' in node) || !node.stroke) throw new TypeError('Batch diff is not a stroke');
-      return `${node.stroke.width} units · ${node.stroke.cap} cap · ${node.stroke.join} join · ${node.stroke.miterLimit} miter limit`;
+      type: 'set.applyStyle', payload: { iconIds, changes: structuredClone(BATCH_CHANGES[kind]) } });
+    const paint = (value: { kind: string; value?: string; token?: string } | undefined): string =>
+      !value || value.kind === 'none' ? 'none' : value.kind === 'token' ? `token ${value.token}` : `colour ${value.value}`;
+    const describe = (node: SceneNodeV1, other: SceneNodeV1): string => {
+      const parts: string[] = [];
+      const stroke = 'stroke' in node ? node.stroke : undefined;
+      const otherStroke = 'stroke' in other ? other.stroke : undefined;
+      const sameStroke = (a: typeof stroke, b: typeof otherStroke): boolean => a !== undefined && b !== undefined
+        && a.width === b.width && a.cap === b.cap && a.join === b.join && a.miterLimit === b.miterLimit;
+      if (stroke && !sameStroke(stroke, otherStroke)) {
+        parts.push(`${stroke.width} units · ${stroke.cap} cap · ${stroke.join} join · ${stroke.miterLimit} miter limit`);
+      }
+      if (node.type === 'rect' && other.type === 'rect' && (node.rx !== other.rx || node.ry !== other.ry)) {
+        parts.push(`corner radius ${node.rx}`);
+      }
+      if ('fill' in node && node.fill && JSON.stringify(node.fill) !== JSON.stringify('fill' in other ? other.fill : undefined)) {
+        parts.push(`fill ${paint(node.fill)}`);
+      }
+      if (stroke && JSON.stringify(stroke.paint) !== JSON.stringify(otherStroke?.paint)) {
+        parts.push(`stroke paint ${paint(stroke.paint)}`);
+      }
+      return parts.join('; ');
     };
     const changes = preview.patches.map(patch => {
       if (patch.op !== 'replace') throw new TypeError('Batch diff is not a replacement');
@@ -571,20 +600,20 @@ export class BrowserWorkspace {
       const before = patch.before as SceneNodeV1;
       const after = patch.after as SceneNodeV1;
       return { iconName: icon.name, nodeName: before.name ?? before.type,
-        before: format(before), after: format(after) };
+        before: describe(before, after), after: describe(after, before) };
     });
     const icons = preview.icons.map(item => ({ iconName: project.icons.find(icon => icon.id === item.iconId)!.name,
       before: `data:image/svg+xml,${encodeURIComponent(item.beforeSvg)}`,
       after: `data:image/svg+xml,${encodeURIComponent(item.afterSvg)}` }));
     const notApplicable = preview.notApplicable.map(item => ({
       iconName: project.icons.find(icon => icon.id === item.iconId)!.name, reason: item.reason }));
-    return { revision: project.revision, commandId: base.commandId,
+    return { kind, selected, revision: project.revision, commandId: base.commandId,
       iconIds: preview.rejected ? iconIds : preview.iconIds, changes, icons, notApplicable,
       rejected: preview.rejected, subset: subsetIconIds !== undefined,
       eligibleIconIds: preview.rejected ? preview.iconIds : iconIds };
   }
 
-  async applyBatchStrokePolicy(preview: BatchStylePreview): Promise<void> {
+  async applyBatchStyle(preview: BatchStylePreview): Promise<void> {
     const project = this.project;
     if (!project || !this.writable || project.revision !== preview.revision
       || preview.rejected || !preview.changes.length || !preview.iconIds.length
@@ -594,7 +623,7 @@ export class BrowserWorkspace {
     }
     await this.persist({ ...this.base(project.id), confirmsDryRun: preview.commandId,
       type: 'set.applyStyle', payload: { iconIds: preview.iconIds,
-        changes: [{ op: 'setStrokePolicy' }] } });
+        changes: structuredClone(BATCH_CHANGES[preview.kind]) } });
   }
 
   async applyRuleFix(diagnostic: RuleDiagnostic): Promise<void> {

@@ -140,11 +140,13 @@ describe('rule registry', () => {
   });
 
   it('flags and fixes corner radius mismatches, clamping to the rectangle size', () => {
-    const { project: current, icon } = withNodes({ ...rect, rx: 0, ry: 0 } as SceneNodeV1);
+    const { project: current, icon } = withNodes({ ...rect, rx: 1, ry: 1 } as SceneNodeV1);
     const [diagnostic] = validateIconRules(current, icon);
-    expect(diagnostic).toMatchObject({ code: CORNER_RADIUS_RULE, message: 'Corner radius 0 differs from set corner radius 2' });
+    expect(diagnostic).toMatchObject({ code: CORNER_RADIUS_RULE, message: 'Corner radius 1 differs from set corner radius 2' });
     expect(proposeRuleFix(current, diagnostic!)).toEqual({ type: 'node.update', payload: {
       iconId: id(2), nodeId: id(10), ops: [{ op: 'setCornerRadius', radius: 2 }] } });
+    const square = withNodes({ ...rect, rx: 0, ry: 0 } as SceneNodeV1);
+    expect(validateIconRules(square.project, square.icon)).toEqual([]);
     const tiny = withNodes({ ...rect, width: 2, height: 2, rx: 2, ry: 2 } as SceneNodeV1);
     expect(validateIconRules(tiny.project, tiny.icon)).toEqual([expect.objectContaining({ code: CORNER_RADIUS_RULE,
       message: 'Corner radius 2 differs from set corner radius 1' })]);

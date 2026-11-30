@@ -1,5 +1,5 @@
 import { ApplicationRef, Component, ElementRef, ViewChild, computed, inject, signal, type OnInit, type OnDestroy } from '@angular/core';
-import type { BatchStylePreview, BrowserWorkspace, RecentProject, StartStyle } from './workspace.js';
+import type { BatchKind, BatchStylePreview, BrowserWorkspace, RecentProject, StartStyle } from './workspace.js';
 import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.js';
 import { assertBrowserCapabilities } from './browser-capabilities.js';
 import { iconConsistencyWarnings, type IconConsistencyWarning } from './consistency.js';
@@ -203,12 +203,16 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             <div class="overview-heading">
               <h2>Set overview</h2>
               <label>Find icons <input type="search" [value]="overviewQuery()" (input)="setOverviewQuery($event)"></label>
+              <button type="button" (click)="runMakeConsistent()" [disabled]="!canEdit() || !hasIcon()">Make consistent{{ selectedIconCount() ? ' (' + selectedIconCount() + ' selected)' : '' }}</button>
             </div>
             <p class="overview-count" role="status">{{ overviewSummary() }}</p>
             <div #overviewViewport class="overview-viewport" tabindex="0" role="group" aria-label="Icon grid"
               (scroll)="renderOverviewWindow()" (keydown)="onOverviewKeydown($event)">
               <div class="overview-grid" [style.paddingTop.px]="overviewPadTop()" [style.paddingBottom.px]="overviewPadBottom()">
                 @for (item of overviewItems(); track item.id) {
+                  <div class="overview-item">
+                  <label class="overview-select"><input type="checkbox" [attr.aria-label]="'Select ' + item.name"
+                    [checked]="selectedIcons().has(item.id)" (change)="toggleIconSelection(item.id)"></label>
                   <button type="button" class="overview-card" [attr.aria-label]="'Open ' + item.name" (click)="chooseIcon(item.id)">
                     <img [src]="item.preview" [alt]="item.name + ' preview'" decoding="async">
                     <span>{{ item.name }}</span>
@@ -217,6 +221,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
                     }
                     @if (item.moreWarnings) { <span class="overview-warning">+{{ item.moreWarnings }} more</span> }
                   </button>
+                  </div>
                 }
               </div>
             </div>
@@ -259,15 +264,15 @@ import type { RuleDiagnostic } from '@iconforge/rules';
           </div>
           <p class="hint">Padding is the safe-area margin around every icon, in grid units.</p>
           <p class="hint">Sets the design policy. Existing icons are not changed.</p>
-          <button type="button" (click)="runPreviewBatchStrokePolicy()"
+          <button type="button" (click)="runPreviewBatch('stroke')"
             [disabled]="!canEdit() || !hasIcon()">Preview matching stroke policy</button>
           @if (batchPreview(); as preview) {
             <section class="batch-preview" aria-label="Batch style preview">
               @if (preview.rejected) {
-                <p role="alert">The set change is rejected as a whole: every icon must accept the stroke policy.</p>
+                <p role="alert">The set change is rejected as a whole: every icon must accept the change.</p>
               } @else {
                 <p>{{ preview.changes.length }} shape changes across
-                  {{ preview.subset ? preview.iconIds.length + ' eligible icons' : 'the set' }}</p>
+                  {{ preview.subset ? preview.iconIds.length + (preview.selected ? ' selected icons' : ' eligible icons') : 'the set' }}</p>
               }
               <ul>
                 @for (change of preview.changes; track $index) {
@@ -294,11 +299,11 @@ import type { RuleDiagnostic } from '@iconforge/rules';
                 </ul>
               }
               @if (preview.rejected && preview.eligibleIconIds.length) {
-                <button type="button" (click)="runPreviewBatchStrokePolicy(preview.eligibleIconIds)"
+                <button type="button" (click)="runPreviewBatch(preview.kind, preview.eligibleIconIds)"
                   [disabled]="!canEdit()">Preview eligible icons only ({{ preview.eligibleIconIds.length }})</button>
               }
-              <button type="button" (click)="runApplyBatchStrokePolicy()"
-                [disabled]="!canEdit() || preview.rejected || !preview.changes.length">Apply stroke policy to set</button>
+              <button type="button" (click)="runApplyBatchStyle()"
+                [disabled]="!canEdit() || preview.rejected || !preview.changes.length">{{ preview.kind === 'stroke' ? 'Apply stroke policy to set' : 'Apply consistency changes' }}</button>
             </section>
           }
           <h2>Icon</h2>
@@ -322,8 +327,8 @@ import type { RuleDiagnostic } from '@iconforge/rules';
           <h2>Validation</h2>
           @if (ruleDiagnostics().length) {
             <ul class="rule-diagnostics">
-              @for (item of ruleDiagnostics(); track item.code + item.nodeId) {
-                <li>{{ item.message }}
+              @for (item of ruleDiagnostics(); track item.code + item.nodeId + item.message) {
+                <li>{{ item.message }}<span class="remediation"> {{ item.remediation }}</span>
                   <button type="button" [attr.aria-label]="'Fix ' + item.code"
                     [disabled]="!canEdit() || !item.fixable" (click)="runApplyRuleFix(item)">Fix</button>
                 </li>
@@ -556,6 +561,8 @@ export class App implements OnInit, OnDestroy {
   private starterCategory = '';
   private starterPage = 0;
   readonly overviewQuery = signal('');
+  readonly selectedIcons = signal<ReadonlySet<string>>(new Set());
+  readonly selectedIconCount = computed(() => this.selectedIcons().size);
   readonly overviewItems = signal<{ id: string; name: string; preview: string; warnings: IconConsistencyWarning[]; moreWarnings: number }[]>([]);
   readonly overviewSummary = signal('');
   readonly overviewPadTop = signal(0);
@@ -992,12 +999,12 @@ export class App implements OnInit, OnDestroy {
     if (!padding.trim()) { this.error.set('Enter a padding'); return; }
     void this.run(() => this.workspace.updateSetPadding(Number(padding)));
   }
-  runPreviewBatchStrokePolicy(subsetIconIds?: string[]): void {
+  runPreviewBatch(kind: BatchKind, subsetIconIds?: string[], selected = false): void {
     if (this.busy() || this.previewOnly()) return;
     this.busy.set(true);
     this.canEdit.set(false);
     this.status.set('Preparing preview…');
-    void this.workspace.previewBatchStrokePolicy(subsetIconIds).then(preview => {
+    void this.workspace.previewBatchStyle(kind, subsetIconIds, selected).then(preview => {
       this.batchPreview.set(preview);
       this.workspace.error = '';
     }).catch(error => {
@@ -1005,10 +1012,20 @@ export class App implements OnInit, OnDestroy {
       this.workspace.error = this.message(error);
     }).finally(() => { this.busy.set(false); this.refresh(); });
   }
-  runApplyBatchStrokePolicy(): void {
+  /** Make Consistent: dry-run the combined stroke, corner and paint policy for the selected icons, else the whole set. */
+  runMakeConsistent(): void {
+    const chosen = [...this.selectedIcons()];
+    this.runPreviewBatch('consistent', chosen.length ? chosen : undefined, chosen.length > 0);
+  }
+  toggleIconSelection(iconId: string): void {
+    const next = new Set(this.selectedIcons());
+    if (!next.delete(iconId)) next.add(iconId);
+    this.selectedIcons.set(next);
+  }
+  runApplyBatchStyle(): void {
     const preview = this.batchPreview();
     if (preview) void this.run(async () => {
-      await this.workspace.applyBatchStrokePolicy(preview);
+      await this.workspace.applyBatchStyle(preview);
       this.batchPreview.set(null);
     });
   }

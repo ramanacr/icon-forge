@@ -121,8 +121,8 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 
 | ID | Title | Spec refs | Acceptance criteria | Key files | Dep |
 | --- | --- | --- | --- | --- | --- |
-| WU-18 | Rule registry breadth | `RM` Phase 4; `PRD` §6 shared rules, §9 "explains the rule"; `SC` §6 DiagnosticV1 | Rules for grid alignment/off-grid points, corner policy, default colour token, naming pattern, duplicate names, open paths with fill; each with location, remediation text and fix where safe; severities/overrides; safe-area fix proposal (translate/scale into area) | `packages/rules`, `packages/commands` | WU-07 |
-| WU-19 | `set.applyStyle` breadth + Make Consistent + Phase 4 exit | `SC` §7 StyleChange; `UX` Batch workflow, step 6; `RM` Phase 4 exit | Additional StyleChanges (corner radius, paint token); "Make Consistent" from overview opens preview; icon selection; resolve I-11 in spec; exit fixture: mixed set normalized with explainable results and byte-identical undo in 3 engines | `packages/commands`, `apps/web/src/batch-preview*.ts` | WU-18 |
+| WU-18 (DONE) | Rule registry breadth | `RM` Phase 4; `PRD` §6 shared rules, §9 "explains the rule"; `SC` §6 DiagnosticV1 | Rules for grid alignment/off-grid points, corner policy, default colour token, naming pattern, duplicate names, open paths with fill; each with location, remediation text and fix where safe; severities/overrides; safe-area fix proposal (translate/scale into area) | `packages/rules`, `packages/commands` | WU-07 |
+| WU-19 (DONE) | `set.applyStyle` breadth + Make Consistent + Phase 4 exit | `SC` §7 StyleChange; `UX` Batch workflow, step 6; `RM` Phase 4 exit | Additional StyleChanges (corner radius, paint token); "Make Consistent" from overview opens preview; icon selection; resolve I-11 in spec; exit fixture: mixed set normalized with explainable results and byte-identical undo in 3 engines | `packages/commands`, `apps/web/src/batch-preview*.ts` | WU-18 |
 
 ### Phase 5 — raster compiler
 

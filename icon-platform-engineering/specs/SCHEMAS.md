@@ -192,6 +192,7 @@ type DiagnosticV1 = {
   severity: "info" | "warning" | "error";
   code: string;                    // stable, documented, e.g. "rule.stroke-width-mismatch"
   message: string;                 // human text; never parsed by machines
+  remediation?: string;            // rule diagnostics: what to change; human text
   objectId?: UUID;
   location?: { iconId?: UUID; nodeId?: UUID; segmentIndex?: number; sourceLine?: number; sourceColumn?: number };
   fix?: CommandEnvelope;           // a proposed command, always dry-runnable
@@ -228,13 +229,15 @@ Handler contract: `(project: ProjectV1, cmd: CommandEnvelope) → { project, pat
 | `variant.add` / `variant.update` / `variant.remove` | | |
 | `component.add` / `component.update` / `component.remove` / `component.instantiate` | instantiate: `{ iconId, parentId?, index, nodeId, componentId, arguments, transform? }` | Instantiate inserts one instance node; unknown components or argument names are rejected. |
 | `set.applyStyle` | `{ iconIds, changes: StyleChange[] }` | The batch command. Expected to be run with `dryRun: true` first by every UI. |
-| `rule.applyFix` | `{ diagnostic }` | Executes a current stroke diagnostic's `node.update` fix after revalidating its proposed payload and revision; stale or altered fixes are rejected. |
+| `rule.applyFix` | `{ diagnostic }` | Executes a current diagnostic's typed fix (`node.update` for stroke, corner radius or paint token; `selection.transform` for safe area; `icon.rename` for naming) after revalidating its proposed payload and revision; stale or altered fixes are rejected. |
 | `exportProfile.upsert` / `exportProfile.remove` | | |
 | `history.undo` / `history.redo` | `{}` | Operate on transactions, not individual patches. |
 
 `NodeUpdateOp` includes `setFill`, `setStroke`, `setCornerRadius`, `setVisible`, and `setLocked`. The corner-radius operation is `{ op: "setCornerRadius", radius: number }`; it applies only to an unlocked rectangle, sets both `rx` and `ry`, and rejects values outside `0 ≤ radius ≤ min(width, height)/2`. Visibility and lock operations use `{ op, value: boolean }`. A locked node accepts only `setLocked` with `value: false`; other edits remain blocked. Operations remain one reversible node patch.
 
-The first supported `StyleChange` is `{ op: "setStrokePolicy" }`. It copies the set stroke width, cap, join and miter limit to painted scene strokes in the selected icons while preserving paint and other stroke fields. A target with a component instance or variant is rejected until those batch behaviors are defined; locked mismatches reject the whole batch. A UI may then offer the eligible subset only as a separate, explicitly previewed proposal (its own dry-run `commandId`); it never narrows the requested set silently. The UI previews a per-node before/after diff in viewBox units and applies the result as one undoable transaction.
+Supported `StyleChange` operations (one to three, distinct, no parameters; each copies a set policy): `{ op: "setStrokePolicy" }` copies the set stroke width, cap, join and miter limit to painted scene strokes while preserving paint and other stroke fields; `{ op: "setCornerPolicy" }` sets `rx`/`ry` of rounded rectangles (radius above 0; square rectangles are deliberate and untouched) to the set corner radius clamped to half the shorter side; `{ op: "setPaintPolicy" }` sets painted fills and strokes to the set default paint token, sparing `role: "secondary"` nodes. Several operations on one node are a single patch. A target with a component instance or variant is rejected until those batch behaviors are defined; locked mismatches reject the whole batch. A UI may then offer the eligible subset only as a separate, explicitly previewed proposal (its own dry-run `commandId`); it never narrows the requested set silently. The UI previews a per-node before/after diff in viewBox units and applies the result as one undoable transaction.
+
+**V1 rule registry** (codes are stable; `project.updateDesignSystem` rejects unregistered `severities` keys with `rule.code.unknown`): `rule.stroke-width-mismatch`, `rule.stroke-cap-mismatch`, `rule.stroke-join-mismatch`, `rule.stroke-miter-limit-mismatch`, `rule.safe-area`, `rule.grid-alignment` (0.5-unit grid, axis-aligned shapes, `segmentIndex` is the anchor index), `rule.corner-radius-mismatch`, `rule.default-paint-token`, `rule.naming-pattern`, `rule.duplicate-name`, `rule.open-path-fill`. Diagnostics are deterministic (registry order, then scene order) and a fix is attached only where the correction is mechanical and safe.
 
 **Queries** (no revision change, not journaled): `project.summary`, `icon.list`, `icon.get`, `rule.validate`, `compile.run`, `compile.capabilities`, `exportProfile.list`, `command.schemas`. `compile.run` is a query: it never mutates the project (ADR-008).
 

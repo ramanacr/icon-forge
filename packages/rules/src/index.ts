@@ -277,16 +277,27 @@ export function expectedCornerRadius(designSystem: Pick<DesignSystemV1, 'cornerR
   return quantize(Math.min(designSystem.cornerRadius, Math.min(rect.width, rect.height) / 2));
 }
 
+/**
+ * Whether a rectangle's rounding departs from the set corner policy. A radius of exactly 0 is a deliberate square
+ * shape (the editor offers square and rounded rectangles separately), so only rounded rectangles are held to the policy.
+ */
+export function cornerRadiusNeedsPolicy(designSystem: Pick<DesignSystemV1, 'cornerRadius'>,
+  rect: { width: number; height: number; rx: number; ry: number }): boolean {
+  if (rect.rx === 0 && rect.ry === 0) return false;
+  const expected = expectedCornerRadius(designSystem, rect);
+  return Math.abs(rect.rx - expected) > 0.001 || Math.abs(rect.ry - expected) > 0.001;
+}
+
 const cornerRadiusRule: RuleDefinition = {
   code: CORNER_RADIUS_RULE,
   defaultSeverity: 'warning',
-  description: 'Rectangles use the set corner radius (clamped to fit).',
+  description: 'Rounded rectangles use the set corner radius (clamped to fit); square rectangles are left alone.',
   check(project, icon) {
     const findings: Finding[] = [];
     visitLeaves(project, icon, ({ node, nodeId }) => {
       if (node.type !== 'rect') return;
+      if (!cornerRadiusNeedsPolicy(project.designSystem, node)) return;
       const expected = expectedCornerRadius(project.designSystem, node);
-      if (Math.abs(node.rx - expected) <= 0.001 && Math.abs(node.ry - expected) <= 0.001) return;
       const editable = editableNode(icon, nodeId);
       findings.push({ code: CORNER_RADIUS_RULE, nodeId,
         message: node.rx === node.ry

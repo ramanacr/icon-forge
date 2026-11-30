@@ -13,7 +13,7 @@ type Reply = { ok: true; patches: StructuralPatch[]; icons: IconPreview[];
 const reasons: Record<string, string> = {
   'set.applyStyle.variants-unsupported': 'Variants need a separate style operation',
   'set.applyStyle.instance-unsupported': 'Component instances need a separate style operation',
-  'set.applyStyle.locked': 'A locked shape needs a different stroke policy',
+  'set.applyStyle.locked': 'A locked shape cannot take this style change; unlock it first',
 };
 
 self.addEventListener('message', (event: MessageEvent<Request>) => {

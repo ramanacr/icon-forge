@@ -1,7 +1,8 @@
 /** Windowing math for the virtualized set overview (BB: ≤ 300 live SVG thumbnails). Pure and DOM-free. */
 export const LIVE_THUMBNAIL_LIMIT = 300;
 export const CARD_WIDTH = 116;
-export const CARD_HEIGHT = 200;
+/** Selection row (32) above the 200 px card, so the checkbox never overlaps another target (WCAG 2.2 target size). */
+export const CARD_HEIGHT = 232;
 export const GRID_GAP = 12;
 
 export interface OverviewWindow {

@@ -20,9 +20,9 @@ describe('overview windowing', () => {
     for (const top of [0, 1000, 5000, 20_000, 1e9]) {
       const window = overviewWindow(count, top, 800, 600);
       heights.add(window.padTop + window.padBottom
-        + Math.ceil((window.end - window.start) / window.columns) * 212);
+        + Math.ceil((window.end - window.start) / window.columns) * 244);
       expect(window.end).toBeLessThanOrEqual(count);
-      if (top <= 5000) expect(window.start <= Math.floor(top / 212) * window.columns).toBe(true);
+      if (top <= 5000) expect(window.start <= Math.floor(top / 244) * window.columns).toBe(true);
     }
     expect(heights.size).toBe(1);
   });

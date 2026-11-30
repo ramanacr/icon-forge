@@ -103,7 +103,7 @@ test('WU-17 validate 500 icons in a worker stays within the 2 s budget', async (
       aliases: [], tags: [], viewBox: [0, 0, 24, 24] as [number, number, number, number],
       accessibility: { kind: 'decorative' as const }, provenanceIds: [], variants: [],
       nodes: [{ id: id(index + 2000), type: 'line' as const, visible: true, locked: false,
-        x1: 4, y1: 4, x2: index % 10 === 0 ? 24 : 20, y2: 20, stroke: { paint: { kind: 'color' as const, value: '#123456' },
+        x1: 4, y1: 4, x2: index % 10 === 0 ? 24 : 20, y2: 20, stroke: { paint: { kind: 'token' as const, token: 'currentColor' },
           width: index % 5 === 0 ? 3 : 1.75, cap: 'round' as const, join: 'round' as const, miterLimit: 4 } }] })) };
   await page.goto(baseUrl);
   const samples: number[] = [];

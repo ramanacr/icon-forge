@@ -6,6 +6,8 @@ import { extname, join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { ProjectDispatcher } from '@iconforge/application';
+import { canonicalJson, type ProjectV1 } from '@iconforge/project-model';
+import { evaluateIconRules } from '@iconforge/rules';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { decodeProjectArchive, encodeProjectArchive, type SavedProject } from '@iconforge/persistence';
 
@@ -702,7 +704,7 @@ test('Phase 4 batch stroke preview applies across icons and undoes atomically', 
   await page.getByRole('button', { name: 'Preview matching stroke policy' }).click();
   // I-11: locked mismatches reject the whole batch; the eligible subset is a separate explicit proposal.
   await expect(preview).toContainText('The set change is rejected as a whole');
-  await expect(preview).toContainText('icon-2: A locked shape needs a different stroke policy');
+  await expect(preview).toContainText('icon-2: A locked shape cannot take this style change; unlock it first');
   await expect(preview.getByRole('button', { name: 'Apply stroke policy to set' })).toBeDisabled();
   await preview.getByRole('button', { name: 'Preview eligible icons only (1)' }).click();
   await expect(preview).toContainText('1 shape changes across 1 eligible icons');
@@ -727,7 +729,7 @@ test('Phase 4 batch preview explains an inapplicable icon and applies eligible i
   await page.getByRole('button', { name: 'Preview matching stroke policy' }).click();
   const preview = page.getByRole('region', { name: 'Batch style preview' });
   await expect(preview).toContainText('The set change is rejected as a whole');
-  await expect(preview).toContainText('icon-1: A locked shape needs a different stroke policy');
+  await expect(preview).toContainText('icon-1: A locked shape cannot take this style change; unlock it first');
   await expect(preview.getByRole('button', { name: 'Apply stroke policy to set' })).toBeDisabled();
   await preview.getByRole('button', { name: 'Preview eligible icons only (1)' }).click();
   await expect(preview).toContainText('1 shape changes across 1 eligible icons');
@@ -739,6 +741,84 @@ test('Phase 4 batch preview explains an inapplicable icon and applies eligible i
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('button', { name: 'icon-2' }).click();
   await expect(page.locator('svg line[data-node-id]')).toHaveAttribute('stroke-width', '3');
+});
+
+test('Phase 4 exit: Make Consistent normalizes a mixed set with explainable results and a byte-identical undo', async ({ page }) => {
+  const dispatcher = new ProjectDispatcher();
+  const uuid = (n: number): string => `0198e09b-a810-7000-8000-${n.toString(16).padStart(12, '0')}`;
+  const projectId = uuid(0xe001);
+  const base = { commandVersion: '1.0' as const, projectId, issuedAt: '2026-10-02T00:00:00Z', actor: { kind: 'user' as const } };
+  let command = 0;
+  const send = (type: string, payload: unknown): void => {
+    dispatcher.dispatch({ ...base, commandId: uuid(0xe100 + command++), type, payload } as never);
+  };
+  send('project.create', { id: projectId, name: 'Mixed set' });
+  const token = { kind: 'token' as const, token: 'currentColor' };
+  const stroke = (width: number, cap: 'round' | 'butt', paint: unknown) => ({ paint, width, cap, join: 'round', miterLimit: 4 });
+  const icon = (n: number, name: string, nodes: unknown[]) => ({ id: uuid(n), name, aliases: [], tags: [], viewBox: [0, 0, 24, 24],
+    nodes, variants: [], accessibility: { kind: 'decorative' }, provenanceIds: [] });
+  const rect = (n: number, extra: Record<string, unknown>) => ({ id: uuid(n), type: 'rect', visible: true, locked: false,
+    x: 4, y: 4, width: 12, height: 12, rx: 0, ry: 0, ...extra });
+  send('icon.add', { icon: icon(0xe010, 'heavy', [rect(0xe011, { stroke: stroke(3, 'round', token) })]) });
+  send('icon.add', { icon: icon(0xe020, 'sharp', [rect(0xe021, { rx: 1, ry: 1, stroke: stroke(1.75, 'round', token) })]) });
+  send('icon.add', { icon: icon(0xe030, 'coloured', [rect(0xe031, { rx: 2, ry: 2,
+    stroke: stroke(1.75, 'butt', { kind: 'color', value: '#ff0000' }) })]) });
+  send('icon.add', { icon: icon(0xe040, 'tidy', [rect(0xe041, { rx: 2, ry: 2, stroke: stroke(1.75, 'round', token) })]) });
+  const mixed = dispatcher.project!;
+  const archive = await encodeProjectArchive(mixed);
+  const download = async (): Promise<ProjectV1> => {
+    const promise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download project' }).click();
+    return (await decodeProjectArchive(await readFile((await (await promise).path())!))).project;
+  };
+  const addressed = ['rule.stroke-width-mismatch', 'rule.stroke-cap-mismatch', 'rule.corner-radius-mismatch', 'rule.default-paint-token'];
+  const issues = (project: ProjectV1): string[] => project.icons.flatMap(item => evaluateIconRules(project, item)
+    .map(result => `${item.name}:${result.diagnostic.code}`).filter(entry => addressed.includes(entry.split(':')[1]!)));
+  expect(issues(mixed)).toEqual(['heavy:rule.stroke-width-mismatch', 'sharp:rule.corner-radius-mismatch', 'coloured:rule.stroke-cap-mismatch', 'coloured:rule.default-paint-token']);
+
+  await page.goto(baseUrl);
+  await expect(page.getByLabel('Open project file')).toBeEnabled();
+  await page.getByLabel('Open project file').setInputFiles({ name: 'mixed.iconproj', mimeType: 'application/zip', buffer: Buffer.from(archive) });
+  await expect(page.getByRole('status').filter({ hasText: 'Restored from project file' })).toBeVisible();
+  await page.getByRole('button', { name: 'Set overview' }).click();
+  const grid = page.getByRole('group', { name: 'Icon grid' });
+  await expect(grid.getByRole('button', { name: 'Open heavy' })).toContainText('stroke width differs');
+  await expect(grid.getByRole('button', { name: 'Open sharp' })).toContainText('differs from set corner radius 2');
+  await expect(grid.getByRole('button', { name: 'Open coloured' })).toContainText('paint differs from the default colour token');
+  await expect(grid.getByRole('button', { name: 'Open tidy' })).not.toContainText('differ');
+  const before = await download();
+
+  // Selecting icons narrows the batch to exactly those icons.
+  await grid.getByRole('checkbox', { name: 'Select sharp' }).check();
+  await page.getByRole('button', { name: 'Make consistent (1 selected)' }).click();
+  const preview = page.getByRole('region', { name: 'Batch style preview' });
+  await expect(preview).toContainText('1 shape changes across 1 selected icons');
+  await expect(preview).toContainText('sharp / rect: corner radius 1 → corner radius 2');
+  await grid.getByRole('checkbox', { name: 'Select sharp' }).uncheck();
+
+  await page.getByRole('button', { name: 'Make consistent' }).click();
+  await expect(preview).toContainText('3 shape changes across the set');
+  await expect(preview).toContainText('heavy / rect: 3 units · round cap · round join · 4 miter limit → 1.75 units');
+  await expect(preview).toContainText('coloured / rect: 1.75 units · butt cap');
+  await expect(preview).toContainText('stroke paint colour #ff0000');
+  await expect(preview.getByRole('img', { name: 'coloured after style preview' })).toBeVisible();
+  await expect(preview.getByRole('img', { name: 'tidy before style preview' })).toHaveCount(0);
+  expect(JSON.stringify(await download())).toBe(JSON.stringify(before));
+  await preview.getByRole('button', { name: 'Apply consistency changes' }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(grid.getByRole('button', { name: 'Open heavy' })).not.toContainText('differs');
+  const normalized = await download();
+  expect(issues(normalized)).toEqual([]);
+  expect(normalized.revision).toBe(before.revision + 1);
+
+  await grid.getByRole('button', { name: 'Open heavy' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Set overview' }).click();
+  await expect(grid.getByRole('button', { name: 'Open heavy' })).toContainText('stroke width differs');
+  const restored = await download();
+  // Undo is itself a journaled revision, so the counter advances; every other byte of the project is restored.
+  expect(restored.revision).toBe(normalized.revision + 1);
+  expect(canonicalJson({ ...restored, revision: 0 })).toBe(canonicalJson({ ...before, revision: 0 }));
 });
 
 test('M2 project name survives reload and can be undone', async ({ page }) => {
@@ -1203,7 +1283,8 @@ test('M1 outline shapes are created outlined and filled shapes cannot be convert
   const download = await downloadPromise;
   expect(await readFile(await download.path()!, 'utf8')).toContain('stroke="currentColor"');
   await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
-  await page.getByRole('button', { name: 'Rectangle layer' }).last().click();
+  // Two rectangles are numbered; "Rectangle layer" only matched while the second was not yet rendered.
+  await page.getByRole('button', { name: 'Rectangle 2 layer' }).click();
   const convert = page.getByRole('button', { name: 'Convert outline ↔ filled' });
   await expect(convert).toBeDisabled();
   await expect(convert).toHaveAccessibleDescription(/not convertible/);
@@ -1762,7 +1843,6 @@ test('WU-15 a clean reload shows no recovered-changes banner and the exact save 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
-  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   // The icon appears only after its journal write completes; the status chip alone can show the prior save.
   await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await expect(page.locator('.status')).toHaveText('Saved in browser only');

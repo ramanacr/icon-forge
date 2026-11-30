@@ -2,7 +2,7 @@ import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorToken
   type SceneNodeV1, type UUID, type VariantV1 } from '@iconforge/project-model';
 import { duplicateIcon } from './duplicate.js';
 import { findNodePath, hasLockedAncestor, nodeArrayAt, removalOrder } from './scene-path.js';
-import { expectedCornerRadius, isRuleCode, paintFollowsPolicy, proposeRuleFix, type RuleDiagnostic,
+import { cornerRadiusNeedsPolicy, expectedCornerRadius, isRuleCode, paintFollowsPolicy, proposeRuleFix, type RuleDiagnostic,
   type RuleFixProposal } from '@iconforge/rules';
 
 interface EnvelopeBase {
@@ -248,7 +248,7 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
       if (stroke && 'stroke' in after && after.stroke && after.stroke.paint.kind !== 'none') {
         after.stroke = { ...after.stroke, ...design.stroke };
       }
-      if (corner && after.type === 'rect') {
+      if (corner && after.type === 'rect' && cornerRadiusNeedsPolicy(design, after)) {
         const radius = expectedCornerRadius(design, after);
         after.rx = radius;
         after.ry = radius;

@@ -1,0 +1,13 @@
+{
+  "name": "@iconforge/recipes",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@iconforge/project-model": "workspace:*",
+    "@noble/hashes": "2.4.0"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

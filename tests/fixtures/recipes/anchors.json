@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "canvas": { "width": 32, "height": 32 },
+  "style": "duotone",
+  "parameters": {
+    "inset": { "type": "number", "default": 3, "min": 0, "max": 8 },
+    "badge": { "type": "boolean", "default": true },
+    "weight": 2,
+    "dot": 2.5
+  },
+  "nodes": [
+    { "type": "rect", "id": "card", "x": "$inset", "y": "$inset", "role": "secondary",
+      "width": { "op": "sub", "args": [32, { "op": "mul", "args": ["$inset", 2] }] },
+      "height": { "op": "sub", "args": [24, "$inset"] }, "radius": { "op": "min", "args": [4, { "op": "div", "args": ["$inset", 1.5] }] } },
+    { "type": "line", "id": "rule", "x1": { "anchor": "card", "at": "left", "offset": 3 }, "y1": { "anchor": "card", "at": "centerY" },
+      "x2": { "anchor": "card", "at": "right", "offset": -3 }, "y2": { "anchor": "card", "at": "centerY" } },
+    { "type": "circle", "id": "badge", "cx": { "anchor": "card", "at": "right" }, "cy": { "anchor": "card", "at": "top" },
+      "r": "$dot", "visible": "$badge", "paint": { "fill": "#E5484D", "stroke": "none" } },
+    { "type": "polyline", "id": "check", "points": [8, 26, 11, 29, 16, 24], "closed": false, "paint": { "strokeWidth": "$weight", "lineCap": "square", "lineJoin": "miter" } },
+    { "type": "component", "id": "logo", "componentId": "0198e09b-a810-7000-8000-0000000000aa", "x": 22, "y": 25, "rotate": 45,
+      "arguments": { "strokeWidth": "$weight", "showDot": "$badge", "label": "beta" } }
+  ],
+  "paint": { "stroke": "ink", "fill": "accent.soft", "strokeWidth": 1.5 }
+}

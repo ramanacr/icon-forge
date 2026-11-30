@@ -1,0 +1,9 @@
+{
+  "name": "recipes",
+  "tags": ["scope:core", "type:lib", "layer:recipes"],
+  "implicitDependencies": ["project-model"],
+  "targets": {
+    "test": { "command": "vitest run packages/recipes" },
+    "typecheck": { "command": "tsc --noEmit" }
+  }
+}

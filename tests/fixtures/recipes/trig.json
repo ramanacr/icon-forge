@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "canvas": { "width": 24, "height": 24 },
+  "style": "outline",
+  "parameters": {
+    "sides": { "type": "number", "default": 7, "min": 3, "max": 12 },
+    "turn": { "type": "number", "default": 13.7, "min": -360, "max": 360 },
+    "sweep": { "type": "number", "default": 233.3, "min": 1, "max": 360 }
+  },
+  "nodes": [
+    { "type": "regularPolygon", "id": "gear", "cx": 12, "cy": 12, "r": 8.3, "sides": "$sides", "rotation": "$turn" },
+    { "type": "arc", "id": "dial", "cx": 12, "cy": 12, "r": 5.1, "start": 17.3, "end": { "op": "add", "args": [17.3, "$sweep"] } },
+    { "type": "rect", "id": "tick", "x": 11, "y": 2.5, "width": 2, "height": 4, "radius": 0.5, "rotate": 33.3 },
+    { "type": "arc", "id": "ring", "cx": 12, "cy": 12, "r": 2, "start": 0, "end": 360 }
+  ]
+}

@@ -14,6 +14,7 @@
       "@iconforge/compiler-core/font": ["./packages/compiler-core/src/font-profile.ts"],
       "@iconforge/editor-core": ["./packages/editor-core/src/index.ts"],
       "@iconforge/automation": ["./packages/automation/src/index.ts"],
+      "@iconforge/recipes": ["./packages/recipes/src/index.ts"],
       "@iconforge/cli": ["./apps/cli/src/main.ts"],
       "@iconforge/geometry": ["./packages/geometry/src/index.ts"],
     "@iconforge/rules": ["./packages/rules/src/index.ts"],

@@ -1,0 +1,797 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/IconRecipeV1",
+  "$defs": {
+    "IconRecipeV1": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "canvas": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            "height": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 4096
+            }
+          },
+          "required": [
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "outline",
+            "filled",
+            "duotone"
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/RecipeParameterV1"
+          },
+          "propertyNames": {
+            "description": "Parameter name.",
+            "pattern": "^[a-z][a-zA-Z0-9]{0,31}$"
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeNodeV1"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "paint": {
+          "$ref": "#/$defs/RecipePaintV1"
+        }
+      },
+      "required": [
+        "version",
+        "canvas",
+        "style",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    "RecipeParameterV1": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RecipeLiteral"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "number"
+            },
+            "default": {
+              "$ref": "#/$defs/RecipeLiteral"
+            },
+            "min": {
+              "$ref": "#/$defs/RecipeLiteral"
+            },
+            "max": {
+              "$ref": "#/$defs/RecipeLiteral"
+            }
+          },
+          "required": [
+            "type",
+            "default"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "default": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "default"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RecipeLiteral": {
+      "type": "number",
+      "minimum": -4096,
+      "maximum": 4096
+    },
+    "RecipeNodeV1": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "rect"
+            },
+            "x": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "y": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "width": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "height": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "radius": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "height",
+            "id",
+            "type",
+            "width",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "document"
+            },
+            "x": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "y": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "width": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "height": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "radius": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "fold": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "height",
+            "id",
+            "type",
+            "width",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "circle"
+            },
+            "cx": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "cy": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "r": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "cx",
+            "cy",
+            "id",
+            "r",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ellipse"
+            },
+            "cx": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "cy": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "rx": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "ry": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "cx",
+            "cy",
+            "id",
+            "rx",
+            "ry",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "line"
+            },
+            "x1": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "y1": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "x2": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "y2": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "x1",
+            "x2",
+            "y1",
+            "y2"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "polyline"
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RecipeNumber"
+              },
+              "minItems": 4,
+              "maxItems": 256
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "closed",
+            "id",
+            "points",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "regularPolygon"
+            },
+            "cx": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "cy": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "r": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "sides": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "rotation": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "cx",
+            "cy",
+            "id",
+            "r",
+            "sides",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "arc"
+            },
+            "cx": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "cy": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "r": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "start": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "end": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "cx",
+            "cy",
+            "end",
+            "id",
+            "r",
+            "start",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "medicalCross"
+            },
+            "cx": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "cy": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "size": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "thickness": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "cx",
+            "cy",
+            "id",
+            "size",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "component"
+            },
+            "componentId": {
+              "$ref": "#/$defs/RecipeComponentId"
+            },
+            "x": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "y": {
+              "$ref": "#/$defs/RecipeNumber"
+            },
+            "arguments": {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RecipeLiteral"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "#/$defs/RecipeArgumentString"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "description": "Parameter name.",
+                "pattern": "^[a-z][a-zA-Z0-9]{0,31}$"
+              }
+            },
+            "id": {
+              "$ref": "#/$defs/RecipeNodeId"
+            },
+            "visible": {
+              "$ref": "#/$defs/RecipeBoolean"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "secondary"
+              ]
+            },
+            "rotate": {
+              "$ref": "#/$defs/RecipeNumber",
+              "description": "Degrees, about the centre of the node's untransformed bounds."
+            },
+            "paint": {
+              "$ref": "#/$defs/RecipePaintV1"
+            }
+          },
+          "required": [
+            "componentId",
+            "id",
+            "type"
+          ]
+        }
+      ]
+    },
+    "RecipeNumber": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RecipeLiteral"
+        },
+        {
+          "$ref": "#/$defs/RecipeParamRef"
+        },
+        {
+          "$ref": "#/$defs/RecipeExpression"
+        },
+        {
+          "$ref": "#/$defs/RecipeAnchor"
+        }
+      ],
+      "description": "A number: literal, parameter reference, bounded expression, or an anchor on an earlier node's bounds."
+    },
+    "RecipeParamRef": {
+      "type": "string",
+      "description": "Reference to a declared parameter.",
+      "pattern": "^\\$[a-z][a-zA-Z0-9]{0,31}$"
+    },
+    "RecipeExpression": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "add",
+            "sub",
+            "mul",
+            "div",
+            "min",
+            "max"
+          ]
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeNumber"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "op",
+        "args"
+      ],
+      "additionalProperties": false,
+      "description": "Closed operator set; nesting depth is bounded by the evaluator (8)."
+    },
+    "RecipeAnchor": {
+      "type": "object",
+      "properties": {
+        "anchor": {
+          "$ref": "#/$defs/RecipeNodeId"
+        },
+        "at": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom",
+            "centerX",
+            "centerY",
+            "width",
+            "height"
+          ]
+        },
+        "offset": {
+          "$ref": "#/$defs/RecipeNumber"
+        }
+      },
+      "required": [
+        "anchor",
+        "at"
+      ],
+      "additionalProperties": false,
+      "description": "Relative placement: a measurement of an earlier node's untransformed bounds, plus an optional offset."
+    },
+    "RecipeNodeId": {
+      "type": "string",
+      "description": "Recipe node id: unique within the recipe, stable across edits (scene node ids derive from it).",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    },
+    "RecipeBoolean": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/RecipeParamRef"
+        }
+      ]
+    },
+    "RecipePaintV1": {
+      "type": "object",
+      "properties": {
+        "stroke": {
+          "$ref": "#/$defs/RecipePaintName"
+        },
+        "fill": {
+          "$ref": "#/$defs/RecipePaintName"
+        },
+        "strokeWidth": {
+          "$ref": "#/$defs/RecipeNumber"
+        },
+        "lineCap": {
+          "type": "string",
+          "enum": [
+            "butt",
+            "round",
+            "square"
+          ]
+        },
+        "lineJoin": {
+          "type": "string",
+          "enum": [
+            "miter",
+            "round",
+            "bevel"
+          ]
+        },
+        "miterLimit": {
+          "$ref": "#/$defs/RecipeNumber"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RecipePaintName": {
+      "type": "string",
+      "description": "`none`, `currentColor`, a design token name, or `#rrggbb[aa]`.",
+      "pattern": "^(?:none|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?|[a-zA-Z][a-zA-Z0-9.-]{0,63})$"
+    },
+    "RecipeComponentId": {
+      "type": "string",
+      "description": "UUID of a project component.",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "RecipeArgumentString": {
+      "type": "string",
+      "pattern": "^[\\s\\S]{0,256}$"
+    }
+  }
+}

@@ -168,7 +168,7 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 
 | ID | Title | Spec refs | Acceptance criteria | Dep |
 | --- | --- | --- | --- | --- |
-| WU-40 | Recipe schema + quantized evaluator | `specs/ICON_RECIPE.md` Requirements; ADR-007 | Declarative, non-executable schema; deterministic quantized output; parameter changes affect intended geometry only | WU-29 |
+| WU-40 (DONE) | Recipe schema + quantized evaluator | `specs/ICON_RECIPE.md` Requirements; ADR-007 | Declarative, non-executable schema; deterministic quantized output; parameter changes affect intended geometry only | WU-29 |
 | WU-41 | Recipe editor + AI proposal gateway | `ICON_RECIPE.md` AI contract; `ARCHITECTURE.md` AI | Schema-validated proposals, dry-run preview, `ai-proposal` actor, confirmation, undoable | WU-40, WU-07 |
 
 ## 5. Documented deferrals (not work units)

@@ -31,6 +31,7 @@ export default [
           { sourceTag: 'layer:export-raster', onlyDependOnLibsWithTags: ['layer:export-raster'] },
           { sourceTag: 'layer:export-ico', onlyDependOnLibsWithTags: ['layer:export-raster', 'layer:export-ico'] },
           { sourceTag: 'layer:export-font', onlyDependOnLibsWithTags: ['layer:model', 'layer:export-font'] },
+          { sourceTag: 'layer:recipes', onlyDependOnLibsWithTags: ['layer:model', 'layer:recipes'] },
           { sourceTag: 'layer:persistence', onlyDependOnLibsWithTags: ['layer:model', 'layer:application', 'layer:persistence'] },
         ],
       }],
@@ -38,13 +39,15 @@ export default [
   },
   {
     // CAI rule 6: transcendental math is forbidden in compiler-*, rules, export-* (determinism).
-    files: ['packages/compiler-*/**/*.ts', 'packages/rules/**/*.ts', 'packages/export-*/**/*.ts'],
+    files: ['packages/compiler-*/**/*.ts', 'packages/rules/**/*.ts', 'packages/export-*/**/*.ts', 'packages/recipes/**/*.ts'],
     ignores: ['**/*.d.ts'],
     languageOptions: { parser, parserOptions: { ecmaVersion: 2022, sourceType: 'module' } },
     rules: {
       'no-restricted-properties': ['error', ...['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'pow', 'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'cbrt', 'hypot'].map((property) => ({
-        object: 'Math', property, message: 'Transcendental Math is forbidden in compiler/rules/exporter packages (CODING_AGENT_INSTRUCTIONS rule 6).',
+        object: 'Math', property, message: 'Transcendental Math is forbidden in compiler/rules/exporter/recipe packages (CODING_AGENT_INSTRUCTIONS rule 6).',
       }))],
+      // ADR-007: recipes are declarative; nothing in the evaluator may execute strings.
+      'no-eval': 'error', 'no-implied-eval': 'error', 'no-new-func': 'error',
     },
   },
 ];

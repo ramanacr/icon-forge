@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "canvas": { "width": 24, "height": 24 },
+  "style": "outline",
+  "parameters": { "stroke": 1.75, "radius": 2 },
+  "nodes": [
+    { "type": "document", "id": "body", "x": 4, "y": 2, "width": 16, "height": 20, "radius": "$radius" },
+    { "type": "medicalCross", "id": "cross", "cx": 12, "cy": 13, "size": 6 }
+  ],
+  "paint": { "stroke": "currentColor", "strokeWidth": "$stroke", "lineCap": "round", "lineJoin": "round" }
+}

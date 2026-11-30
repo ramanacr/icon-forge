@@ -1,5 +1,6 @@
 import type { PathDataV1 } from '@iconforge/project-model';
 export { iconGeometryBounds, nodeGeometryBounds, type Bounds } from './bounds.js';
+export { booleanOperand, fillPath, strokePathOf, transformPath } from './operand.js';
 export { gridGuides, snapPointToGrid, type GridGuides, type GridSnap } from './grid.js';
 
 export type BooleanOp = 'union' | 'subtract' | 'intersect' | 'exclude';

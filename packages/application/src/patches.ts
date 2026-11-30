@@ -40,6 +40,9 @@ export function applyPatches(project: ProjectV1 | null, patches: readonly Struct
         } else {
           throw new TypeError('patch.op.unsupported');
         }
+      } else if (patch.path.length === 3 && patch.path[2] === 'viewBox' && patch.op === 'replace') {
+        if (index >= icons.length || canonicalJson(icons[index]!.viewBox) !== canonicalJson(patch.before)) throw new TypeError('patch.conflict');
+        icons[index] = { ...icons[index]!, viewBox: structuredClone(patch.after as ProjectV1['icons'][number]['viewBox']) };
       } else if (patch.path.length === 3 && ['aliases', 'tags', 'accessibility', 'font'].includes(patch.path[2]!)) {
         if (index >= icons.length) throw new TypeError('patch.conflict');
         const field = patch.path[2]! as 'aliases' | 'tags' | 'accessibility' | 'font';

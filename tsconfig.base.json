@@ -18,6 +18,7 @@
       "@iconforge/export-raster": ["./packages/export-raster/src/index.ts"],
       "@iconforge/export-raster/png": ["./packages/export-raster/src/png.ts"],
       "@iconforge/export-ico": ["./packages/export-ico/src/index.ts"],
+      "@iconforge/outline": ["./packages/outline/src/index.ts"],
       "@iconforge/export-font": ["./packages/export-font/src/index.ts"]
     }
   }

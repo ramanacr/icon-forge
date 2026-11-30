@@ -1,7 +1,8 @@
-import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorTokenV1, type ComponentV1, type DesignSystemV1, type ExportProfileV1, type IconV1, type MatrixV1, type PaintV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type StrokeV1,
+import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorTokenV1, type ComponentV1, type DesignSystemV1, type ExportProfileV1, type IconV1, type MatrixV1, type PaintV1, type ParamValueV1, type PathDataV1, type ProjectV1, type ProvenanceRecordV1, type StrokeV1,
   type SceneNodeV1, type UUID, type VariantV1 } from '@iconforge/project-model';
 import { duplicateIcon } from './duplicate.js';
 import { applyPathEdits, type PathSegmentEditV1 } from './path-edit.js';
+import { booleanEdit, outlineEdit, sourceEdit, type BooleanOpV1 } from './node-ops.js';
 import { findNodePath, hasLockedAncestor, nodeArrayAt, removalOrder } from './scene-path.js';
 import { cornerRadiusNeedsPolicy, expectedCornerRadius, isRuleCode, paintFollowsPolicy, proposeRuleFix, type RuleDiagnostic,
   type RuleFixProposal } from '@iconforge/rules';
@@ -48,6 +49,12 @@ export type ProjectCommand = EnvelopeBase & (
   | { type: 'selection.transform'; payload: { iconId: UUID; nodeIds: UUID[]; matrix: MatrixV1 } }
   | { type: 'selection.transformMany'; payload: { iconId: UUID; transforms: { nodeId: UUID; matrix: MatrixV1 }[] } }
   | { type: 'path.editSegments'; payload: { iconId: UUID; nodeId: UUID; edits: PathSegmentEditV1[] } }
+  /** SC §7. `result` is the quantized geometry-engine output for `op` folded over `nodeIds` in scene order; the pure handler validates operands. */
+  | { type: 'node.boolean'; payload: { iconId: UUID; nodeIds: UUID[]; op: BooleanOpV1; resultId: UUID; result: PathDataV1 } }
+  /** SC §7 / ADR-022. `results[i]` is the outline engine output for `nodeIds[i]`, becoming path node `resultIds[i]`. */
+  | { type: 'node.outlineStroke'; payload: { iconId: UUID; nodeIds: UUID[]; resultIds: UUID[]; results: PathDataV1[] } }
+  /** SC §7. Live SVG editor: `nodes` and `viewBox` are the importer's reconciled result; `idHints` lists the preserved node ids. */
+  | { type: 'source.replaceIcon'; payload: { iconId: UUID; source: string; idHints: UUID[]; viewBox: IconV1['viewBox']; nodes: SceneNodeV1[] } }
   | { type: 'set.applyStyle'; payload: { iconIds: UUID[]; changes: StyleChange[] } }
   | { type: 'rule.applyFix'; payload: { diagnostic: RuleDiagnostic & { fix: RuleFixCommand } } }
   | { type: 'exportProfile.upsert'; payload: { profile: ExportProfileV1 } }
@@ -430,7 +437,8 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
   if (command.type === 'node.add' || command.type === 'node.update' || command.type === 'node.remove'
     || command.type === 'node.reorder' || command.type === 'node.group'
     || command.type === 'node.ungroup' || command.type === 'selection.transform'
-    || command.type === 'selection.transformMany' || command.type === 'path.editSegments') {
+    || command.type === 'selection.transformMany' || command.type === 'path.editSegments'
+    || command.type === 'node.boolean' || command.type === 'node.outlineStroke' || command.type === 'source.replaceIcon') {
     const iconIndex = project.icons.findIndex(icon => icon.id === command.payload.iconId);
     if (iconIndex < 0) throw new TypeError('icon.not-found');
     const icon = project.icons[iconIndex]!;
@@ -565,6 +573,14 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
       inversePatches = [{ op: 'replace', path: patchPath, before: after, after: before }];
       count = { added: 0, updated: 1, removed: 0 };
       changedIds = [icon.id, before.id];
+    } else if (command.type === 'node.boolean' || command.type === 'node.outlineStroke' || command.type === 'source.replaceIcon') {
+      const edit = command.type === 'node.boolean' ? booleanEdit(icon, copy, iconIndex, command.payload)
+        : command.type === 'node.outlineStroke' ? outlineEdit(icon, copy, iconIndex, command.payload)
+          : sourceEdit(icon, copy, iconIndex, command.payload);
+      patches = edit.patches;
+      inversePatches = edit.inversePatches;
+      count = edit.count;
+      changedIds = edit.changedIds;
     } else if (command.type === 'node.group') {
       const ids = command.payload.nodeIds;
       if (ids.length === 0 || new Set(ids).size !== ids.length) throw new TypeError('node.group.invalid-targets');

@@ -10,6 +10,7 @@ import { overviewWindow } from './overview-window.js';
 import { validateSetInWorker, type SetValidation } from './validate-set.js';
 import type { IconV1, SceneNodeV1 } from '@iconforge/project-model';
 import type { IconGridPreset, NodeUpdateOp } from '@iconforge/commands';
+import type { BooleanOp } from '@iconforge/geometry';
 import type { ExpertDock, ExpertInspector } from './expert-panels.js';
 import type { RuleDiagnostic } from '@iconforge/rules';
 
@@ -195,7 +196,14 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             <button type="button" (click)="runAddLine()" [disabled]="!canEdit() || !hasIcon()">Add line</button>
             <button type="button" (click)="runAddPolygon()" [disabled]="!canEdit() || !hasIcon()">Add polygon</button>
             <button type="button" (click)="runAddPolyline()" [disabled]="!canEdit() || !hasIcon()">Add polyline</button>
-            @if (expert()) { <button type="button" (click)="runAddPath()" [disabled]="!canEdit() || !hasIcon()">Add path</button> }
+            @if (expert()) {
+              <button type="button" (click)="runAddPath()" [disabled]="!canEdit() || !hasIcon()">Add path</button>
+              @for (op of booleanOps; track op[0]) {
+                <button type="button" (click)="runBoolean(op[0])" [disabled]="!canEdit() || !!booleanReason()" aria-describedby="expert-op-reason">{{ op[1] }}</button>
+              }
+              <button type="button" (click)="runOutline()" [disabled]="!canEdit() || !!outlineReason()" aria-describedby="expert-op-reason">Outline stroke</button>
+              <span id="expert-op-reason" class="hint" role="status">{{ canEdit() && selected() && booleanReason() && outlineReason() ? booleanReason() : '' }}</span>
+            }
             <button type="button" (click)="runMoveRight()" [disabled]="!canEdit() || !selected()">Move right</button>
             <button type="button" (click)="runUndo()" [disabled]="!canEdit()">Undo</button>
             <button type="button" (click)="runRedo()" [disabled]="!canEdit()">Redo</button>
@@ -557,6 +565,9 @@ export class App implements OnInit, OnDestroy {
   readonly fileReminder = signal(false);
   private fileReminderTimer: ReturnType<typeof setTimeout> | null = null;
   readonly canEdit = signal(false);
+  readonly booleanOps = [['union', 'Union'], ['subtract', 'Subtract'], ['intersect', 'Intersect'], ['exclude', 'Exclude']] as const;
+  readonly booleanReason = signal<string | null>(null);
+  readonly outlineReason = signal<string | null>(null);
   readonly canGroup = signal(false);
   readonly canUngroup = signal(false);
   readonly canStyle = signal(false);
@@ -689,6 +700,8 @@ export class App implements OnInit, OnDestroy {
     }));
     this.canGroup.set(selectedIds.length > 1 && selectedIds.every(id => icon?.nodes.some(node => node.id === id)));
     this.canUngroup.set(this.workspace.canUngroupSelection);
+    this.booleanReason.set(this.workspace.expertMode ? this.workspace.booleanBlockedReason : 'Expert mode only.');
+    this.outlineReason.set(this.workspace.expertMode ? this.workspace.outlineBlockedReason : 'Expert mode only.');
     const caps = beginnerCapabilities(this.workspace.selectedNode, selectedIds.length, this.workspace.canLayoutSelection);
     this.caps.set(caps);
     this.canStyle.set(caps.colour.enabled);
@@ -1215,6 +1228,8 @@ export class App implements OnInit, OnDestroy {
 
   toggleGrid(): void { this.showGrid.update(value => !value); this.refresh(); }
   runAddPath(): void { void this.run(() => this.workspace.addPath()); }
+  runBoolean(op: BooleanOp): void { void this.run(() => this.workspace.booleanSelected(op)); }
+  runOutline(): void { void this.run(() => this.workspace.outlineSelected()); }
   runMoveRight(): void { void this.run(() => this.workspace.moveRight()); }
   runUndo(): void { void this.run(() => this.workspace.undo()); }
   runRedo(): void { void this.run(() => this.workspace.redo()); }

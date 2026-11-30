@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@iconforge/geometry": "workspace:*",
     "@iconforge/project-model": "workspace:*",
     "@iconforge/rules": "workspace:*",
     "ajv": "8.17.1"

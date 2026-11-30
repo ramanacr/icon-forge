@@ -16,7 +16,8 @@
             "tsConfig": "apps/web/tsconfig.app.json",
             "assets": [
               { "glob": "**/*", "input": "apps/web/public", "output": "/" },
-              { "glob": "index_bg.wasm", "input": "packages/export-raster/node_modules/@resvg/resvg-wasm", "output": "/assets/resvg" }
+              { "glob": "index_bg.wasm", "input": "packages/export-raster/node_modules/@resvg/resvg-wasm", "output": "/assets/resvg" },
+              { "glob": "iconforge_outline_wasm_bg.wasm", "input": "packages/outline-wasm/pkg", "output": "/assets/outline" }
             ],
             "styles": ["apps/web/src/styles.css"],
             "optimization": { "styles": { "inlineCritical": false } },

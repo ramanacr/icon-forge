@@ -114,9 +114,15 @@ importers:
       '@iconforge/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
+      '@iconforge/geometry-paper':
+        specifier: workspace:*
+        version: link:../../packages/geometry-paper
       '@iconforge/import-svg':
         specifier: workspace:*
         version: link:../../packages/import-svg
+      '@iconforge/outline':
+        specifier: workspace:*
+        version: link:../../packages/outline
       '@iconforge/persistence':
         specifier: workspace:*
         version: link:../../packages/persistence
@@ -153,6 +159,9 @@ importers:
 
   packages/commands:
     dependencies:
+      '@iconforge/geometry':
+        specifier: workspace:*
+        version: link:../geometry
       '@iconforge/project-model':
         specifier: workspace:*
         version: link:../project-model

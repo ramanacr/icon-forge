@@ -2,7 +2,7 @@ import { ProjectDispatcher } from '@iconforge/application';
 import { defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { PathEditGesture, SelectionModel, TransformGesture, movePointEdits, pathPoint, type PathPointRef } from '@iconforge/editor-core';
-import { gridGuides, nodeGeometryBounds, snapPointToGrid } from '@iconforge/geometry';
+import { booleanOperand, gridGuides, nodeGeometryBounds, snapPointToGrid, strokePathOf, type BooleanOp } from '@iconforge/geometry';
 import { prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
   requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
@@ -857,6 +857,84 @@ export class BrowserWorkspace {
     if (!project || !icon || !node) throw new TypeError('Select one layer');
     if (node.locked) throw new TypeError('Unlock the layer to edit it');
     await this.persist({ ...this.base(project.id), type: 'node.update', payload: { iconId: icon.id, nodeId: node.id, ops } });
+  }
+
+  /** Selected top-level layers in scene order (Expert Boolean and outline commands act on these). */
+  private selectedLayers(): SceneNodeV1[] {
+    const ids = this.selection.snapshot.nodeIds;
+    return (this.icon?.nodes ?? []).filter(node => ids.includes(node.id));
+  }
+
+  /** Why Boolean cannot run on the current selection, or null when it can. */
+  get booleanBlockedReason(): string | null {
+    const layers = this.selectedLayers();
+    if (layers.length < 2 || layers.length !== this.selection.snapshot.nodeIds.length) return 'Select two or more top-level layers.';
+    if (layers.some(node => node.locked)) return 'Unlock the selected layers first.';
+    if (layers.some(node => booleanOperand(node) === null)) {
+      return 'Boolean needs closed, unstroked shapes (boolean.invalid-input). Outline strokes or close paths first.';
+    }
+    return null;
+  }
+
+  /** Why Outline stroke cannot run on the current selection, or null when it can. */
+  get outlineBlockedReason(): string | null {
+    const layers = this.selectedLayers();
+    if (!layers.length || layers.length !== this.selection.snapshot.nodeIds.length) return 'Select one or more top-level stroked layers.';
+    if (layers.some(node => node.locked)) return 'Unlock the selected layers first.';
+    const stroked = (node: SceneNodeV1) => 'stroke' in node && node.stroke !== undefined && node.stroke.paint.kind !== 'none' && strokePathOf(node) !== null;
+    if (layers.some(node => !stroked(node))) return 'Outline stroke needs layers with a visible stroke.';
+    if (layers.some(node => 'stroke' in node && node.stroke?.dash?.length)) return 'Dashed strokes cannot be outlined yet (outline.dash-unsupported).';
+    return null;
+  }
+
+  /** Expert Boolean: the Paper.js worker folds the operands; one `node.boolean` command applies only a valid result. */
+  async booleanSelected(op: BooleanOp): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    const reason = this.booleanBlockedReason;
+    if (!project || !icon) throw new TypeError('Add an icon first');
+    if (reason) throw new TypeError(reason);
+    const layers = this.selectedLayers();
+    const operands = layers.map(node => booleanOperand(node)!);
+    const { runBoolean } = await import('./expert-geometry.js');
+    const outcome = await runBoolean({ operands, op });
+    if (!outcome.path) {
+      const code = outcome.diagnostics[0]?.code ?? 'boolean.unsupported-geometry';
+      throw new TypeError(code === 'boolean.empty-result' ? 'The result is empty, so nothing changed (boolean.empty-result).'
+        : `The Boolean could not be computed, so nothing changed (${code}).`);
+    }
+    const resultId = uuidV7();
+    await this.persist({ ...this.base(project.id), type: 'node.boolean',
+      payload: { iconId: icon.id, nodeIds: layers.map(node => node.id), op, resultId, result: outcome.path } });
+    this.selection.replace(this.project!, icon.id, [resultId]);
+    this.pathPoint = null;
+  }
+
+  /** Expert Outline stroke: the Rust/WASM engine expands each stroke; one `node.outlineStroke` command applies all. */
+  async outlineSelected(): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    const reason = this.outlineBlockedReason;
+    if (!project || !icon) throw new TypeError('Add an icon first');
+    if (reason) throw new TypeError(reason);
+    const layers = this.selectedLayers();
+    const items = layers.map(node => {
+      const { paint: _paint, ...stroke } = (node as Extract<SceneNodeV1, { stroke?: unknown }>).stroke!;
+      return { path: strokePathOf(node)!, stroke };
+    });
+    const { runOutline } = await import('./expert-geometry.js');
+    const outcome = await runOutline(items);
+    const failed = outcome.paths.findIndex(path => path === null);
+    if (failed >= 0) {
+      const code = outcome.diagnostics.find(item => item.severity === 'error')?.code ?? 'outline.invalid-output';
+      throw new TypeError(code === 'font.dash-unsupported' ? 'Dashed strokes cannot be outlined yet (outline.dash-unsupported).'
+        : `The stroke could not be outlined, so nothing changed (${code}).`);
+    }
+    const resultIds = layers.map(() => uuidV7());
+    await this.persist({ ...this.base(project.id), type: 'node.outlineStroke',
+      payload: { iconId: icon.id, nodeIds: layers.map(node => node.id), resultIds, results: outcome.paths as NonNullable<typeof outcome.paths[number]>[] } });
+    this.selection.replace(this.project!, icon.id, resultIds);
+    this.pathPoint = null;
   }
 
   async addPath(): Promise<void> {

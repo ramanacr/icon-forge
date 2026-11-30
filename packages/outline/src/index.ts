@@ -1,5 +1,8 @@
 import { quantize, type PathDataV1, type StrokeV1 } from '@iconforge/project-model';
 
+/** SHA-256 of the committed `outline-wasm/pkg` binary (S-03); hosts refuse any other module. */
+export const OUTLINE_WASM_SHA256 = '249b472580cdaa42b22658175a34015d35602f5cd130cbe568e6b2fa7161158b';
+
 export type OutlineStroke = Omit<StrokeV1, 'paint'>;
 export interface OutlineDiagnostic { code: string; severity: 'error' | 'info' }
 export interface OutlineResult { path: PathDataV1 | null; diagnostics: OutlineDiagnostic[] }

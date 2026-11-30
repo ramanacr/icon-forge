@@ -35,16 +35,17 @@ for (const [label, files, limit] of [['JS', scripts, 500], ['CSS', styles, 60]])
   if (bytes > limit * 1024) throw new Error(`Initial shell ${label} exceeds its compressed budget`);
 }
 
-// BROWSER_AND_PERFORMANCE_BUDGETS: the Paper.js adapter is its own lazy chunk (≤ 120 KB), loaded by the
-// import worker only for clip-path flattening; everything else outside the shell is the editor runtime.
+// BROWSER_AND_PERFORMANCE_BUDGETS: the Paper.js adapter is a lazy chunk (≤ 120 KB each). Two workers carry their own copy:
+// the import worker (clip-path flattening) and the Expert Boolean worker (WU-25); neither is loaded by Beginner.
 const lazyFiles = readdirSync(root).filter(file => file.endsWith('.js') && !scripts.includes(file));
 const paperScripts = lazyFiles.filter(file => readFileSync(resolve(root, file), 'utf8').includes('PaperScope'));
-if (paperScripts.length > 1) throw new Error(`Paper.js is bundled into several chunks: ${paperScripts.join(', ')}`);
-if (paperScripts.length) {
-  const paperBytes = compressedBytes(paperScripts);
-  process.stdout.write(`Paper.js adapter lazy JS: ${(paperBytes / 1024).toFixed(2)} KiB gzip / 120 KiB budget\n`);
+if (paperScripts.length > 2) throw new Error(`Paper.js is bundled into more than the import and Boolean workers: ${paperScripts.join(', ')}`);
+for (const file of paperScripts) {
+  const paperBytes = compressedBytes([file]);
+  process.stdout.write(`Paper.js adapter lazy JS (${file}): ${(paperBytes / 1024).toFixed(2)} KiB gzip / 120 KiB budget\n`);
   if (paperBytes > 120 * 1024) throw new Error('Paper.js adapter chunk exceeds its compressed budget');
 }
+if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes('PaperScope'))) throw new Error('Paper.js leaked into the shell');
 // WU-22: the compiler worker (compile pipeline + resvg JS glue) is loaded on first export; the resvg WASM (<= 1.5 MB)
 // is a separate runtime asset fetched only by raster targets. Neither may leak into the shell.
 const compilerWorkers = lazyFiles.filter(file => readFileSync(resolve(root, file), 'utf8').includes('raster.wasm-unavailable: HTTP'));
@@ -57,7 +58,16 @@ const wasmPath = resolve(root, 'assets/resvg/index_bg.wasm');
 const wasmBytes = gzipSync(readFileSync(wasmPath)).byteLength;
 process.stdout.write(`resvg WASM runtime asset: ${(wasmBytes / 1024).toFixed(2)} KiB gzip / 1536 KiB budget\n`);
 if (wasmBytes > 1536 * 1024) throw new Error('resvg WASM exceeds its compressed budget');
-const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !compilerWorkers.includes(file));
+// WU-26: the outline worker, its WASM glue and the Expert geometry client are separate lazy chunks; the outline WASM
+// (S-03 budget: adapter + WASM <= 250 KB gzip) is a runtime asset fetched only when Outline stroke runs.
+const outlineScripts = lazyFiles.filter(file => /outline\.wasm-unavailable|iconforge_outline_wasm|outline_json/.test(readFileSync(resolve(root, file), 'utf8')));
+if (outlineScripts.length < 1) throw new Error('Expected an outline worker chunk');
+const outlineWasm = gzipSync(readFileSync(resolve(root, 'assets/outline/iconforge_outline_wasm_bg.wasm'))).byteLength;
+const outlineBytes = compressedBytes(outlineScripts) + outlineWasm;
+process.stdout.write(`Outline worker + WASM: ${(outlineBytes / 1024).toFixed(2)} KiB gzip / 250 KiB budget\n`);
+if (outlineBytes > 250 * 1024) throw new Error('Outline worker and WASM exceed their compressed budget');
+if (scripts.some(file => /outline\.wasm-unavailable|outline_json/.test(readFileSync(resolve(root, file), 'utf8')))) throw new Error('Outline worker code leaked into the shell');
+const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);
 if (lazyBytes > 350 * 1024) throw new Error('Editor lazy JS exceeds its compressed budget');

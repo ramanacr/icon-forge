@@ -111,6 +111,44 @@ describe('project dispatcher', () => {
       payload: { ...importCommand.payload, icon: { ...icon, provenanceIds: [] } } }))
       .toThrow('icon.importSvg.invalid-payload');
   });
+  it('undoes, redoes and replays Boolean, outline and source replacement as single transactions', () => {
+    const dispatcher = new ProjectDispatcher();
+    dispatcher.dispatch(create);
+    const uid = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
+    const ink = { kind: 'color' as const, value: '#112233' };
+    const nodes: IconV1['nodes'] = [
+      { id: uid(0xe1), type: 'rect', visible: true, locked: false, x: 2, y: 2, width: 8, height: 8, rx: 0, ry: 0, fill: ink },
+      { id: uid(0xe2), type: 'rect', visible: true, locked: false, x: 6, y: 6, width: 8, height: 8, rx: 0, ry: 0, fill: ink },
+      { id: uid(0xe3), type: 'line', visible: true, locked: false, x1: 2, y1: 20, x2: 20, y2: 20,
+        stroke: { paint: ink, width: 2, cap: 'round', join: 'round', miterLimit: 4 } },
+    ];
+    const icon: IconV1 = { id: uid(0xe0), name: 'ops', aliases: [], tags: [], viewBox: [0, 0, 24, 24], variants: [],
+      accessibility: { kind: 'decorative' }, provenanceIds: [], nodes };
+    let counter = 0xf00;
+    const send = (type: string, payload: unknown) => dispatcher.dispatch({ ...base, commandId: uid(counter++), type, payload } as never);
+    send('icon.add', { icon });
+    const square = [{ start: [2, 2], closed: true, segments: [{ k: 'L', to: [14, 2] }, { k: 'L', to: [14, 14] }, { k: 'L', to: [2, 14] }] }];
+    const strip = [{ start: [2, 19], closed: true, segments: [{ k: 'L', to: [20, 19] }, { k: 'L', to: [20, 21] }, { k: 'L', to: [2, 21] }] }];
+    const states = [dispatcher.project];
+    send('node.boolean', { iconId: icon.id, nodeIds: [uid(0xe1), uid(0xe2)], op: 'union', resultId: uid(0xe4), result: square });
+    states.push(dispatcher.project);
+    send('node.outlineStroke', { iconId: icon.id, nodeIds: [uid(0xe3)], resultIds: [uid(0xe5)], results: [strip] });
+    states.push(dispatcher.project);
+    send('source.replaceIcon', { iconId: icon.id, source: '<svg/>', idHints: [uid(0xe4)], viewBox: [0, 0, 32, 32],
+      nodes: [dispatcher.project!.icons[0]!.nodes[0]] });
+    states.push(dispatcher.project);
+    expect(dispatcher.project!.icons[0]!.viewBox).toEqual([0, 0, 32, 32]);
+    expect(ProjectDispatcher.replay(null, dispatcher.journal).project).toEqual(dispatcher.project);
+    for (let step = states.length - 2; step >= 0; step--) {
+      send('history.undo', {});
+      expect(dispatcher.project!.icons[0]).toEqual(states[step]!.icons[0]);
+    }
+    for (let step = 1; step < states.length; step++) {
+      send('history.redo', {});
+      expect(dispatcher.project!.icons[0]).toEqual(states[step]!.icons[0]);
+    }
+    expect(ProjectDispatcher.replay(null, dispatcher.journal).project).toEqual(dispatcher.project);
+  });
   it('undoes and replays sibling grouping and ungrouping as single transactions', () => {
     const dispatcher = new ProjectDispatcher();
     dispatcher.dispatch(create);

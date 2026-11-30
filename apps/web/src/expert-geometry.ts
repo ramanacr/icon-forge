@@ -1,0 +1,43 @@
+import type { BooleanOp, FillRule } from '@iconforge/geometry';
+import type { PathDataV1, StrokeV1 } from '@iconforge/project-model';
+
+/**
+ * Expert geometry workers (WU-25, WU-26). Each request runs in its own short-lived module worker, so the Paper.js
+ * Boolean engine and the Rust outline WASM load only when an Expert user asks for them, never touch the page, and
+ * a hung engine is terminated by the timeout instead of blocking edits.
+ */
+export interface GeometryDiagnostic { code: string; severity: 'error' | 'info' }
+export interface BooleanRequest { operands: { path: PathDataV1; fillRule: FillRule }[]; op: BooleanOp }
+export interface OutlineRequest { items: { path: PathDataV1; stroke: Omit<StrokeV1, 'paint'> }[]; wasmUrl: string }
+export type GeometryReply<T> = { ok: true; result: T; diagnostics: GeometryDiagnostic[] } | { ok: false; code: string };
+export interface BooleanOutcome { path: PathDataV1 | null; diagnostics: GeometryDiagnostic[] }
+export interface OutlineOutcome { paths: (PathDataV1 | null)[]; diagnostics: GeometryDiagnostic[] }
+
+const TIMEOUT_MS = 15_000;
+
+function runWorker<T>(worker: Worker, request: unknown): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (action: () => void): void => { clearTimeout(timer); worker.terminate(); action(); };
+    timer = setTimeout(() => finish(() => reject(new TypeError('geometry.timeout'))), TIMEOUT_MS);
+    worker.onmessage = (event: MessageEvent<GeometryReply<T>>) => finish(() => event.data.ok
+      ? resolve({ result: event.data.result, diagnostics: event.data.diagnostics } as T)
+      : reject(new TypeError(event.data.code)));
+    worker.onerror = () => finish(() => reject(new TypeError('geometry.worker-error')));
+    worker.onmessageerror = () => finish(() => reject(new TypeError('geometry.worker-message-error')));
+    try { worker.postMessage(request); } catch (error) { finish(() => reject(error)); }
+  });
+}
+
+export async function runBoolean(request: BooleanRequest): Promise<BooleanOutcome> {
+  const reply = await runWorker<{ result: PathDataV1 | null; diagnostics: GeometryDiagnostic[] }>(
+    new Worker(new URL('./boolean.worker.js', import.meta.url), { type: 'module' }), request);
+  return { path: reply.result, diagnostics: reply.diagnostics };
+}
+
+export async function runOutline(items: OutlineRequest['items']): Promise<OutlineOutcome> {
+  const request: OutlineRequest = { items, wasmUrl: new URL('assets/outline/iconforge_outline_wasm_bg.wasm', document.baseURI).href };
+  const reply = await runWorker<{ result: (PathDataV1 | null)[]; diagnostics: GeometryDiagnostic[] }>(
+    new Worker(new URL('./outline.worker.js', import.meta.url), { type: 'module' }), request);
+  return { paths: reply.result, diagnostics: reply.diagnostics };
+}

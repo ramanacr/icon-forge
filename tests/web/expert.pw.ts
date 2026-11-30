@@ -185,3 +185,65 @@ test('WU-24 path nodes and handles drag as one transaction and edit by keyboard 
   await page.reload();
   await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', 'M4 20C4 4 12 3.5 12 11.5C12 11.5 17 18.583 18 20');
 });
+
+async function selectBoth(page: Page, first: string, second: string): Promise<void> {
+  await page.getByRole('button', { name: first, exact: true }).click();
+  await page.getByRole('button', { name: second, exact: true }).click({ modifiers: ['Shift'] });
+}
+
+test('WU-25 Boolean runs in the Paper.js worker as one undoable command and explains unsupported selections', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await newIcon(page);
+  await page.getByRole('switch', { name: 'Expert mode' }).click();
+  await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await page.getByRole('button', { name: 'Add ellipse' }).click();
+  await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
+  await expect(page.getByRole('button', { name: 'Union' })).toBeDisabled();
+  await selectBoth(page, 'Rectangle 1 layer', 'Ellipse layer');
+  await expect(page.getByRole('button', { name: 'Subtract' })).toBeEnabled();
+  expect(await axeViolations(page)).toEqual([]);
+  // A stroked operand is refused with the stable diagnostic before anything runs.
+  await page.getByRole('button', { name: 'Rectangle 2 layer', exact: true }).click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('button', { name: 'Union' })).toBeDisabled();
+  await expect(page.locator('#expert-op-reason')).toContainText('boolean.invalid-input');
+  await page.getByRole('button', { name: 'Rectangle 2 layer', exact: true }).click({ modifiers: ['Shift'] });
+  const layersBefore = await page.locator('svg [data-node-id]').count();
+  await page.getByRole('button', { name: 'Subtract' }).click();
+  await expect(page.locator('svg path[data-node-id]')).toHaveCount(1);
+  await expect(page.locator('svg [data-node-id]')).toHaveCount(layersBefore - 1);
+  const result = await page.locator('svg path[data-node-id]').getAttribute('d');
+  expect(result).toMatch(/^M[\d. ]+[LC]/);
+  await expect(page.getByRole('button', { name: 'Path layer' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', result!);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('svg path[data-node-id]')).toHaveCount(0);
+  await expect(page.locator('svg [data-node-id]')).toHaveCount(layersBefore);
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', result!);
+});
+
+test('WU-26 Outline stroke expands strokes through the WASM engine as one undoable command', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await newIcon(page);
+  await page.getByRole('switch', { name: 'Expert mode' }).click();
+  await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await page.getByRole('button', { name: 'Rectangle layer' }).click();
+  await expect(page.getByRole('button', { name: 'Outline stroke' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Add line' }).click();
+  await page.getByRole('button', { name: 'Line layer' }).click();
+  await expect(page.getByRole('button', { name: 'Outline stroke' })).toBeEnabled();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Outline stroke' }).click();
+  await expect(page.locator('svg line[data-node-id]')).toHaveCount(0);
+  const outlined = page.locator('svg path[data-node-id]');
+  await expect(outlined).toHaveCount(1);
+  await expect(outlined).not.toHaveAttribute('stroke');
+  await expect(outlined).not.toHaveAttribute('fill', 'none');
+  const d = await outlined.getAttribute('d');
+  await page.reload();
+  await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', d!);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('svg line[data-node-id]')).toHaveCount(1);
+  await expect(page.locator('svg path[data-node-id]')).toHaveCount(0);
+});

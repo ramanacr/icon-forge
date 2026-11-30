@@ -424,10 +424,49 @@ test('M2 set overview previews and filters icons without changing the project', 
   await expect(page.getByRole('button', { name: 'sample-25' })).toBeVisible();
   await page.getByRole('button', { name: 'Set overview' }).click();
   await overview.getByRole('searchbox', { name: 'Find icons' }).fill('');
-  await expect(overview.getByRole('img')).toHaveCount(24);
-  await overview.getByRole('button', { name: 'Next icons' }).click();
+  await expect(overview.getByRole('status').first()).toContainText('25 icons');
+  await overview.getByRole('group', { name: 'Icon grid' }).evaluate(element => { element.scrollTop = element.scrollHeight; });
   await expect(overview.getByRole('img', { name: 'sample-25 preview' })).toBeVisible();
-  await expect(overview.getByRole('button', { name: 'Next icons' })).toBeDisabled();
+});
+
+test('WU-17 set overview virtualizes 500 icons and keeps live thumbnails under 300', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download project' }).click();
+  const base = (await decodeProjectArchive(await readFile((await (await downloadPromise).path())!))).project;
+  const fixtureId = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
+  const template = base.icons[0]!;
+  const many = { ...base, icons: Array.from({ length: 500 }, (_, index) => ({ ...template,
+    id: fixtureId(1000 + index), name: `icon-${String(index + 1).padStart(3, '0')}`,
+    nodes: template.nodes.map((node, nodeIndex) => ({ ...node, id: fixtureId(5000 + index * 4 + nodeIndex),
+      ...(index === 499 && 'stroke' in node && node.stroke ? { stroke: { ...node.stroke, width: 3 } } : {}) })),
+  })) };
+  await page.getByLabel('Open project file').setInputFiles({ name: 'five-hundred.iconproj',
+    mimeType: 'application/zip', buffer: Buffer.from(await encodeProjectArchive(many)) });
+  await expect(page.locator('.status')).toHaveText(/Saved/);
+  await page.getByRole('button', { name: 'Set overview' }).click();
+  const overview = page.getByRole('region', { name: 'Set overview' });
+  await expect(overview.getByRole('status').first()).toContainText('500 icons, 1 with warnings');
+  const rendered = await overview.getByRole('img').count();
+  expect(rendered).toBeGreaterThan(0);
+  expect(rendered).toBeLessThanOrEqual(300);
+  const viewport = overview.getByRole('group', { name: 'Icon grid' });
+  await viewport.focus();
+  await page.keyboard.press('End');
+  await expect(overview.getByRole('button', { name: /Open icon-500/ })).toContainText('1 stroke width differs');
+  expect(await overview.getByRole('img').count()).toBeLessThanOrEqual(300);
+  const violations = await page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{
+      violations: { id: string }[] }> } }).axe;
+    return (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })).violations.map(v => v.id);
+  });
+  expect(violations).toEqual([]);
+  await overview.getByRole('searchbox', { name: 'Find icons' }).fill('icon-250');
+  await expect(overview.getByRole('img')).toHaveCount(1);
 });
 
 test('M2 set overview warns about stroke widths that differ from the set policy', async ({ page }) => {

@@ -10,6 +10,7 @@ const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16
 let server: Server;
 let baseUrl: string;
 let workerFile: string;
+let validateWorkerFile: string;
 
 test.beforeAll(async () => {
   const files = (await readdir(root)).filter(file => /^worker-.*\.js$/.test(file));
@@ -17,6 +18,8 @@ test.beforeAll(async () => {
     source: await readFile(join(root, file), 'utf8') })));
   workerFile = matches.find(item => item.source.includes('batch.preview.invalid-command'))?.file ?? '';
   if (!workerFile) throw new Error('Batch preview worker is missing from the production build');
+  validateWorkerFile = matches.find(item => item.source.includes('validate.set.invalid'))?.file ?? '';
+  if (!validateWorkerFile) throw new Error('Set validation worker is missing from the production build');
   server = createServer(async (request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
     const path = resolve(root, `.${pathname === '/' ? '/index.html' : pathname}`);
@@ -91,4 +94,34 @@ test('Phase 4 100-icon batch dry-run stays within the worker compute budget', as
   expect(mixedReply.iconIds).toHaveLength(50);
   expect(mixedReply.notApplicable).toHaveLength(50);
   expect(mixedReply.computeMs).toBeLessThanOrEqual(500);
+});
+
+test('WU-17 validate 500 icons in a worker stays within the 2 s budget', async ({ page }, testInfo) => {
+  const project: ProjectV1 = { schemaVersion: '1.0', id: id(1), name: 'Validate', revision: 7,
+    designSystem: defaultDesignSystem(), tokens: [], components: [], exportProfiles: [], provenance: [],
+    icons: Array.from({ length: 500 }, (_, index) => ({ id: id(index + 2), name: `icon-${index}`,
+      aliases: [], tags: [], viewBox: [0, 0, 24, 24] as [number, number, number, number],
+      accessibility: { kind: 'decorative' as const }, provenanceIds: [], variants: [],
+      nodes: [{ id: id(index + 2000), type: 'line' as const, visible: true, locked: false,
+        x1: 4, y1: 4, x2: index % 10 === 0 ? 24 : 20, y2: 20, stroke: { paint: { kind: 'color' as const, value: '#123456' },
+          width: index % 5 === 0 ? 3 : 1.75, cap: 'round' as const, join: 'round' as const, miterLimit: 4 } }] })) };
+  await page.goto(baseUrl);
+  const samples: number[] = [];
+  for (let index = 0; index < 3; index++) {
+    const started = Date.now();
+    const reply = await page.evaluate(({ project, validateWorkerFile }) => new Promise<{
+      ok: boolean; revision?: number; results?: { iconId: string; warnings: { code: string }[] }[]; error?: string;
+    }>((resolve, reject) => {
+      const worker = new Worker(`/${validateWorkerFile}`, { type: 'module' });
+      worker.onmessage = event => { worker.terminate(); resolve(event.data); };
+      worker.onerror = event => { worker.terminate(); reject(new Error(event.message)); };
+      worker.postMessage({ project });
+    }), { project, validateWorkerFile });
+    samples.push(Date.now() - started);
+    expect(reply.error).toBeUndefined();
+    expect(reply.revision).toBe(7);
+    expect(reply.results).toHaveLength(500);
+    expect(reply.results!.filter(item => item.warnings.length)).toHaveLength(100);
+  }
+  if (testInfo.project.name === 'chromium') expect(samples.sort((a, b) => a - b)[2]).toBeLessThanOrEqual(2_200);
 });

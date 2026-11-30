@@ -5,6 +5,9 @@ import { assertBrowserCapabilities } from './browser-capabilities.js';
 import { iconConsistencyWarnings, type IconConsistencyWarning } from './consistency.js';
 import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
 import { EXPORT_TARGETS, DEFAULT_ADVANCED, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
+import { overviewWindow } from './overview-window.js';
+import { validateSetInWorker, type SetValidation } from './validate-set.js';
+import type { IconV1 } from '@iconforge/project-model';
 import type { IconGridPreset } from '@iconforge/commands';
 import type { RuleDiagnostic } from '@iconforge/rules';
 
@@ -202,21 +205,22 @@ import type { RuleDiagnostic } from '@iconforge/rules';
               <label>Find icons <input type="search" [value]="overviewQuery()" (input)="setOverviewQuery($event)"></label>
             </div>
             <p class="overview-count" role="status">{{ overviewSummary() }}</p>
-            <div class="overview-grid">
-              @for (item of overviewItems(); track item.id) {
-                <button type="button" class="overview-card" [attr.aria-label]="'Open ' + item.name" (click)="chooseIcon(item.id)">
-                  <img [src]="item.preview" [alt]="item.name + ' preview'" loading="lazy">
-                  <span>{{ item.name }}</span>
-                  @for (warning of item.warnings; track warning.code) {
-                    <span class="overview-warning" [class.error]="warning.severity === 'error'">{{ warning.message }}</span>
-                  }
-                </button>
-              }
+            <div #overviewViewport class="overview-viewport" tabindex="0" role="group" aria-label="Icon grid"
+              (scroll)="renderOverviewWindow()" (keydown)="onOverviewKeydown($event)">
+              <div class="overview-grid" [style.paddingTop.px]="overviewPadTop()" [style.paddingBottom.px]="overviewPadBottom()">
+                @for (item of overviewItems(); track item.id) {
+                  <button type="button" class="overview-card" [attr.aria-label]="'Open ' + item.name" (click)="chooseIcon(item.id)">
+                    <img [src]="item.preview" [alt]="item.name + ' preview'" decoding="async">
+                    <span>{{ item.name }}</span>
+                    @for (warning of item.warnings; track warning.code) {
+                      <span class="overview-warning" [class.error]="warning.severity === 'error'">{{ warning.message }}</span>
+                    }
+                    @if (item.moreWarnings) { <span class="overview-warning">+{{ item.moreWarnings }} more</span> }
+                  </button>
+                }
+              </div>
             </div>
-            <div class="overview-pages">
-              <button type="button" (click)="changeOverviewPage(-1)" [disabled]="!overviewHasPrevious()">Previous icons</button>
-              <button type="button" (click)="changeOverviewPage(1)" [disabled]="!overviewHasNext()">Next icons</button>
-            </div>
+            <p class="hint">Scroll or use Page Up, Page Down, Home and End. Search to jump to an icon.</p>
           </section>
           <div class="stage" [hidden]="showOverview()">
             @if (!hasIcon()) { <p class="empty">Create a project and add an icon to start drawing.</p> }
@@ -544,11 +548,18 @@ export class App implements OnInit, OnDestroy {
   private starterCategory = '';
   private starterPage = 0;
   readonly overviewQuery = signal('');
-  readonly overviewItems = signal<{ id: string; name: string; preview: string; warnings: IconConsistencyWarning[] }[]>([]);
+  readonly overviewItems = signal<{ id: string; name: string; preview: string; warnings: IconConsistencyWarning[]; moreWarnings: number }[]>([]);
   readonly overviewSummary = signal('');
-  readonly overviewHasPrevious = signal(false);
-  readonly overviewHasNext = signal(false);
-  private overviewPage = 0;
+  readonly overviewPadTop = signal(0);
+  readonly overviewPadBottom = signal(0);
+  @ViewChild('overviewViewport') overviewViewport?: ElementRef<HTMLElement>;
+  private overviewFiltered: IconV1[] = [];
+  private overviewFilteredKey = '';
+  private overviewValidation: SetValidation | null = null;
+  private overviewValidationKey = '';
+  private validatingKey = '';
+  private thumbnailCache = new Map<string, string>();
+  private thumbnailCacheKey = '';
   private readonly onFocus = (): void => {
     if (!this.workspace) return;
     void this.workspace.refreshReadonly().then(() => this.refresh()).catch(error => this.error.set(this.message(error)));
@@ -698,21 +709,64 @@ export class App implements OnInit, OnDestroy {
   private refreshOverview(project: NonNullable<BrowserWorkspace['project']> | null): void {
     if (!project || !this.showOverview()) { this.overviewItems.set([]); return; }
     const query = this.overviewQuery().trim().toLowerCase();
-    const filtered = project.icons.filter(icon => icon.name.toLowerCase().includes(query))
-      .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
-    const pageSize = 24;
-    this.overviewPage = Math.min(this.overviewPage, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
-    const start = this.overviewPage * pageSize;
-    this.overviewItems.set(filtered.slice(start, start + pageSize).map(icon => {
-      const svg = this.renderIconSvg(document, project, icon);
-      const preview = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
-      return { id: icon.id, name: icon.name, preview, warnings: iconConsistencyWarnings(project, icon) };
+    const key = `${project.id}:${project.revision}:${query}`;
+    if (key !== this.overviewFilteredKey) {
+      this.overviewFilteredKey = key;
+      this.overviewFiltered = project.icons.filter(icon => icon.name.toLowerCase().includes(query))
+        .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+    }
+    const cacheKey = `${project.id}:${project.revision}`;
+    if (cacheKey !== this.thumbnailCacheKey) { this.thumbnailCacheKey = cacheKey; this.thumbnailCache.clear(); }
+    if (this.overviewValidationKey !== cacheKey && this.validatingKey !== cacheKey) {
+      this.validatingKey = cacheKey;
+      void validateSetInWorker(project).then(result => {
+        this.overviewValidation = result;
+        this.overviewValidationKey = cacheKey;
+        this.renderOverviewWindow();
+      }).catch(() => { this.overviewValidation = null; });
+    }
+    this.renderOverviewWindow();
+  }
+
+  /** Renders only the rows near the scroll position (hard cap LIVE_THUMBNAIL_LIMIT); the rest have no DOM. */
+  renderOverviewWindow(): void {
+    const project = this.workspace?.project;
+    if (!project || !this.showOverview()) return;
+    const viewport = this.overviewViewport?.nativeElement;
+    if (viewport && !viewport.clientWidth) { requestAnimationFrame(() => this.renderOverviewWindow()); }
+    const filtered = this.overviewFiltered;
+    const window = overviewWindow(filtered.length, viewport?.scrollTop ?? 0,
+      viewport?.clientWidth || 800, viewport?.clientHeight || 600);
+    const validation = this.overviewValidationKey === `${project.id}:${project.revision}` ? this.overviewValidation : null;
+    this.overviewItems.set(filtered.slice(window.start, window.end).map(icon => {
+      let preview = this.thumbnailCache.get(icon.id);
+      if (!preview) {
+        const svg = this.renderIconSvg(document, project, icon);
+        preview = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+        this.thumbnailCache.set(icon.id, preview);
+      }
+      const warnings = validation?.warnings.get(icon.id) ?? [];
+      return { id: icon.id, name: icon.name, preview, warnings: warnings.slice(0, 2),
+        moreWarnings: Math.max(0, warnings.length - 2) };
     }));
+    this.overviewPadTop.set(window.padTop);
+    this.overviewPadBottom.set(window.padBottom);
+    const flagged = validation ? filtered.filter(icon => validation.warnings.has(icon.id)).length : 0;
     this.overviewSummary.set(filtered.length
-      ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length} icons`
+      ? `${filtered.length} ${filtered.length === 1 ? 'icon' : 'icons'}${validation
+        ? flagged ? `, ${flagged} with warnings` : ', no warnings' : ', checking…'}`
       : 'No matching icons');
-    this.overviewHasPrevious.set(this.overviewPage > 0);
-    this.overviewHasNext.set(start + pageSize < filtered.length);
+  }
+
+  onOverviewKeydown(event: KeyboardEvent): void {
+    const viewport = this.overviewViewport?.nativeElement;
+    if (!viewport || event.target !== viewport) return;
+    const page = viewport.clientHeight * 0.9;
+    const target = event.key === 'PageDown' ? viewport.scrollTop + page : event.key === 'PageUp' ? viewport.scrollTop - page
+      : event.key === 'Home' ? 0 : event.key === 'End' ? viewport.scrollHeight : null;
+    if (target === null) return;
+    event.preventDefault();
+    viewport.scrollTop = target;
   }
 
   private addGuides(svg: SVGSVGElement,
@@ -835,7 +889,7 @@ export class App implements OnInit, OnDestroy {
     this.showStarters.set(false);
     this.showSizePreview.set(false);
     this.overviewQuery.set('');
-    this.overviewPage = 0;
+    this.overviewFilteredKey = '';
   }
 
   runCreate(value = '24'): void {
@@ -1056,12 +1110,7 @@ export class App implements OnInit, OnDestroy {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
     this.overviewQuery.set(input.value);
-    this.overviewPage = 0;
-    this.refresh();
-  }
-
-  changeOverviewPage(delta: number): void {
-    this.overviewPage = Math.max(0, this.overviewPage + delta);
+    if (this.overviewViewport) this.overviewViewport.nativeElement.scrollTop = 0;
     this.refresh();
   }
 

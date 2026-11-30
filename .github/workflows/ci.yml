@@ -22,7 +22,7 @@ jobs:
       - name: Full dependency tree against the dev-tool exception list (ADR WU-38)
         run: pnpm licenses:all
       - run: pnpm sbom:prod
-      - name: Known-vulnerability audit (production tree: any advisory fails; full tree: high and critical fail)
+      - name: 'Known-vulnerability audit (production tree: any advisory fails; full tree: high and critical fail)'
         run: |
           pnpm audit --prod
           pnpm audit --audit-level=high

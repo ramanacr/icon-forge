@@ -1779,3 +1779,52 @@ test('WU-16 export wizard previews files and licences, disables unavailable targ
   expect(new TextDecoder().decode(files['LICENSES.txt'])).toContain('SPDX-License-Identifier: MIT');
   await expect(dialog).toHaveCount(0);
 });
+
+test('WU-14/15 leftovers: Padding is a journalled set control and an opened file handle receives later saves', async ({ page, browser }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
+  const padding = page.getByRole('spinbutton', { name: 'Padding' });
+  await padding.fill('3');
+  await page.getByRole('button', { name: 'Apply padding' }).click();
+  await expect(padding).toHaveValue('3');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(padding).toHaveValue('2');
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(padding).toHaveValue('3');
+  await padding.fill('9');
+  await page.getByRole('button', { name: 'Apply padding' }).click();
+  await expect(page.getByRole('alert')).toContainText('Enter a padding from 0 to 6');
+  await padding.fill('3');
+  await page.getByRole('button', { name: 'Apply padding' }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download project' }).click();
+  const bytes = await readFile((await (await downloadPromise).path())!);
+  expect((await decodeProjectArchive(bytes)).project.designSystem.safeArea).toEqual({ top: 3, right: 3, bottom: 3, left: 3 });
+
+  const fresh = await browser.newContext({ acceptDownloads: true });
+  try {
+    const other = await fresh.newPage();
+    await other.exposeFunction('readSource', () => bytes.toString('base64'));
+    await other.addInitScript(() => {
+      const w = window as unknown as { __writes: number[]; readSource: () => Promise<string>; showOpenFilePicker: unknown };
+      w.__writes = [];
+      w.showOpenFilePicker = async () => [{
+        getFile: async () => { const raw = atob(await w.readSource()); const data = Uint8Array.from(raw, ch => ch.charCodeAt(0));
+          return { size: data.length, arrayBuffer: async () => data.buffer }; },
+        queryPermission: async () => 'granted',
+        createWritable: async () => ({ write: async (data: Uint8Array) => { w.__writes.push(data.length); }, close: async () => undefined }),
+      }];
+    });
+    await other.goto(baseUrl);
+    await other.getByLabel('Open project file').click();
+    await expect(other.getByRole('spinbutton', { name: 'Padding' })).toHaveValue('3');
+    await expect(other.locator('.status')).toHaveText('Saved to file');
+    await other.getByRole('button', { name: 'Add ellipse', exact: true }).click();
+    await expect(other.locator('.status')).toHaveText('Saved in browser only');
+    await other.getByRole('button', { name: 'Save project' }).click();
+    await expect(other.locator('.status')).toHaveText('Saved to file');
+    expect(await other.evaluate(() => (window as unknown as { __writes: number[] }).__writes)).toHaveLength(1);
+  } finally { await fresh.close(); }
+});

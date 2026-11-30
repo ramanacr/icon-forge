@@ -40,7 +40,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
         </label>
         <button type="button" (click)="runCreate(gridPreset.value)" [disabled]="busy() || previewOnly()">Create project</button>
         <label class="open-file">Open project file
-          <input #openProjectInput type="file" accept=".iconproj,application/zip" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
+          <input #openProjectInput type="file" accept=".iconproj,application/zip" (click)="onOpenProjectClick($event)" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
         </label>
  <button type="button" (click)="openExportWizard()" [disabled]="!hasProject() || busy() || previewOnly()">Export…</button>
         <button type="button" (click)="runExport()" [disabled]="!hasIcon() || previewOnly()">Export SVG</button>
@@ -252,6 +252,12 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             <button type="button" (click)="runUpdateSetStyle(setStyle.value, setWidth.value, setRoundness.value)"
               [disabled]="!canEdit()">Apply set style</button>
           </div>
+          <div class="set-style-fields">
+            <label>Padding <input #setPaddingInput type="number" min="0" max="6" step="0.001"
+              [value]="setPadding()" [disabled]="!canEdit()"></label>
+            <button type="button" (click)="runUpdateSetPadding(setPaddingInput.value)" [disabled]="!canEdit()">Apply padding</button>
+          </div>
+          <p class="hint">Padding is the safe-area margin around every icon, in grid units.</p>
           <p class="hint">Sets the design policy. Existing icons are not changed.</p>
           <button type="button" (click)="runPreviewBatchStrokePolicy()"
             [disabled]="!canEdit() || !hasIcon()">Preview matching stroke policy</button>
@@ -515,6 +521,7 @@ export class App implements OnInit, OnDestroy {
   readonly currentCornerRadius = signal(0);
   readonly canEditCornerRadius = signal(false);
   readonly setStyleValue = signal('outline');
+  readonly setPadding = signal(2);
   readonly setStrokeWidth = signal(1.75);
   readonly setCornerRadius = signal(2);
   readonly batchPreview = signal<BatchStylePreview | null>(null);
@@ -640,6 +647,7 @@ export class App implements OnInit, OnDestroy {
     this.canEditCornerRadius.set(caps.roundness.enabled);
     this.setStyleValue.set(project?.designSystem.style ?? 'outline');
     this.setStrokeWidth.set(project?.designSystem.stroke.width ?? 1.75);
+    this.setPadding.set(project?.designSystem.safeArea.top ?? 2);
     this.setCornerRadius.set(project?.designSystem.cornerRadius ?? 2);
     this.gridHint.set(icon ? `${icon.viewBox[2]} × ${icon.viewBox[3]}` : project
       ? `${project.designSystem.grid.width} × ${project.designSystem.grid.height}` : '24 × 24');
@@ -897,6 +905,21 @@ export class App implements OnInit, OnDestroy {
     if (size !== 16 && size !== 24 && size !== 32) { this.error.set('Unknown icon grid preset'); return; }
     void this.run(async () => { await this.workspace.create(size as IconGridPreset); this.resetOverview(); this.showHome.set(false); });
   }
+  /** With the File System Access API, open through the native picker so the file stays bound for saving. */
+  onOpenProjectClick(event: Event): void {
+    if (!('showOpenFilePicker' in window)) return;
+    event.preventDefault();
+    if (this.busy() || this.previewOnly()) return;
+    void this.workspace.pickProjectToOpen().then(opened => {
+      if (opened === 'unsupported') { (event.target as HTMLInputElement).click(); return; }
+      if (!opened) return;
+      return this.run(async () => {
+        await this.workspace.openProjectFile(opened.bytes, opened.handle);
+        this.resetOverview();
+        this.showHome.set(false);
+      }, 'Open failed');
+    }).catch(error => this.error.set(this.message(error)));
+  }
   runOpenProject(event: Event): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
@@ -960,6 +983,10 @@ export class App implements OnInit, OnDestroy {
     if (!width.trim() || !roundness.trim()) { this.error.set('Enter stroke width and roundness'); return; }
     void this.run(() => this.workspace.updateSetStyle(
       style as 'outline' | 'filled' | 'duotone' | 'custom', Number(width), Number(roundness)));
+  }
+  runUpdateSetPadding(padding: string): void {
+    if (!padding.trim()) { this.error.set('Enter a padding'); return; }
+    void this.run(() => this.workspace.updateSetPadding(Number(padding)));
   }
   runPreviewBatchStrokePolicy(subsetIconIds?: string[]): void {
     if (this.busy() || this.previewOnly()) return;

@@ -5,7 +5,7 @@ import { SelectionModel, TransformGesture } from '@iconforge/editor-core';
 import { gridGuides, nodeGeometryBounds, snapPointToGrid } from '@iconforge/geometry';
 import { prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { DexieProjectRepository, ProjectWriteLock, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
-  requestPersistentStorage, pickProjectFileHandle, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
+  requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
 import { quantize, quantizeMatrix, type IconV1, type MatrixV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1 } from '@iconforge/project-model';
 import { proposeFixForValidatedDiagnostic, proposeRuleFix, validateIconRules, type RuleDiagnostic } from '@iconforge/rules';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
@@ -534,6 +534,22 @@ export class BrowserWorkspace {
     } } });
   }
 
+  /** Padding is the uniform safe-area margin in grid units; a separate journalled command from the style fields. */
+  async updateSetPadding(requested: number): Promise<void> {
+    const project = this.project;
+    if (!project) throw new TypeError('Create a project first');
+    const limit = Math.min(project.designSystem.grid.width, project.designSystem.grid.height) / 4;
+    if (!Number.isFinite(requested) || requested < 0 || requested > limit) {
+      throw new TypeError(`Enter a padding from 0 to ${limit} grid units`);
+    }
+    const padding = quantize(requested);
+    const current = project.designSystem.safeArea;
+    if ([current.top, current.right, current.bottom, current.left].every(side => side === padding)) return;
+    await this.persist({ ...this.base(project.id), type: 'project.updateDesignSystem', payload: { patch: {
+      safeArea: { top: padding, right: padding, bottom: padding, left: padding },
+    } } });
+  }
+
   async previewBatchStrokePolicy(subsetIconIds?: string[]): Promise<BatchStylePreview> {
     const project = this.project;
     if (!project || !this.writable || !project.icons.length) throw new TypeError('Add icons before applying a set style');
@@ -1032,7 +1048,9 @@ export class BrowserWorkspace {
     await downloadBuildArchive(plan.filename, plan.artifacts!, plan.manifestBytes!);
   }
 
-  async openProjectFile(bytes: Uint8Array): Promise<void> {
+  pickProjectToOpen(): ReturnType<typeof pickProjectFileToOpen> { return pickProjectFileToOpen(); }
+
+  async openProjectFile(bytes: Uint8Array, handle: WritableProjectHandle | null = null): Promise<void> {
     const opened = await openProjectArchive(bytes);
     if (opened.mode !== 'read-write') throw new TypeError(`project-archive.${opened.reason}`);
     await this.pendingSave;
@@ -1050,6 +1068,8 @@ export class BrowserWorkspace {
     // The journal now equals the file just opened, so the chip reads "Saved to file" until the next edit.
     this.fileSavedProjectId = project.id;
     this.fileSavedRevision = this.project?.revision ?? null;
+    // Bind the opened file so later saves write back to it; a copy (ID collision) must not overwrite the original.
+    this.fileHandle = collision ? null : handle;
     this.saveStatus = this.savedStatus();
     this.notice = collision ? 'Restored as a copy' : 'Restored from project file';
     this.recoveredChanges = null;

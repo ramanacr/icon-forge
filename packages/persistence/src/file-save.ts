@@ -27,6 +27,48 @@ function nativePicker(): FileSaveOptions['picker'] {
   });
 }
 
+export interface OpenedProjectFile {
+  bytes: Uint8Array;
+  /** Present only when the browser granted write access, so later saves can write back to the same file. */
+  handle: WritableProjectHandle | null;
+}
+
+interface OpenableHandle extends WritableProjectHandle {
+  getFile(): Promise<{ size: number; arrayBuffer(): Promise<ArrayBuffer> }>;
+  queryPermission?(descriptor: { mode: 'readwrite' }): Promise<string>;
+  requestPermission?(descriptor: { mode: 'readwrite' }): Promise<string>;
+}
+
+/**
+ * Native open with a retained handle (File System Access API). Returns `'unsupported'` when the picker does not
+ * exist (caller falls back to the file input), `null` when the user cancels.
+ */
+export async function pickProjectFileToOpen(maxBytes = 64 * 1024 * 1024): Promise<OpenedProjectFile | 'unsupported' | null> {
+  const browser = globalThis as typeof globalThis & {
+    showOpenFilePicker?: (options: unknown) => Promise<OpenableHandle[]>;
+  };
+  if (!browser.showOpenFilePicker) return 'unsupported';
+  let handles: OpenableHandle[];
+  try {
+    handles = await browser.showOpenFilePicker({ multiple: false, mode: 'readwrite',
+      types: [{ description: 'IconForge project', accept: { 'application/zip': ['.iconproj'] } }] });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return null;
+    throw error;
+  }
+  const handle = handles[0];
+  if (!handle) return null;
+  const file = await handle.getFile();
+  if (file.size > maxBytes) throw new TypeError('project-archive.size-limit');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let writable = false;
+  try {
+    writable = (await handle.queryPermission?.({ mode: 'readwrite' })) === 'granted'
+      || (await handle.requestPermission?.({ mode: 'readwrite' })) === 'granted';
+  } catch { writable = false; }
+  return { bytes, handle: writable ? handle : null };
+}
+
 function projectFilename(projectName: string): string {
   return `${projectName.replace(/[^A-Za-z0-9 _.-]/g, '_').slice(0, 120) || 'project'}.iconproj`;
 }

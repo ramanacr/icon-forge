@@ -96,7 +96,14 @@ export class ProjectWriteLock {
       this.channel.addEventListener('message', listener);
       this.channel.postMessage({ type: 'takeover' });
     });
-    return released ? this.tryAcquire() : false;
+    if (!released) return false;
+    // The previous writer confirmed it released, but a browser may publish the freed lock to other contexts a moment later
+    // (observed in WebKit under load): retry the non-blocking acquire briefly instead of reporting a failed takeover.
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      if (await this.tryAcquire()) return true;
+      await new Promise<void>(resolve => { setTimeout(resolve, 100); });
+    }
+    return false;
   }
 
   async close(): Promise<void> {

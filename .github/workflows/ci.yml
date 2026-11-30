@@ -115,6 +115,9 @@ jobs:
             strings -n 8 packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm | grep -E '/(home|workspace|rustc|root)' | sort -u | head -40 > /tmp/new.txt
             git show HEAD:packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm | strings -n 8 | grep -E '/(home|workspace|rustc|root)' | sort -u | head -40 > /tmp/old.txt
             diff /tmp/old.txt /tmp/new.txt || true
+            git show HEAD:packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm > /tmp/old.wasm
+            diff <(strings -n 4 /tmp/old.wasm) <(strings -n 4 packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm) | head -60 || true
+            git diff --stat -- packages/outline-wasm/Cargo.lock; pwd -P
             wasm-pack --version; rustc -vV | head -3; env | grep -E 'RUSTFLAGS|CARGO' || true
             exit 1
           fi

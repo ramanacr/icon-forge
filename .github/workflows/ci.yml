@@ -161,6 +161,11 @@ jobs:
             -v /tmp/nginx-loopback.conf:/etc/nginx/nginx.conf:ro -p 8081:8080 iconforge-web:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8081/healthz && break; sleep 1; done
           ICONFORGE_BASE_URL=http://localhost:8081 pnpm exec playwright test tests/pwa --workers=1 -g "offline" --project=webkit
+      - name: Diagnose nginx package source
+        continue-on-error: true
+        run: |
+          docker run --rm --user root --entrypoint sh iconforge-web:ci -c 'cat /etc/apk/repositories; apk policy nginx; apk update >/dev/null; apk policy nginx'
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.0 image --severity CRITICAL,HIGH --ignore-unfixed --quiet --format json nginxinc/nginx-unprivileged@sha256:cc300bd2e8776708a8c2c8686a74f06eadf221c5ce01e85d0e821955d7a730ab | grep -c '"VulnerabilityID"' || true
       - name: Container vulnerability scan
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.0 image \

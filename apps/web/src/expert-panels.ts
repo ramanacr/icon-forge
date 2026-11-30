@@ -4,9 +4,11 @@ import { quantize, type PathDataV1, type SceneNodeV1, type SegmentV1, type Strok
 import { convertSegmentEdits, deleteNodeEdits, insertNodeEdits, movePointEdits, pathAnchors, setClosedEdits, setPointEdits,
   type PathAnchorView, type PathPointRef } from '@iconforge/editor-core';
 import type { IconV1, ProjectV1 } from '@iconforge/project-model';
+import type { ProposalProvider } from '@iconforge/recipes';
 import { SvgEditor, type SourceApply } from './svg-editor.js';
 import { ValidationDock, type DockDiagnostic } from './validation-dock.js';
 import { FontLab } from './font-lab.js';
+import { RecipePanel } from './recipe-panel.js';
 import { ComponentsPanel, VariantsPanel, type PanelHost } from './component-panels.js';
 import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './expert-inspector.js';
 
@@ -153,7 +155,7 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
 
 @Component({
   selector: 'iconforge-expert-dock',
-  imports: [SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel, FontLab],
+  imports: [SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel, FontLab, RecipePanel],
   template: `
     <section class="dock" aria-label="Playground dock">
       <div class="dock-tabs" role="tablist" aria-label="Playground panels" (keydown)="onKeydown($event)">
@@ -186,6 +188,12 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
             @defer (on immediate) {
               <iconforge-font-lab [project]="sourceProject()" [editable]="sourceEditable()" [host]="host()" />
             } @placeholder { <p class="hint">Loading Font Lab…</p> }
+          }
+          @case ('Recipe') {
+            @defer (on immediate) {
+              <iconforge-recipe-panel [project]="sourceProject()" [icon]="sourceIcon()" [editable]="sourceEditable() && !variantMode()" [host]="host()"
+                [stored]="recipe()" [providers]="providers()" />
+            } @placeholder { <p class="hint">Loading recipes…</p> }
           }
           @case ('SVG') {
             @defer (on immediate) {
@@ -261,6 +269,8 @@ export class ExpertDock {
   readonly sourceProject = input<ProjectV1 | null>(null);
   readonly sourceIcon = input<IconV1 | null>(null);
   readonly sourceEditable = input(false);
+  readonly recipe = input<unknown>(null);
+  readonly providers = input<ProposalProvider[]>([]);
   readonly sourceApply = output<SourceApply>();
   readonly pathEdit = output<PathEditRequest>();
   readonly pointChange = output<PathPointRef | null>();

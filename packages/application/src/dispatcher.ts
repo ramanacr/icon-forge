@@ -27,7 +27,7 @@ export interface JournalEntry {
 export const NON_INTERACTIVE_ACTORS: readonly CommandEnvelopeV1['actor']['kind'][] = ['cli', 'mcp', 'webmcp', 'ai-proposal'];
 /** Batch and destructive command types covered by the default confirmation policy. */
 export const CONFIRMATION_REQUIRED_COMMANDS: readonly CommandEnvelopeV1['type'][] = ['set.applyStyle', 'icon.remove',
-  'node.remove', 'node.boolean', 'node.outlineStroke', 'source.replaceIcon', 'token.remove', 'variant.remove', 'component.remove', 'exportProfile.remove'];
+  'node.remove', 'node.boolean', 'node.outlineStroke', 'source.replaceIcon', 'token.remove', 'variant.remove', 'component.remove', 'exportProfile.remove', 'icon.addFromRecipe', 'icon.applyRecipe'];
 export const DRY_RUN_CONFIRMATION_WINDOW_MS = 10 * 60 * 1000;
 
 export interface DispatcherOptions {

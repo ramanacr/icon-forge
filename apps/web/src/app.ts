@@ -17,6 +17,7 @@ import type { ExpertDock, ExpertInspector } from './expert-panels.js';
 import type { CommandPalette } from './command-palette.js';
 import type { DockTabName } from './palette-registry.js';
 import type { RuleDiagnostic } from '@iconforge/rules';
+import { configuredProviders } from './ai-providers.js';
 
 @Component({
   selector: 'iconforge-root',
@@ -114,7 +115,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
               <h2>Describe</h2>
               <p>Tell us what you need and get a draft set.</p>
               <button type="button" disabled aria-describedby="describe-reason">Describe</button>
-              <p id="describe-reason" class="hint">Describing icons with AI is not available yet. It arrives after V1.</p>
+              <p id="describe-reason" class="hint">Describing icons with AI is not available yet: no provider is built in or configured, and nothing is sent anywhere. In Expert mode, the Recipe tab can review a proposal you paste.</p>
             </div>
             <div class="home-card">
               <h2>Pick &amp; modify</h2>
@@ -1365,6 +1366,8 @@ export class App implements OnInit, OnDestroy {
     panels.dock.setInput('locked', Boolean(path?.locked));
     panels.dock.setInput('sourceProject', this.workspace.project);
     panels.dock.setInput('sourceIcon', this.workspace.icon);
+    panels.dock.setInput('recipe', this.workspace.recipeOf());
+    panels.dock.setInput('providers', configuredProviders());
     panels.dock.setInput('sourceEditable', this.workspace.writable && !this.workspace.needsRecovery && !this.previewOnly() && !this.busy());
   }
 

@@ -26,6 +26,7 @@
     "@iconforge/outline": "workspace:*",
     "@iconforge/persistence": "workspace:*",
     "@iconforge/project-model": "workspace:*",
+    "@iconforge/recipes": "workspace:*",
     "@iconforge/rules": "workspace:*",
     "@iconforge/trusted-worker": "workspace:*",
     "rxjs": "7.8.2",

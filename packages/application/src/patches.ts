@@ -62,6 +62,22 @@ export function applyPatches(project: ProjectV1 | null, patches: readonly Struct
         } else {
           throw new TypeError('patch.op.unsupported');
         }
+      } else if (patch.path.length === 3 && patch.path[2] === 'recipeRef') {
+        if (index >= icons.length) throw new TypeError('patch.conflict');
+        const icon = icons[index]!;
+        if (patch.op === 'insert') {
+          if (icon.recipeRef !== undefined || typeof patch.value !== 'string') throw new TypeError('patch.conflict');
+          icons[index] = { ...icon, recipeRef: patch.value };
+        } else if (patch.op === 'remove') {
+          if (icon.recipeRef !== patch.value) throw new TypeError('patch.conflict');
+          const { recipeRef: _removed, ...withoutRef } = icon;
+          icons[index] = withoutRef;
+        } else if (patch.op === 'replace') {
+          if (icon.recipeRef !== patch.before || typeof patch.after !== 'string') throw new TypeError('patch.conflict');
+          icons[index] = { ...icon, recipeRef: patch.after };
+        } else {
+          throw new TypeError('patch.op.unsupported');
+        }
       } else if (patch.path.length === 4 && patch.path[2] === 'variants' && /^(0|[1-9]\d*)$/.test(patch.path[3]!)) {
         if (index >= icons.length) throw new TypeError('patch.conflict');
         const variantIndex = Number(patch.path[3]);
@@ -153,6 +169,21 @@ export function applyPatches(project: ProjectV1 | null, patches: readonly Struct
         throw new TypeError('patch.op.unsupported');
       }
       current = { ...current, components };
+    } else if (patch.path.length === 1 && patch.path[0] === 'extensions') {
+      if (current === null) throw new TypeError('patch.conflict');
+      if (patch.op === 'insert') {
+        if (current.extensions !== undefined) throw new TypeError('patch.conflict');
+        current = { ...current, extensions: structuredClone(patch.value as NonNullable<ProjectV1['extensions']>) };
+      } else if (patch.op === 'remove') {
+        if (current.extensions === undefined || canonicalJson(current.extensions) !== canonicalJson(patch.value)) throw new TypeError('patch.conflict');
+        const { extensions: _removed, ...withoutExtensions } = current;
+        current = withoutExtensions;
+      } else if (patch.op === 'replace') {
+        if (current.extensions === undefined || canonicalJson(current.extensions) !== canonicalJson(patch.before)) throw new TypeError('patch.conflict');
+        current = { ...current, extensions: structuredClone(patch.after as NonNullable<ProjectV1['extensions']>) };
+      } else {
+        throw new TypeError('patch.op.unsupported');
+      }
     } else if (patch.op !== 'replace') {
       throw new TypeError('patch.op.unsupported');
     } else if (patch.path.length === 0) {

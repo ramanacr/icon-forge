@@ -96,7 +96,9 @@ const paletteChunks = [...new Set([...chunkWith('palette-option-'), ...chunkWith
 const componentChunks = chunkWith('data-components-panel');
 // WU-32: the Font Lab dock (settings, glyph table, preview grid, verification harness) is its own deferred chunk.
 const fontLabChunks = chunkWith('data-font-lab');
-for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 24, 'palette-option-'], ['Components and variants docks', componentChunks, 40, 'data-components-panel'], ['Font Lab dock', fontLabChunks, 40, 'data-font-lab']]) {
+// WU-41: the recipe editor and proposal gateway (recipe schema validator, quantized evaluator, proposal review, panel) is its own deferred chunk.
+const recipeChunks = chunkWith('data-recipe-panel');
+for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 24, 'palette-option-'], ['Components and variants docks', componentChunks, 40, 'data-components-panel'], ['Font Lab dock', fontLabChunks, 40, 'data-font-lab'], ['Recipe editor and AI proposal gateway', recipeChunks, 48, 'data-recipe-panel']]) {
   if (!files.length) throw new Error(`Expected a ${label} chunk`);
   const bytes = compressedBytes(files);
   process.stdout.write(`${label} lazy JS: ${(bytes / 1024).toFixed(2)} KiB gzip / ${limit} KiB budget\n`);
@@ -118,7 +120,7 @@ const serviceWorkerBytes = compressedBytes(serviceWorkers);
 process.stdout.write(`Service worker JS: ${(serviceWorkerBytes / 1024).toFixed(2)} KiB gzip / 30 KiB budget\n`);
 if (serviceWorkerBytes > 30 * 1024) throw new Error('Service worker exceeds its compressed budget');
 const lazyScripts = lazyFiles.filter(file => !serviceWorkers.includes(file) && !paperScripts.includes(file) && !fontChunks.has(file) && !compilerWorkers.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file)
-  && !paletteChunks.includes(file) && !componentChunks.includes(file) && !fontLabChunks.includes(file) && !webMcpChunks.includes(file));
+  && !paletteChunks.includes(file) && !componentChunks.includes(file) && !fontLabChunks.includes(file) && !recipeChunks.includes(file) && !webMcpChunks.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);
 if (lazyBytes > 350 * 1024) throw new Error('Editor lazy JS exceeds its compressed budget');

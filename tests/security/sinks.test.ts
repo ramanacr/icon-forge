@@ -42,6 +42,7 @@ describe('no DOM or script injection sinks in shipped sources', () => {
       'apps/web/src/app.ts: item.preview',
       'apps/web/src/app.ts: sample.source',
       'apps/web/src/font-lab.ts: glyph.sourceUrl',
+      'apps/web/src/recipe-panel.ts: shot.url',
     ]);
     // Each of those values is produced by this app from the canonical model: an SVG data URI or a blob URL.
     const app = text.get('apps/web/src/app.ts')!;

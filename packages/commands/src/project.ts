@@ -2,6 +2,7 @@ import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorToken
   type SceneNodeV1, type UUID, type VariantV1 } from '@iconforge/project-model';
 import { duplicateIcon } from './duplicate.js';
 import { applyPathEdits, type PathSegmentEditV1 } from './path-edit.js';
+import { recipeEdit, type RecipeCommand } from './recipe-ops.js';
 import { booleanEdit, outlineEdit, sourceEdit, type BooleanOpV1 } from './node-ops.js';
 import { findNodePath, hasLockedAncestor, nodeArrayAt, removalOrder } from './scene-path.js';
 import { cornerRadiusNeedsPolicy, expectedCornerRadius, isRuleCode, paintFollowsPolicy, proposeRuleFix, type RuleDiagnostic,
@@ -27,6 +28,9 @@ export type ProjectCommand = EnvelopeBase & (
   | { type: 'token.upsert'; payload: { token: ColorTokenV1 } }
   | { type: 'token.remove'; payload: { name: string } }
   | { type: 'icon.add'; payload: { icon: IconV1 } }
+  /** ICON_RECIPE: an icon whose geometry is the evaluated recipe; the recipe document is stored with the project (`recipeRef`). */
+  | { type: 'icon.addFromRecipe'; payload: { icon: IconV1; recipe: Record<string, unknown> } }
+  | { type: 'icon.applyRecipe'; payload: { iconId: UUID; recipeId: UUID; recipe: Record<string, unknown>; viewBox: IconV1['viewBox']; nodes: SceneNodeV1[] } }
   | { type: 'icon.importSvg'; payload: { icon: IconV1; provenance: ProvenanceRecordV1; diagnostics: ImportDiagnosticV1[] } }
   | { type: 'icon.rename'; payload: { iconId: UUID; name: string } }
   | { type: 'icon.updateMetadata'; payload: { iconId: UUID; patch: IconMetadataPatch } }
@@ -436,6 +440,7 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
       result: { commandId: command.commandId, status: command.dryRun ? 'dry-run' : 'applied', revision: next.revision,
         changedIds: [componentId], patchSummary: { ...count, iconsAffected: [] }, diagnostics: [] } };
   }
+  if (command.type === 'icon.addFromRecipe' || command.type === 'icon.applyRecipe') return recipeEdit(project, command);
   if (command.type === 'node.add' || command.type === 'node.update' || command.type === 'node.remove'
     || command.type === 'node.reorder' || command.type === 'node.group'
     || command.type === 'node.ungroup' || command.type === 'selection.transform'

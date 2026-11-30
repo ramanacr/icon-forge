@@ -1,5 +1,5 @@
 import { ProjectDispatcher, type CommandResult } from '@iconforge/application';
-import { applyProjectCommand, defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
+import { applyProjectCommand, defaultDesignSystem, storedRecipe, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { PathEditGesture, SelectionModel, TransformGesture, movePointEdits, pathPoint, type PathPointRef } from '@iconforge/editor-core';
 import { booleanOperand, gridGuides, nodeGeometryBounds, snapPointToGrid, strokePathOf, type BooleanOp } from '@iconforge/geometry';
@@ -53,6 +53,15 @@ export interface BatchStylePreview {
   subset: boolean;
   eligibleIconIds: string[];
 }
+
+/** The evaluated recipe (`@iconforge/recipes` `evaluateRecipe`) and where it goes; the workspace never imports the evaluator. */
+export interface RecipeSpec {
+  target: { kind: 'create'; iconId: string; recipeId: string; name: string } | { kind: 'update'; iconId: string; recipeId: string };
+  recipe: Record<string, unknown>;
+  viewBox: IconV1['viewBox'];
+  nodes: SceneNodeV1[];
+}
+export interface RecipeConfirmation { commandId: string; revision: number }
 
 export function uuidV7(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -974,6 +983,65 @@ export class BrowserWorkspace {
     if (!project || !icon) throw new TypeError('Select an icon first');
     if (this.editingVariantId === variantId) this.editingVariantId = null;
     await this.persist({ ...this.base(project.id), type: 'variant.remove', payload: { iconId: icon.id, variantId } });
+  }
+
+  // --- Recipes (WU-41): the recipe document lives with the project; the evaluated geometry is what the icon holds. ---
+
+  /** The recipe stored for an icon, as untrusted data (the panel validates it with the recipe schema), or null. */
+  recipeOf(icon: IconV1 | null = this.icon): unknown {
+    const project = this.project;
+    return project && icon ? storedRecipe(project, icon.recipeRef) : null;
+  }
+
+  /** The reference an update of `icon` stores its recipe under: its own, or a fresh one when another icon shares it. */
+  recipeIdFor(icon: IconV1): string {
+    const shared = icon.recipeRef !== undefined && this.project?.icons.some(other => other.id !== icon.id && other.recipeRef === icon.recipeRef);
+    return icon.recipeRef !== undefined && !shared ? icon.recipeRef : uuidV7();
+  }
+
+  newIconId(): string { return uuidV7(); }
+
+  private recipeEnvelope(spec: RecipeSpec, actor: 'user' | 'ai-proposal'): CommandEnvelopeV1 {
+    const project = this.project;
+    if (!project || !this.writable || this.recovery) throw new TypeError('Project is read only');
+    const base = { ...this.base(project.id), actor: { kind: actor } };
+    if (spec.target.kind === 'update') {
+      const target = spec.target;
+      if (!project.icons.some(icon => icon.id === target.iconId)) throw new TypeError('Icon not found');
+      return { ...base, type: 'icon.applyRecipe', payload: { iconId: target.iconId, recipeId: target.recipeId, recipe: spec.recipe,
+        viewBox: spec.viewBox, nodes: spec.nodes } };
+    }
+    let name = slugName(spec.target.name, 'Icon name');
+    const taken = new Set(project.icons.map(icon => icon.name));
+    for (let suffix = 2; taken.has(name); suffix++) name = `${slugName(spec.target.name, 'Icon name').slice(0, 58)}-${suffix}`;
+    const icon: IconV1 = { id: spec.target.iconId, name, aliases: [], tags: [], viewBox: spec.viewBox, nodes: spec.nodes, variants: [],
+      accessibility: { kind: 'decorative' }, provenanceIds: [], recipeRef: spec.target.recipeId };
+    return { ...base, type: 'icon.addFromRecipe', payload: { icon, recipe: spec.recipe } };
+  }
+
+  /** User edit of a recipe: one journalled, undoable command. */
+  async applyRecipe(spec: RecipeSpec): Promise<void> {
+    await this.persist(this.recipeEnvelope(spec, 'user'));
+    this.currentIconId = spec.target.iconId;
+    this.selection.clear();
+  }
+
+  /**
+   * AI proposals never apply directly: the dispatcher's policy requires a matching dry run for the `ai-proposal` actor.
+   * This records that dry run (in memory, nothing stored) and returns the id the confirmed apply must cite.
+   */
+  previewRecipeProposal(spec: RecipeSpec): RecipeConfirmation {
+    const command = { ...this.recipeEnvelope(spec, 'ai-proposal'), dryRun: true };
+    this.dispatcher.dispatch(command);
+    return { commandId: command.commandId, revision: this.dispatcher.revision };
+  }
+
+  /** The user's explicit confirmation of a previewed proposal: one journalled command with actor `ai-proposal`, undoable. */
+  async confirmRecipeProposal(spec: RecipeSpec, confirmation: RecipeConfirmation): Promise<void> {
+    if (confirmation.revision !== this.dispatcher.revision) throw new TypeError('The project changed since the preview; review the proposal again');
+    await this.persist({ ...this.recipeEnvelope(spec, 'ai-proposal'), confirmsDryRun: confirmation.commandId });
+    this.currentIconId = spec.target.iconId;
+    this.selection.clear();
   }
 
   /** Selected top-level layers in scene order (Expert Boolean and outline commands act on these). */

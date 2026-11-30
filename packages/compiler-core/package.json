@@ -7,7 +7,12 @@
     "@iconforge/project-model": "workspace:*",
     "@iconforge/export-svg": "workspace:*",
     "@iconforge/import-svg": "workspace:*",
-    "@noble/hashes": "2.4.0"
+    "@noble/hashes": "2.4.0",
+    "@iconforge/export-raster": "workspace:*",
+    "@iconforge/export-ico": "workspace:*",
+    "fflate": "0.8.2"
   },
-  "exports": { ".": "./src/index.ts" }
+  "exports": {
+    ".": "./src/index.ts"
+  }
 }

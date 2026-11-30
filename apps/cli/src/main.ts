@@ -2,8 +2,10 @@
 import { readFile, mkdir, mkdtemp, rename, rm, writeFile, lstat, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compileSpriteProfile, compileSvgProfile, type SvgProfileBuild } from '@iconforge/compiler-core';
+import { compileProfile, profileTarget, RASTER_TARGETS, type ProfileBuild } from '@iconforge/compiler-core';
+import { createResvgRasterizer } from '@iconforge/export-raster';
 import { openProjectArchive } from '@iconforge/persistence';
+import { loadResvgWasm } from './resvg-wasm.js';
 
 export interface CompileArgs { input: string; profile: string; out: string; check: boolean }
 
@@ -33,7 +35,7 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-async function verifyBuild(out: string, build: SvgProfileBuild): Promise<boolean> {
+async function verifyBuild(out: string, build: ProfileBuild): Promise<boolean> {
   const expected: Record<string, Uint8Array> = { ...build.artifacts, 'manifest.json': build.manifestBytes };
   for (const [path, bytes] of Object.entries(expected)) {
     try {
@@ -54,8 +56,10 @@ export async function compileCommand(args: CompileArgs): Promise<0 | 1> {
   try { opened = await openProjectArchive(bytes); }
   catch (error) { throw new TypeError(`cli.project.invalid: ${error instanceof Error ? error.message : String(error)}`); }
   if (opened.mode !== 'read-write') throw new TypeError('cli.project.read-only');
-  const build = opened.project.exportProfiles.find(profile => profile.name === args.profile)?.target === 'sprite'
-    ? compileSpriteProfile(opened.project, args.profile) : compileSvgProfile(opened.project, args.profile);
+  const target = profileTarget(opened.project, args.profile);
+  const rasterizer = target && (RASTER_TARGETS as readonly string[]).includes(target)
+    ? await createResvgRasterizer(await loadResvgWasm()) : undefined;
+  const build = compileProfile(opened.project, args.profile, rasterizer);
   const out = resolve(args.out);
   if (args.check) {
     if (await verifyBuild(out, build)) return 0;

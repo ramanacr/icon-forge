@@ -65,6 +65,9 @@ importers:
       '@iconforge/compiler-core':
         specifier: workspace:*
         version: link:../../packages/compiler-core
+      '@iconforge/export-raster':
+        specifier: workspace:*
+        version: link:../../packages/export-raster
       '@iconforge/persistence':
         specifier: workspace:*
         version: link:../../packages/persistence
@@ -159,6 +162,12 @@ importers:
 
   packages/compiler-core:
     dependencies:
+      '@iconforge/export-ico':
+        specifier: workspace:*
+        version: link:../export-ico
+      '@iconforge/export-raster':
+        specifier: workspace:*
+        version: link:../export-raster
       '@iconforge/export-svg':
         specifier: workspace:*
         version: link:../export-svg
@@ -171,6 +180,9 @@ importers:
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
+      fflate:
+        specifier: 0.8.2
+        version: 0.8.2
 
   packages/editor-core:
     dependencies:
@@ -206,11 +218,23 @@ importers:
         specifier: 2.0.4
         version: 2.0.4
 
+  packages/export-ico:
+    dependencies:
+      '@iconforge/export-raster':
+        specifier: workspace:*
+        version: link:../export-raster
+
   packages/export-raster:
     dependencies:
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
       '@resvg/resvg-wasm':
         specifier: 2.6.2
         version: 2.6.2
+      fflate:
+        specifier: 0.8.2
+        version: 0.8.2
 
   packages/export-svg:
     dependencies:

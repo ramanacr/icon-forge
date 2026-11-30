@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 await build({
@@ -10,4 +11,6 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node24',
+  // The pinned resvg WASM is embedded so the single-file CLI needs no sidecar asset; src/resvg-wasm.ts verifies its hash.
+  define: { __RESVG_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/export-raster/node_modules/@resvg/resvg-wasm/index_bg.wasm')).toString('base64')) },
 });

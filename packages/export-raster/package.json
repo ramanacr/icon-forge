@@ -3,6 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "dependencies": { "@resvg/resvg-wasm": "2.6.2" },
-  "exports": { ".": "./src/index.ts" }
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
+    "fflate": "0.8.2",
+    "@noble/hashes": "2.4.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./png": "./src/png.ts"
+  }
 }

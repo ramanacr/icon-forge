@@ -1,0 +1,8 @@
+{
+  "name": "@iconforge/export-ico",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@iconforge/export-raster": "workspace:*" },
+  "exports": { ".": "./src/index.ts" }
+}

@@ -1,0 +1,299 @@
+{
+  "minimal-1-icon": {
+    "web-png": {
+      "manifestSha256": "d5a23796ff576b5d1701e34b01039578b470f864d49fb2a2cf216a720e369e75",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
+        "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",
+        "box-16.png": "335c55cf1541be4a25e021c69717f90bf816699cb2c618a641cbc50fa08d6aa0",
+        "box-32.png": "97672e3558d155468d88e826c0704a8b5e5ba9f289effac6ffd6437158de6d10",
+        "box-64.png": "becc1cf772c987dc3c4e2ee0492ef2c9d430fca062bf80da987b009163f3cfcd"
+      }
+    },
+    "app-ico": {
+      "manifestSha256": "8a40a3c079a627fed083921a92d11f412b680270e25ed4752988c8e834735ff2",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
+        "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",
+        "box.ico": "5fb7283a61bc89aa7a61ae0f92d2baa1fc2f946d045565897b6132b01e14b9ed"
+      }
+    }
+  },
+  "outline-24": {
+    "web-png": {
+      "manifestSha256": "47b0d4902b6964edd650058fa21f9dad446141db93aa02838814b7a56b4af13a",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
+        "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
+        "icon-00-16.png": "70151e2648b743034bea871f1cec53078345cfc0dfcd1c4fc3c4712f0f79383c",
+        "icon-00-24.png": "8ba6b1fb180fff3600ffa25712b93f03d85204e19e21da5d8a85f368b702b049",
+        "icon-00-48.png": "0f0a94bc7c7dd36dff652dafea48b443b469bc830ca4306d92199f4f2c1db517",
+        "icon-01-16.png": "471faae475a177e4fdf151dc9fab1f0318472815f6017b25377d4e0001dcae95",
+        "icon-01-24.png": "67b87d214fdb24d4a729d32aaa419710a0041279700aa3ebf98db0af34dffd75",
+        "icon-01-48.png": "8121083676e5cbf9f2a06e3c7de7d6d2538b6f79cd3a3b91efe2b170e3382313",
+        "icon-02-16.png": "d18d6c81c11e4e8c4e67c1cc06211480317803b82ad3ed674e7db803fcb4fa14",
+        "icon-02-24.png": "6f887f5b65733c39eb63485967453a777ddbc11d4340fe14b31dd18d9d7de040",
+        "icon-02-48.png": "17e1b6ac0a22c2ce15f2d5a85c2c8e05b2a03b9d1951a72a87d4251bd5722fab",
+        "icon-03-16.png": "4968a3c34342fe29051624a1929f5fb238dab14ba65e9c566197f56d80eb63b9",
+        "icon-03-24.png": "defbaab42fc9f53c6fac045109b18a0c34b99f7a2922e2a879a2a0831efce218",
+        "icon-03-48.png": "f4dcbcbaa41190a4ce245508a52dbe3270a87850bee63faa3731359cdc728593",
+        "icon-04-16.png": "722bce3d8a82461e8de5e780e24208eb0d3d2027ec199b5fd742722d32f0c541",
+        "icon-04-24.png": "3f6c703dfdf253983988b4ee1801a65a57561c2295b5b7f4676fba84def586f8",
+        "icon-04-48.png": "bdacc98be7e4d522a5ca673b4496d9321c0efa0018a546fece0aba29e12cd6b5",
+        "icon-05-16.png": "70151e2648b743034bea871f1cec53078345cfc0dfcd1c4fc3c4712f0f79383c",
+        "icon-05-24.png": "8ba6b1fb180fff3600ffa25712b93f03d85204e19e21da5d8a85f368b702b049",
+        "icon-05-48.png": "0f0a94bc7c7dd36dff652dafea48b443b469bc830ca4306d92199f4f2c1db517",
+        "icon-06-16.png": "471faae475a177e4fdf151dc9fab1f0318472815f6017b25377d4e0001dcae95",
+        "icon-06-24.png": "67b87d214fdb24d4a729d32aaa419710a0041279700aa3ebf98db0af34dffd75",
+        "icon-06-48.png": "8121083676e5cbf9f2a06e3c7de7d6d2538b6f79cd3a3b91efe2b170e3382313",
+        "icon-07-16.png": "d18d6c81c11e4e8c4e67c1cc06211480317803b82ad3ed674e7db803fcb4fa14",
+        "icon-07-24.png": "6f887f5b65733c39eb63485967453a777ddbc11d4340fe14b31dd18d9d7de040",
+        "icon-07-48.png": "17e1b6ac0a22c2ce15f2d5a85c2c8e05b2a03b9d1951a72a87d4251bd5722fab",
+        "icon-08-16.png": "4968a3c34342fe29051624a1929f5fb238dab14ba65e9c566197f56d80eb63b9",
+        "icon-08-24.png": "defbaab42fc9f53c6fac045109b18a0c34b99f7a2922e2a879a2a0831efce218",
+        "icon-08-48.png": "f4dcbcbaa41190a4ce245508a52dbe3270a87850bee63faa3731359cdc728593",
+        "icon-09-16.png": "722bce3d8a82461e8de5e780e24208eb0d3d2027ec199b5fd742722d32f0c541",
+        "icon-09-24.png": "3f6c703dfdf253983988b4ee1801a65a57561c2295b5b7f4676fba84def586f8",
+        "icon-09-48.png": "bdacc98be7e4d522a5ca673b4496d9321c0efa0018a546fece0aba29e12cd6b5",
+        "icon-10-16.png": "70151e2648b743034bea871f1cec53078345cfc0dfcd1c4fc3c4712f0f79383c",
+        "icon-10-24.png": "8ba6b1fb180fff3600ffa25712b93f03d85204e19e21da5d8a85f368b702b049",
+        "icon-10-48.png": "0f0a94bc7c7dd36dff652dafea48b443b469bc830ca4306d92199f4f2c1db517",
+        "icon-11-16.png": "471faae475a177e4fdf151dc9fab1f0318472815f6017b25377d4e0001dcae95",
+        "icon-11-24.png": "67b87d214fdb24d4a729d32aaa419710a0041279700aa3ebf98db0af34dffd75",
+        "icon-11-48.png": "8121083676e5cbf9f2a06e3c7de7d6d2538b6f79cd3a3b91efe2b170e3382313",
+        "icon-12-16.png": "d18d6c81c11e4e8c4e67c1cc06211480317803b82ad3ed674e7db803fcb4fa14",
+        "icon-12-24.png": "6f887f5b65733c39eb63485967453a777ddbc11d4340fe14b31dd18d9d7de040",
+        "icon-12-48.png": "17e1b6ac0a22c2ce15f2d5a85c2c8e05b2a03b9d1951a72a87d4251bd5722fab",
+        "icon-13-16.png": "4968a3c34342fe29051624a1929f5fb238dab14ba65e9c566197f56d80eb63b9",
+        "icon-13-24.png": "defbaab42fc9f53c6fac045109b18a0c34b99f7a2922e2a879a2a0831efce218",
+        "icon-13-48.png": "f4dcbcbaa41190a4ce245508a52dbe3270a87850bee63faa3731359cdc728593",
+        "icon-14-16.png": "722bce3d8a82461e8de5e780e24208eb0d3d2027ec199b5fd742722d32f0c541",
+        "icon-14-24.png": "3f6c703dfdf253983988b4ee1801a65a57561c2295b5b7f4676fba84def586f8",
+        "icon-14-48.png": "bdacc98be7e4d522a5ca673b4496d9321c0efa0018a546fece0aba29e12cd6b5",
+        "icon-15-16.png": "70151e2648b743034bea871f1cec53078345cfc0dfcd1c4fc3c4712f0f79383c",
+        "icon-15-24.png": "8ba6b1fb180fff3600ffa25712b93f03d85204e19e21da5d8a85f368b702b049",
+        "icon-15-48.png": "0f0a94bc7c7dd36dff652dafea48b443b469bc830ca4306d92199f4f2c1db517",
+        "icon-16-16.png": "471faae475a177e4fdf151dc9fab1f0318472815f6017b25377d4e0001dcae95",
+        "icon-16-24.png": "67b87d214fdb24d4a729d32aaa419710a0041279700aa3ebf98db0af34dffd75",
+        "icon-16-48.png": "8121083676e5cbf9f2a06e3c7de7d6d2538b6f79cd3a3b91efe2b170e3382313",
+        "icon-17-16.png": "d18d6c81c11e4e8c4e67c1cc06211480317803b82ad3ed674e7db803fcb4fa14",
+        "icon-17-24.png": "6f887f5b65733c39eb63485967453a777ddbc11d4340fe14b31dd18d9d7de040",
+        "icon-17-48.png": "17e1b6ac0a22c2ce15f2d5a85c2c8e05b2a03b9d1951a72a87d4251bd5722fab",
+        "icon-18-16.png": "4968a3c34342fe29051624a1929f5fb238dab14ba65e9c566197f56d80eb63b9",
+        "icon-18-24.png": "defbaab42fc9f53c6fac045109b18a0c34b99f7a2922e2a879a2a0831efce218",
+        "icon-18-48.png": "f4dcbcbaa41190a4ce245508a52dbe3270a87850bee63faa3731359cdc728593",
+        "icon-19-16.png": "722bce3d8a82461e8de5e780e24208eb0d3d2027ec199b5fd742722d32f0c541",
+        "icon-19-24.png": "3f6c703dfdf253983988b4ee1801a65a57561c2295b5b7f4676fba84def586f8",
+        "icon-19-48.png": "bdacc98be7e4d522a5ca673b4496d9321c0efa0018a546fece0aba29e12cd6b5",
+        "icon-20-16.png": "70151e2648b743034bea871f1cec53078345cfc0dfcd1c4fc3c4712f0f79383c",
+        "icon-20-24.png": "8ba6b1fb180fff3600ffa25712b93f03d85204e19e21da5d8a85f368b702b049",
+        "icon-20-48.png": "0f0a94bc7c7dd36dff652dafea48b443b469bc830ca4306d92199f4f2c1db517",
+        "icon-21-16.png": "471faae475a177e4fdf151dc9fab1f0318472815f6017b25377d4e0001dcae95",
+        "icon-21-24.png": "67b87d214fdb24d4a729d32aaa419710a0041279700aa3ebf98db0af34dffd75",
+        "icon-21-48.png": "8121083676e5cbf9f2a06e3c7de7d6d2538b6f79cd3a3b91efe2b170e3382313",
+        "icon-22-16.png": "d18d6c81c11e4e8c4e67c1cc06211480317803b82ad3ed674e7db803fcb4fa14",
+        "icon-22-24.png": "6f887f5b65733c39eb63485967453a777ddbc11d4340fe14b31dd18d9d7de040",
+        "icon-22-48.png": "17e1b6ac0a22c2ce15f2d5a85c2c8e05b2a03b9d1951a72a87d4251bd5722fab",
+        "icon-23-16.png": "4968a3c34342fe29051624a1929f5fb238dab14ba65e9c566197f56d80eb63b9",
+        "icon-23-24.png": "defbaab42fc9f53c6fac045109b18a0c34b99f7a2922e2a879a2a0831efce218",
+        "icon-23-48.png": "f4dcbcbaa41190a4ce245508a52dbe3270a87850bee63faa3731359cdc728593"
+      }
+    },
+    "dark-png": {
+      "manifestSha256": "53e043160b5f5fcf8cc4e93388b9d082c5e2737a0501bea87def80f6d44033e5",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
+        "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
+        "icon-00-32.png": "54d7d76bb63ca6660026724a923c01602c862c9201bc457ef545c1027912264d",
+        "icon-01-32.png": "42aa0663e13f32ff84cc9fe4eaa3d348dd86219f85c3ad95c6cf1869149fcb64",
+        "icon-02-32.png": "2de6dff9442d3e9903000809306a146158d240fc21509193f27d96524f52ba65",
+        "icon-03-32.png": "621fcd2ec68f7bb62d7898938eed75f52e2e3ad0ff3c442f69cc7dd49e516df1",
+        "icon-04-32.png": "bdc20fd6701c175a1982510b6404fd39fe80d21c42245fa00b64ca5c8b9b3297",
+        "icon-05-32.png": "54d7d76bb63ca6660026724a923c01602c862c9201bc457ef545c1027912264d",
+        "icon-06-32.png": "42aa0663e13f32ff84cc9fe4eaa3d348dd86219f85c3ad95c6cf1869149fcb64",
+        "icon-07-32.png": "2de6dff9442d3e9903000809306a146158d240fc21509193f27d96524f52ba65",
+        "icon-08-32.png": "621fcd2ec68f7bb62d7898938eed75f52e2e3ad0ff3c442f69cc7dd49e516df1",
+        "icon-09-32.png": "bdc20fd6701c175a1982510b6404fd39fe80d21c42245fa00b64ca5c8b9b3297",
+        "icon-10-32.png": "54d7d76bb63ca6660026724a923c01602c862c9201bc457ef545c1027912264d",
+        "icon-11-32.png": "42aa0663e13f32ff84cc9fe4eaa3d348dd86219f85c3ad95c6cf1869149fcb64",
+        "icon-12-32.png": "2de6dff9442d3e9903000809306a146158d240fc21509193f27d96524f52ba65",
+        "icon-13-32.png": "621fcd2ec68f7bb62d7898938eed75f52e2e3ad0ff3c442f69cc7dd49e516df1",
+        "icon-14-32.png": "bdc20fd6701c175a1982510b6404fd39fe80d21c42245fa00b64ca5c8b9b3297",
+        "icon-15-32.png": "54d7d76bb63ca6660026724a923c01602c862c9201bc457ef545c1027912264d",
+        "icon-16-32.png": "42aa0663e13f32ff84cc9fe4eaa3d348dd86219f85c3ad95c6cf1869149fcb64",
+        "icon-17-32.png": "2de6dff9442d3e9903000809306a146158d240fc21509193f27d96524f52ba65",
+        "icon-18-32.png": "621fcd2ec68f7bb62d7898938eed75f52e2e3ad0ff3c442f69cc7dd49e516df1",
+        "icon-19-32.png": "bdc20fd6701c175a1982510b6404fd39fe80d21c42245fa00b64ca5c8b9b3297",
+        "icon-20-32.png": "54d7d76bb63ca6660026724a923c01602c862c9201bc457ef545c1027912264d",
+        "icon-21-32.png": "42aa0663e13f32ff84cc9fe4eaa3d348dd86219f85c3ad95c6cf1869149fcb64",
+        "icon-22-32.png": "2de6dff9442d3e9903000809306a146158d240fc21509193f27d96524f52ba65",
+        "icon-23-32.png": "621fcd2ec68f7bb62d7898938eed75f52e2e3ad0ff3c442f69cc7dd49e516df1"
+      }
+    },
+    "app-ico": {
+      "manifestSha256": "5642ddb5a372ec6bf836b4eda8b01604be600bbb6a4addde3eb2169fcfe6c68d",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
+        "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
+        "icon-00.ico": "8328d762d764e1ac96373a340f9026454f7a7f197ebb8efa7a8eba0375b4fd9b",
+        "icon-01.ico": "a2f1dfa53f36da209a685b3d46446baae023009c24e6ac1ea1e6f7ef777f82e0",
+        "icon-02.ico": "a8557e595c9e5520e948a862b251b9fb0841b6b4ebdd80405b1d9185625fb7c3",
+        "icon-03.ico": "45ebdc9c506afa68fb037cd137e0ef6e13f8824f4b3a8a321e5a29865f995cc5",
+        "icon-04.ico": "ccc24d8e57878664f9fce43b69f8a6a30fff4a9f883bcb4d706f0a9769f2f7ff",
+        "icon-05.ico": "8328d762d764e1ac96373a340f9026454f7a7f197ebb8efa7a8eba0375b4fd9b",
+        "icon-06.ico": "a2f1dfa53f36da209a685b3d46446baae023009c24e6ac1ea1e6f7ef777f82e0",
+        "icon-07.ico": "a8557e595c9e5520e948a862b251b9fb0841b6b4ebdd80405b1d9185625fb7c3",
+        "icon-08.ico": "45ebdc9c506afa68fb037cd137e0ef6e13f8824f4b3a8a321e5a29865f995cc5",
+        "icon-09.ico": "ccc24d8e57878664f9fce43b69f8a6a30fff4a9f883bcb4d706f0a9769f2f7ff",
+        "icon-10.ico": "8328d762d764e1ac96373a340f9026454f7a7f197ebb8efa7a8eba0375b4fd9b",
+        "icon-11.ico": "a2f1dfa53f36da209a685b3d46446baae023009c24e6ac1ea1e6f7ef777f82e0",
+        "icon-12.ico": "a8557e595c9e5520e948a862b251b9fb0841b6b4ebdd80405b1d9185625fb7c3",
+        "icon-13.ico": "45ebdc9c506afa68fb037cd137e0ef6e13f8824f4b3a8a321e5a29865f995cc5",
+        "icon-14.ico": "ccc24d8e57878664f9fce43b69f8a6a30fff4a9f883bcb4d706f0a9769f2f7ff",
+        "icon-15.ico": "8328d762d764e1ac96373a340f9026454f7a7f197ebb8efa7a8eba0375b4fd9b",
+        "icon-16.ico": "a2f1dfa53f36da209a685b3d46446baae023009c24e6ac1ea1e6f7ef777f82e0",
+        "icon-17.ico": "a8557e595c9e5520e948a862b251b9fb0841b6b4ebdd80405b1d9185625fb7c3",
+        "icon-18.ico": "45ebdc9c506afa68fb037cd137e0ef6e13f8824f4b3a8a321e5a29865f995cc5",
+        "icon-19.ico": "ccc24d8e57878664f9fce43b69f8a6a30fff4a9f883bcb4d706f0a9769f2f7ff",
+        "icon-20.ico": "8328d762d764e1ac96373a340f9026454f7a7f197ebb8efa7a8eba0375b4fd9b",
+        "icon-21.ico": "a2f1dfa53f36da209a685b3d46446baae023009c24e6ac1ea1e6f7ef777f82e0",
+        "icon-22.ico": "a8557e595c9e5520e948a862b251b9fb0841b6b4ebdd80405b1d9185625fb7c3",
+        "icon-23.ico": "45ebdc9c506afa68fb037cd137e0ef6e13f8824f4b3a8a321e5a29865f995cc5"
+      }
+    }
+  },
+  "filled": {
+    "web-png": {
+      "manifestSha256": "7c0f386d23d1653f6920a2896f390f68d4eae5133816ff92d864c3a7199f7858",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "4b68b7eebb363d9cc32fe94d5ad163f98dfc63d467ab07aeadd18bd88c0d6142",
+        "LICENSES.txt": "8c84672da1da010f3339b290852b555c5317b392d1e5d1acd6642eef5068cfdb",
+        "badge-16.png": "683f48707a9ddcb35a378a51fe468834852d70d5c5d4a302a8447c2690b80617",
+        "badge-512.png": "50a9df28d9d41fdfcaf1c41188a97fb9ecbdaacea0ee3d753c0a18a763da12f7",
+        "badge-96.png": "d8876278da04a6e020a45c13fe13266c79ba85c62b696e96cd0a65c87785ddf0",
+        "heart-16.png": "c51f8c085a893fac7172e5233eeca3e7d5cbb31867915f9ac123c82f42984706",
+        "heart-512.png": "1b90ecf966b0b8184d714ecf8a0f60c72e20b697f88046c71aea5e8a42a16fee",
+        "heart-96.png": "33438789ad6429be7cf7a0c77d58f9415e3ef18c55d5857f2b8e86a7f6fd99e2",
+        "square-16.png": "49906c1de82e51a85696f8121c69f39dedcc8316b4a49ff479ae8a21c9ef0eeb",
+        "square-512.png": "39841ccef73e54e15221bb30116c63800450b5ab945f8361e70135a4118c4902",
+        "square-96.png": "a16efea285a3048711559f9a886047ee5ca9841311861a51b677865b9474ef02"
+      }
+    },
+    "app-ico": {
+      "manifestSha256": "93bd40bea468ee96a8359e83f4f921ee53ce38ac9f4651b8c7ef787b59d1a591",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "4b68b7eebb363d9cc32fe94d5ad163f98dfc63d467ab07aeadd18bd88c0d6142",
+        "LICENSES.txt": "8c84672da1da010f3339b290852b555c5317b392d1e5d1acd6642eef5068cfdb",
+        "badge.ico": "a9ce14f1b43f9a83ac2e879f7bef4f96fd678d62884eab977f97dfcc42f807d6",
+        "heart.ico": "93941636ec9df4b225aedfd264077f68f77c8cbffb246ea244648865a1a1ff7c",
+        "square.ico": "c2f9d97e55a9c917895a230ce0de116928225ee92c361e3aa45663dd51868223"
+      }
+    }
+  },
+  "duotone": {
+    "web-png": {
+      "manifestSha256": "8d3ff14f1e0c3e7ecbe1bfb959a51de4baed08e3ca2d12609c7d8b76076cc2ef",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "a8cccd00ad7bc4842a5c534c763719da7cd0cd7fcbf3e43dd31bc16e4fcc9210",
+        "LICENSES.txt": "c6279af14522638f69cbac134d3d33fb15a9d495d5bdaffad84a6ebbb3257421",
+        "layers-20.png": "66965c8aab2bc6bc8ea6d7d74b33d72c063fde66c9df29d6e765a0f0c5c9c7db",
+        "layers-48.png": "c167bf5e117d6efb8a9ce69d1f43bfba5617235d82bb176b09c3bab64c798bb9"
+      }
+    },
+    "app-ico": {
+      "manifestSha256": "4d492f20824f334379822bea31b6afb07e91b92b1fc656547cf6507521a02fb7",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "a8cccd00ad7bc4842a5c534c763719da7cd0cd7fcbf3e43dd31bc16e4fcc9210",
+        "LICENSES.txt": "c6279af14522638f69cbac134d3d33fb15a9d495d5bdaffad84a6ebbb3257421",
+        "layers.ico": "afc32ec03692db1e7748b253f01188a232bd4c441fd4e2ed7bbd9e583f94a533"
+      }
+    }
+  },
+  "tokenized-colors": {
+    "light-png": {
+      "manifestSha256": "23e9731ec9ef86be36b2cda1e390ad449c63a7b552b5f21dba34ee7c9417538b",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "2558426e0b0249f03f94b67a1b9d6f5e8c8a1ae8c2579a7dce6ea02a78974265",
+        "LICENSES.txt": "c2a66f802fe2608e2a260b21c27bf9988c786c782ed93b9ec26370c00cec0ff2",
+        "palette-32.png": "b9158adcadafa1104f172f4fc0a56e07b3a187a685a6d178c1d0b160cb1f2ef1",
+        "palette-64.png": "fa2a6cd803c1c139eb3a68d10a785caea5fc195986a4ca28522f18e2b1689e6d"
+      }
+    },
+    "dark-png": {
+      "manifestSha256": "0562f697398deee01536fcbfdcbcaaae00e185fc30cca35b7dbed6fd6f3866b5",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "2558426e0b0249f03f94b67a1b9d6f5e8c8a1ae8c2579a7dce6ea02a78974265",
+        "LICENSES.txt": "c2a66f802fe2608e2a260b21c27bf9988c786c782ed93b9ec26370c00cec0ff2",
+        "palette-32.png": "72dd00b5575ba86ea46762ded2067a67943a5a47a6c5d5866ea41c151b9c784c",
+        "palette-64.png": "c2152ac3fea32e6968edb120ad02e79e3ee19191f1f03d8eed2148ad489a701c"
+      }
+    },
+    "app-ico": {
+      "manifestSha256": "69607bbf3a7d7994e6c1c707873fbcb113f083a25813a18ec99a62af66d920de",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "2558426e0b0249f03f94b67a1b9d6f5e8c8a1ae8c2579a7dce6ea02a78974265",
+        "LICENSES.txt": "c2a66f802fe2608e2a260b21c27bf9988c786c782ed93b9ec26370c00cec0ff2",
+        "palette.ico": "778e0c6cdb5f8a224d9b08f0da85518d343c677913f6765097dae307ec57db02"
+      }
+    }
+  },
+  "unicode-names-ordering": {
+    "web-png": {
+      "manifestSha256": "57f8b56512343091331653845d72627db14df3410a3163d21b57c994c2718ffc",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "9e0ddc26bf14eb98cf2f95edf93c974b6d9fcac97cf8d9aed637b957882d5cf5",
+        "LICENSES.txt": "68a956fa4387654b8c13ce34f3cfe0e84b3f4b8d4e2dc6510afb0ecefdb24cc5",
+        "a-1-16.png": "d18d6c81c11e4e8c4e67c1cc06211480317803b82ad3ed674e7db803fcb4fa14",
+        "a-1-32.png": "ed8b1d589b3db361b4bce3e5cf86ccbbb9ebb4d1450273e91119c9766642916a",
+        "a-b-16.png": "70151e2648b743034bea871f1cec53078345cfc0dfcd1c4fc3c4712f0f79383c",
+        "a-b-32.png": "7273f3c19aa7ffbd2f5b35f809955d816f0add5db8b432252cd55d3e883ddcf2",
+        "a1-16.png": "722bce3d8a82461e8de5e780e24208eb0d3d2027ec199b5fd742722d32f0c541",
+        "a1-32.png": "9e4e981e46300398258cb1edeec6e444c10280e244d4943731dd7c2fbfa69bdc",
+        "ab-16.png": "471faae475a177e4fdf151dc9fab1f0318472815f6017b25377d4e0001dcae95",
+        "ab-32.png": "10294621dfca2f90c040d20cd0ffcf1b039ecf80f9886ab748283780dd34ad12",
+        "cafe-16.png": "d18d6c81c11e4e8c4e67c1cc06211480317803b82ad3ed674e7db803fcb4fa14",
+        "cafe-32.png": "ed8b1d589b3db361b4bce3e5cf86ccbbb9ebb4d1450273e91119c9766642916a",
+        "nihongo-16.png": "4968a3c34342fe29051624a1929f5fb238dab14ba65e9c566197f56d80eb63b9",
+        "nihongo-32.png": "9636dc7223b6039c9d78ebfcde8eece6c92d1e63d387b96768161f605127cf11",
+        "zeta-16.png": "471faae475a177e4fdf151dc9fab1f0318472815f6017b25377d4e0001dcae95",
+        "zeta-32.png": "10294621dfca2f90c040d20cd0ffcf1b039ecf80f9886ab748283780dd34ad12"
+      }
+    },
+    "app-ico": {
+      "manifestSha256": "60d6f8bed4777a440431e410f62fa6e8db3e34184e2b3d9c5e78478afe0adab5",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "9e0ddc26bf14eb98cf2f95edf93c974b6d9fcac97cf8d9aed637b957882d5cf5",
+        "LICENSES.txt": "68a956fa4387654b8c13ce34f3cfe0e84b3f4b8d4e2dc6510afb0ecefdb24cc5",
+        "a-1.ico": "ac88fe14848234147beda11d4a7c95c5b41c202619a82fbc524200eeba75364c",
+        "a-b.ico": "e56aefa01d100275cd29acafd4bda8644e3baa990eaf63bb9d1e0d47edec6fd6",
+        "a1.ico": "30380b0050803493c596bb48cbf89fd9d7ffabf636ee9d0bdc23f7e043f7456c",
+        "ab.ico": "c59c2c29a0180db40f1f48eff6edf71fe57563eb526e476707520a6a3322f943",
+        "cafe.ico": "ac88fe14848234147beda11d4a7c95c5b41c202619a82fbc524200eeba75364c",
+        "nihongo.ico": "2a3c2e7a93bf91fe0019fed215dcf97080ad931b118a27f35506dbca8bb1fc3c",
+        "zeta.ico": "c59c2c29a0180db40f1f48eff6edf71fe57563eb526e476707520a6a3322f943"
+      }
+    }
+  },
+  "non-square-variants": {
+    "web-png": {
+      "manifestSha256": "9884958fe9a4ffcf45cb2ef1b56d1b0774095884855e69305a6c01b1a1515814",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
+        "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",
+        "box-16.png": "3361a8e720e8406d2a98c3bcb0796efc66ce1937cec90f87fe9749a5e89f7ea1",
+        "box-40.png": "b29ae0ec1215592b000d557d071bc52289ffebd49028a9b4368e937f5b4622ba",
+        "box-bare-16.png": "84e4ad82ea59e082ac4163a627d0f0cee9be3cacdd51c232aae293aca41ea643",
+        "box-bare-40.png": "19aa40a31283217c9dcf29570f2254cf4b95c19091683825b82044544ebf8aef"
+      }
+    },
+    "app-ico": {
+      "manifestSha256": "d1d4cf79677dfdcffd23e18a7928b82de4c306d4299930b776a3ac0369558283",
+      "artifacts": {
+        "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
+        "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",
+        "box-bare.ico": "50f9cffbfbc5296c0c559c158b19ed52391bd495f3a36d992263b2f104df4373",
+        "box.ico": "53a5da66e31755eac59f499486f7135c375320540982750ea3c5dc9eba9cfdf4"
+      }
+    }
+  }
+}

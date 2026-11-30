@@ -117,14 +117,14 @@ export async function downloadProjectFile(project: ProjectV1, attachments: Recor
 
 /** Package trusted compiler artifacts and their manifest with stable entry metadata. */
 export function encodeBuildArchive(artifacts: Record<string, Uint8Array>, manifest: Uint8Array): Uint8Array {
+  if ('manifest.json' in artifacts) throw new TypeError('build-archive.path');
+  const all: Record<string, Uint8Array> = { ...artifacts, 'manifest.json': manifest };
   const files: Zippable = {};
-  for (const path of Object.keys(artifacts).sort()) {
+  for (const path of Object.keys(all).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(path)
       || path.split('/').some(part => part === '.' || part === '..' || !part)) throw new TypeError('build-archive.path');
-    files[path] = artifacts[path]!;
+    files[path] = all[path]!;
   }
-  if (files['manifest.json']) throw new TypeError('build-archive.path');
-  files['manifest.json'] = manifest;
   return zipSync(files, { mtime: new Date('1980-01-01T00:00:00Z'), level: 9 });
 }
 

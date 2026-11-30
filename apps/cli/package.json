@@ -3,13 +3,22 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "bin": { "iconforge": "./dist/iconforge.mjs" },
-  "files": ["dist"],
-  "scripts": { "build": "node build.mjs" },
+  "bin": {
+    "iconforge": "./dist/iconforge.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node build.mjs"
+  },
   "dependencies": {
     "@iconforge/compiler-core": "workspace:*",
     "@iconforge/persistence": "workspace:*",
-    "@iconforge/project-model": "workspace:*"
+    "@iconforge/project-model": "workspace:*",
+    "@iconforge/export-raster": "workspace:*"
   },
-  "devDependencies": { "esbuild": "0.28.2" }
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
 }

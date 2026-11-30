@@ -1,0 +1,9 @@
+{
+  "name": "export-ico",
+  "tags": ["scope:infra", "type:adapter", "layer:export-ico"],
+  "implicitDependencies": ["export-raster"],
+  "targets": {
+    "test": { "command": "vitest run packages/export-ico" },
+    "typecheck": { "command": "tsc --noEmit" }
+  }
+}

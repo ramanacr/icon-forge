@@ -12,6 +12,10 @@ RUN pnpm install --frozen-lockfile \
 
 # nginxinc/nginx-unprivileged 1.30-alpine: non-root (uid 101), listens on 8080, no shell-dependent entrypoint at runtime.
 FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+# The pinned base is rebuilt rarely; apply fixed Alpine package updates (nginx, musl, libxml2, ...) so the image passes the
+# CRITICAL/HIGH scan with fixes available. Done as root, then back to the unprivileged user.
+USER root
+RUN apk upgrade --no-cache
 COPY --from=build --chown=101:101 /src/dist/web/browser /usr/share/nginx/html
 COPY deploy/web/nginx.conf /etc/nginx/nginx.conf
 USER 101

@@ -3,7 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ErrorCode, ListResourcesRequestSchema, ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema, McpError, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { AutomationSession, errorCode } from '@iconforge/automation';
+import { AutomationSession, errorCode, toCallToolResult } from '@iconforge/automation';
 import { createHost } from './host.js';
 import { dirname } from 'node:path';
 import { Sandbox } from './fs-util.js';
@@ -36,8 +36,7 @@ export async function createMcpServer(projectPath: string, options: McpServerOpt
 
   server.setRequestHandler(CallToolRequestSchema, request => serial(async () => {
     const outcome = await session.callTool(request.params.name, request.params.arguments);
-    return { isError: outcome.isError, content: [{ type: 'text' as const, text: JSON.stringify(outcome.data) }],
-      structuredContent: outcome.data as Record<string, unknown> };
+    return toCallToolResult(outcome);
   }));
 
   server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: session.listResources().map(resource => ({ ...resource })) }));

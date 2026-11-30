@@ -8,7 +8,7 @@
   },
   "scripts": {
     "schema:generate": "node packages/project-model/generate-schema.mjs && node packages/commands/generate-schema.mjs",
-    "schema:check": "node packages/project-model/generate-schema.mjs --check && node packages/commands/generate-schema.mjs --check",
+    "schema:check": "node packages/project-model/generate-schema.mjs --check && node packages/commands/generate-schema.mjs --check && node packages/automation/generate-validators.mjs --check",
     "budget:web": "node scripts/check-web-budgets.mjs",
     "licenses:prod": "node scripts/check-prod-licenses.mjs",
     "licenses:all": "node scripts/check-prod-licenses.mjs --all",

@@ -134,6 +134,9 @@ importers:
       '@iconforge/application':
         specifier: workspace:*
         version: link:../../packages/application
+      '@iconforge/automation':
+        specifier: workspace:*
+        version: link:../../packages/automation
       '@iconforge/commands':
         specifier: workspace:*
         version: link:../../packages/commands

@@ -1,4 +1,4 @@
-import { ProjectDispatcher } from '@iconforge/application';
+import { ProjectDispatcher, type CommandResult } from '@iconforge/application';
 import { applyProjectCommand, defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { PathEditGesture, SelectionModel, TransformGesture, movePointEdits, pathPoint, type PathPointRef } from '@iconforge/editor-core';
@@ -54,7 +54,7 @@ export interface BatchStylePreview {
   eligibleIconIds: string[];
 }
 
-function uuidV7(): string {
+export function uuidV7(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let time = Date.now();
   for (let index = 5; index >= 0; index--) { bytes[index] = time & 255; time = Math.floor(time / 256); }
@@ -436,14 +436,17 @@ export class BrowserWorkspace {
     await this.scheduleCompaction(projectId);
   }
 
-  private async persist(command: CommandEnvelopeV1, originalSvg?: Uint8Array): Promise<void> {
+  private async persist(command: CommandEnvelopeV1, originalSvg?: Uint8Array): Promise<CommandResult> {
     if (!this.writable || this.recovery) throw new TypeError('Project is read only until recovery is complete');
     if (command.type === 'icon.importSvg' && !originalSvg) throw new TypeError('import.original-required');
     if (this.idleCompaction) clearTimeout(this.idleCompaction);
     this.idleCompaction = null;
     const before = this.dispatcher.revision;
-    try { this.dispatcher.dispatch(command); }
+    let result: CommandResult;
+    try { result = this.dispatcher.dispatch(command); }
     catch (error) { await this.scheduleCompaction(command.projectId); throw error; }
+    // An idempotent repeat (same commandId) returns the recorded result without a new journal entry.
+    if (this.dispatcher.revision === before) return result;
     const entry = this.dispatcher.journal.at(-1)!;
     const write = command.type === 'icon.importSvg'
       ? this.repository.appendImport(command.projectId, before, this.dispatcher.revision, entry, originalSvg!)
@@ -467,6 +470,22 @@ export class BrowserWorkspace {
       if (this.pendingSave === write) this.pendingSave = null;
     }
     await this.scheduleCompaction(command.projectId);
+    return result;
+  }
+
+  /** Whether an external agent (WebMCP, WU-39) may mutate: this tab holds the write lock and no recovery is pending. */
+  get acceptsExternalCommands(): boolean { return this.writable && !this.recovery; }
+
+  /**
+   * One externally built envelope (WebMCP adapter) through the same journalled, undoable path as UI edits. A dry run
+   * only records its confirmation in the dispatcher; it never touches storage.
+   */
+  async dispatchExternal(command: CommandEnvelopeV1, attachments: Record<string, Uint8Array>): Promise<CommandResult> {
+    if (!this.project) throw new TypeError('project.not-open: Open a project first');
+    if (command.dryRun) return this.dispatcher.dispatch(command);
+    const result = await this.persist(command, command.type === 'icon.importSvg' ? Object.values(attachments)[0] : undefined);
+    this.onChanged?.();
+    return result;
   }
 
   async create(gridSize: IconGridPreset = 24, start?: StartStyle): Promise<void> {

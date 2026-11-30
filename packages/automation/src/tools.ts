@@ -100,7 +100,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   { name: 'apply_set_style', title: 'Apply set style', mutating: true, annotations: batch,
     description: 'Batch-apply the design-system stroke, corner or paint policy to several icons. Requires two calls: first with dryRun true to preview, then without dryRun and with confirmsDryRun set to the commandId the preview returned, within 10 minutes and with the same iconIds and changes.',
     inputSchema: object({ iconIds: { type: 'array', items: UUID, minItems: 1, maxItems: 1000 },
-      changes: { type: 'array', items: { enum: ['setStrokePolicy', 'setCornerPolicy', 'setPaintPolicy'] }, minItems: 1, maxItems: 3, uniqueItems: true },
+      changes: { type: 'array', items: { type: 'string', enum: ['setStrokePolicy', 'setCornerPolicy', 'setPaintPolicy'] }, minItems: 1, maxItems: 3, uniqueItems: true },
       confirmsDryRun: UUID, ...COMMON_MUTATION }, ['iconIds', 'changes']) },
   { name: 'apply_fix', title: 'Apply rule fix', mutating: true, annotations: additive,
     description: 'Apply the mechanical fix of one current diagnostic, identified by rule code and location from validate_project. Stale or unfixable diagnostics are rejected. Supports dryRun.',

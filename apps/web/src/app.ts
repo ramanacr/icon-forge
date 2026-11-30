@@ -546,6 +546,7 @@ export class App implements OnInit, OnDestroy {
   @ViewChild('paletteHost', { read: ViewContainerRef }) paletteHost?: ViewContainerRef;
   private palette: ComponentRef<CommandPalette> | null = null;
   private registry: typeof import('./palette-registry.js') | null = null;
+  private webMcp: { unregister(): void } | null = null;
   @ViewChild('exportDialog') set exportDialogRef(ref: ElementRef<HTMLDialogElement> | undefined) {
     if (ref && !ref.nativeElement.open) ref.nativeElement.showModal();
   }
@@ -733,6 +734,7 @@ export class App implements OnInit, OnDestroy {
       this.renderIconSvg = renderIconSvg;
       await this.workspace.openLast();
       void import('./palette-registry.js').then(registry => { this.registry = registry; });
+      this.startWebMcp();
       window.addEventListener('focus', this.onFocus);
       window.addEventListener('keydown', this.onSaveKeydown);
       this.phoneMedia.addEventListener('change', this.onPhoneMediaChange);
@@ -743,7 +745,21 @@ export class App implements OnInit, OnDestroy {
     catch (error) { this.error.set(this.message(error)); this.status.set('Could not open project'); }
   }
 
+  /**
+   * WU-39 / ADR-024: WebMCP is experimental. It loads only with the flag (`?webmcp=1`, or localStorage
+   * `iconforge:flag:webmcp` = `1`) and a browser model context; otherwise nothing is fetched and nothing changes.
+   */
+  private startWebMcp(): void {
+    let enabled = false;
+    try { enabled = new URLSearchParams(location.search).get('webmcp') === '1' || localStorage.getItem('iconforge:flag:webmcp') === '1'; }
+    catch { /* storage blocked: flag off */ }
+    if (!enabled || !('modelContext' in document || 'modelContext' in navigator)) return;
+    void import('./webmcp.js').then(({ startWebMcp }) => { this.webMcp = startWebMcp(this.workspace); })
+      .catch(() => { /* experimental surface: absence or failure never affects the editor */ });
+  }
+
   ngOnDestroy(): void {
+    this.webMcp?.unregister();
     for (const subscription of this.updateSubscriptions) subscription.unsubscribe();
     if (this.updateCheckTimer) clearInterval(this.updateCheckTimer);
     document.removeEventListener('visibilitychange', this.onVisibleCheck);

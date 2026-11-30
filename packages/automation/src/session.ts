@@ -1,10 +1,10 @@
-import { Ajv, type ValidateFunction } from 'ajv';
 import { ProjectDispatcher, type CommandResult, type DryRunRecord } from '@iconforge/application';
 import { runQuery, type CompileRunResultV1, type DiagnosticV1, type QueryResultMap, type QueryV1 } from '@iconforge/application/queries';
 import type { CommandEnvelopeV1, ImportDiagnosticV1 } from '@iconforge/commands';
 import { evaluateIconRules } from '@iconforge/rules';
 import type { IconV1, PaintV1, ProjectV1, ProvenanceRecordV1, SceneNodeV1, StrokeV1, VariantV1 } from '@iconforge/project-model';
 import { RESOURCES, RESOURCE_TEMPLATES, TOOLS, type ToolDefinition } from './tools.js';
+import * as compiledValidators from './tools.validator.mjs';
 
 export interface PreparedImport {
   icon: IconV1;
@@ -30,6 +30,45 @@ export interface AutomationHost {
   writeArtifacts?(dir: string, files: Record<string, Uint8Array>): Promise<string>;
   /** Called after every applied command with the full new state; must be atomic. */
   save?(project: ProjectV1, attachments: Record<string, Uint8Array>): Promise<void>;
+}
+
+/**
+ * Where commands land. The default backend owns a `ProjectDispatcher` and calls `host.save`; the browser supplies one
+ * backed by its open workspace so WebMCP edits are journalled and undoable exactly like UI edits.
+ */
+export interface SessionBackend {
+  readonly project: ProjectV1;
+  readonly revision: number;
+  dispatch(envelope: CommandEnvelopeV1, attachments: Record<string, Uint8Array>): Promise<CommandResult>;
+}
+
+class DispatcherBackend implements SessionBackend {
+  readonly dispatcher: ProjectDispatcher;
+  private readonly attachments: Record<string, Uint8Array>;
+  constructor(project: ProjectV1, attachments: Record<string, Uint8Array>, private readonly host: AutomationHost,
+    dryRuns?: readonly DryRunRecord[]) {
+    this.dispatcher = new ProjectDispatcher(project, undefined, { now: () => host.now() });
+    if (dryRuns) this.dispatcher.restoreDryRuns(dryRuns);
+    this.attachments = { ...attachments };
+  }
+  get project(): ProjectV1 { return this.dispatcher.project!; }
+  get revision(): number { return this.dispatcher.revision; }
+  async dispatch(envelope: CommandEnvelopeV1, attachments: Record<string, Uint8Array>): Promise<CommandResult> {
+    const before = this.dispatcher.revision;
+    const result = this.dispatcher.dispatch(envelope);
+    if (result.status === 'applied' && this.dispatcher.revision !== before) {
+      Object.assign(this.attachments, attachments);
+      await this.host.save?.(this.project, this.attachments);
+    }
+    return result;
+  }
+}
+
+/** MCP `tools/call` result shape, shared by the stdio MCP server and the WebMCP adapter so both return identical results. */
+export function toCallToolResult(outcome: ToolOutcome): { isError: boolean; content: { type: 'text'; text: string }[];
+  structuredContent: Record<string, unknown> } {
+  return { isError: outcome.isError, content: [{ type: 'text', text: JSON.stringify(outcome.data) }],
+    structuredContent: outcome.data as Record<string, unknown> };
 }
 
 export interface ToolOutcome { isError: boolean; data: unknown }
@@ -67,8 +106,10 @@ export function errorCode(error: unknown): string {
   return 'internal.error';
 }
 
-const ajv = new Ajv({ strict: true, strictTypes: false, strictRequired: false, allErrors: false });
-const validators = new Map<string, ValidateFunction>(TOOLS.map(tool => [tool.name, ajv.compile(tool.inputSchema)]));
+type Validator = (typeof compiledValidators)['projectSummary'];
+/** Precompiled at build time (generate-validators.mjs, checked by `schema:check`): no runtime schema compilation, CSP-safe. */
+const validators = new Map<string, Validator>(TOOLS.map(tool => [tool.name,
+  compiledValidators[tool.name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()) as keyof typeof compiledValidators]]));
 
 function validateInput(name: string, args: unknown): Record<string, unknown> {
   const validate = validators.get(name)!;
@@ -104,23 +145,28 @@ export function projectDiagnostics(project: ProjectV1, iconIds?: string[]): Fixa
 }
 
 export class AutomationSession {
-  private readonly dispatcher: ProjectDispatcher;
-  private readonly attachments: Record<string, Uint8Array>;
-  readonly readOnly: boolean;
+  private readonly backend: SessionBackend;
+  private readonly readOnlyFlag: boolean | (() => boolean);
 
-  constructor(project: ProjectV1, attachments: Record<string, Uint8Array>, private readonly host: AutomationHost,
-    options: { readOnly?: boolean; dryRuns?: readonly DryRunRecord[] } = {}) {
-    this.dispatcher = new ProjectDispatcher(project, undefined, { now: () => host.now() });
-    if (options.dryRuns) this.dispatcher.restoreDryRuns(options.dryRuns);
-    this.attachments = { ...attachments };
-    this.readOnly = options.readOnly === true;
+  constructor(project: ProjectV1 | { backend: SessionBackend }, attachments: Record<string, Uint8Array>, private readonly host: AutomationHost,
+    options: { readOnly?: boolean | (() => boolean); dryRuns?: readonly DryRunRecord[] } = {}) {
+    this.backend = 'backend' in project ? project.backend : new DispatcherBackend(project, attachments, host, options.dryRuns);
+    this.readOnlyFlag = options.readOnly ?? false;
   }
 
-  get project(): ProjectV1 { return this.dispatcher.project!; }
-  get revision(): number { return this.dispatcher.revision; }
-  exportDryRuns(): DryRunRecord[] { return this.dispatcher.exportDryRuns(); }
+  get readOnly(): boolean { return typeof this.readOnlyFlag === 'function' ? this.readOnlyFlag() : this.readOnlyFlag; }
+  get project(): ProjectV1 { return this.backend.project; }
+  get revision(): number { return this.backend.revision; }
+  exportDryRuns(): DryRunRecord[] {
+    return this.backend instanceof DispatcherBackend ? this.backend.dispatcher.exportDryRuns() : [];
+  }
 
   listTools(): ToolDefinition[] { return TOOLS.filter(tool => !this.readOnly || !tool.mutating); }
+  /**
+   * Tools a long-lived adapter (WebMCP) registers once: with a live read-only predicate the writable state can change
+   * after registration, so every tool is registered and a mutating call made while read-only fails `tool.read-only`.
+   */
+  listRegistrableTools(): ToolDefinition[] { return typeof this.readOnlyFlag === 'function' ? [...TOOLS] : this.listTools(); }
 
   query<T extends QueryV1['type']>(query: Extract<QueryV1, { type: T }>): QueryResultMap[T] {
     return runQuery(this.project, query);
@@ -130,7 +176,7 @@ export class AutomationSession {
     try {
       const tool = TOOLS.find(candidate => candidate.name === name);
       if (!tool) throw new ToolError('tool.unknown', `Unknown tool "${name.slice(0, 64)}"`);
-      if (tool.mutating && this.readOnly) throw new ToolError('tool.read-only', 'The server runs with --read-only');
+      if (tool.mutating && this.readOnly) throw new ToolError('tool.read-only', typeof this.readOnlyFlag === 'function' ? 'The project is read-only here' : 'The server runs with --read-only');
       const input = validateInput(name, args);
       return { isError: false, data: await this.run(name, input) };
     } catch (error) {
@@ -161,15 +207,11 @@ export class AutomationSession {
   }
 
   private async apply(envelope: CommandEnvelopeV1, attachments: Record<string, Uint8Array> = {}): Promise<MutationOutcome> {
-    const before = this.dispatcher.revision;
-    const result = this.dispatcher.dispatch(envelope);
+    const result = await this.backend.dispatch(envelope, attachments);
     const outcome: MutationOutcome = { commandId: result.commandId, status: result.status, revision: result.revision,
       changedIds: result.changedIds, patchSummary: result.patchSummary, diagnostics: result.diagnostics };
     if (result.status === 'dry-run') {
       outcome.confirmation = { confirmsDryRun: result.commandId, revision: result.revision, expiresInSeconds: 600 };
-    } else if (result.status === 'applied' && this.dispatcher.revision !== before) {
-      Object.assign(this.attachments, attachments);
-      await this.host.save?.(this.project, this.attachments);
     }
     return outcome;
   }

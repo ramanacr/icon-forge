@@ -156,7 +156,7 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 
 | ID | Title | Spec refs | Acceptance criteria | Key files | Dep |
 | --- | --- | --- | --- | --- | --- |
-| WU-33 | CLI command set | `AC` CLI | `validate` (json/sarif, `--fail-on`), `exec` (`--dry-run`, confirmation), `migrate`, `schemas`, `compile` all targets; exit codes 0/1/2/3; SARIF validated against schema | `apps/cli` | WU-07, WU-22 |
+| WU-33 (DONE) | CLI command set | `AC` CLI | `validate` (json/sarif, `--fail-on`), `exec` (`--dry-run`, confirmation), `migrate`, `schemas`, `compile` all targets; exit codes 0/1/2/3; SARIF validated against schema | `apps/cli` | WU-07, WU-22 |
 | WU-34 | MCP stdio server | `AC` MCP tools; ADR-024; `SEC` AI and agent surfaces | `iconforge mcp <file>` with V1 tool set, `--read-only`, static descriptions, dry-run→confirm for batch, results as data; protocol tests; licence check for SDK | `apps/cli`, new `packages/automation` | WU-33 |
 | WU-35 | Deployment + PWA | `DO` Web container, Release; `SEC` CSP; I-4 | `deploy/web` Dockerfile (pinned digests, non-root, read-only FS, `/healthz`) and `nginx.conf` with normative CSP/headers and wasm MIME; Angular service worker precaching shell; update prompt respecting unsaved-to-file; Playwright smoke against built container if Docker available | `deploy/web`, `apps/web`, `angular.json` | WU-01 |
 | WU-36 | Performance budgets completion | `BB` Performance budgets | Harness covers every budget row (open 100, validate 500, compile 100, raster 512, font 200, autosave flush, memory 500, cold shell) in Chromium with ±10 % gates; Firefox/WebKit smoke | `tests/performance` | WU-17, WU-22, WU-31 |

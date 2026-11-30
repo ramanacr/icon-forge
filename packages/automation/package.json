@@ -1,0 +1,16 @@
+{
+  "name": "@iconforge/automation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@iconforge/application": "workspace:*",
+    "@iconforge/commands": "workspace:*",
+    "@iconforge/project-model": "workspace:*",
+    "@iconforge/rules": "workspace:*",
+    "ajv": "8.17.1"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

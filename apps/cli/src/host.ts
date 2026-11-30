@@ -1,0 +1,25 @@
+import { prepareSvgImportSync, uuidV7 } from '@iconforge/import-svg/node';
+import type { AutomationHost } from '@iconforge/automation';
+import type { ProjectFile } from './project-file.js';
+import { compileResult } from './build.js';
+import type { Sandbox } from './fs-util.js';
+
+export const SVG_LIMIT = 2 * 1024 * 1024;
+
+export function createHost(file: ProjectFile, actor: 'cli' | 'mcp', sandbox?: Sandbox): AutomationHost {
+  return {
+    actor,
+    newId: uuidV7,
+    now: () => Date.now(),
+    prepareImport: async (bytes, options) => {
+      const prepared = prepareSvgImportSync(bytes, options);
+      return { icon: prepared.icon, provenance: prepared.provenance, diagnostics: prepared.diagnostics, originalSvg: prepared.originalSvg };
+    },
+    compile: (project, profileName) => compileResult(project, profileName),
+    save: (project, attachments) => file.save(project, attachments),
+    ...(sandbox ? {
+      readSvg: path => sandbox.readFile(path, { extension: '.svg', maxBytes: SVG_LIMIT }),
+      writeArtifacts: (dir, files) => sandbox.writeDirectory(dir, files),
+    } : {}),
+  };
+}

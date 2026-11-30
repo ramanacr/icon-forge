@@ -13,7 +13,8 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./export-reparse": "./src/export-reparse.ts"
+    "./export-reparse": "./src/export-reparse.ts",
+    "./node": "./src/node.ts"
   },
   "devDependencies": {
     "@types/color-name": "2.0.0"

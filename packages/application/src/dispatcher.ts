@@ -35,7 +35,7 @@ export interface DispatcherOptions {
   now?: () => number;
 }
 
-interface DryRunRecord { type: string; payloadHash: string; revision: number; at: number; actor: string }
+export interface DryRunRecord { commandId: string; type: string; payloadHash: string; revision: number; at: number; actor: string }
 export interface RecoveryDiagnostic { severity: 'warning'; code: 'journal.corrupt-tail'; message: string }
 
 function hashCanonical(value: unknown): string {
@@ -86,6 +86,20 @@ export class ProjectDispatcher {
   get journalLength(): number { return this.entries.length; }
   get revision(): number { return this.currentRevision; }
 
+  /**
+   * Unexpired dry-run confirmation records, for adapters whose process ends between the dry run and the apply (the
+   * CLI). Restoring them is the host's explicit act; the policy window and same-revision rules still apply.
+   */
+  exportDryRuns(): DryRunRecord[] {
+    const now = this.now();
+    return [...this.dryRuns].filter(([, record]) => now - record.at <= DRY_RUN_CONFIRMATION_WINDOW_MS)
+      .map(([commandId, record]) => ({ ...record, commandId }));
+  }
+
+  restoreDryRuns(records: readonly DryRunRecord[]): void {
+    for (const { commandId, ...record } of records) this.dryRuns.set(commandId, { ...record, commandId });
+  }
+
   checkpoint(): DispatcherCheckpoint {
     if (!this.current) throw new TypeError('checkpoint.no-project');
     const payload = { revision: this.currentRevision, projectHash: hashCanonical(this.current),
@@ -124,7 +138,7 @@ export class ProjectDispatcher {
     if (dryRun) {
       const at = this.now();
       return commands.map((command, index) => {
-        this.dryRuns.set(command.commandId, { type: command.type, payloadHash: hashCanonical(command.payload),
+        this.dryRuns.set(command.commandId, { commandId: command.commandId, type: command.type, payloadHash: hashCanonical(command.payload),
           revision: this.currentRevision + index, at, actor: command.actor.kind });
         return { ...results[index]!, status: 'dry-run' as const, revision: this.currentRevision + index };
       });
@@ -183,7 +197,7 @@ export class ProjectDispatcher {
     }
     const applied = applyProjectCommand(this.current, command);
     if (command.dryRun) {
-      this.dryRuns.set(command.commandId, { type: command.type, payloadHash: hashCanonical(command.payload),
+      this.dryRuns.set(command.commandId, { commandId: command.commandId, type: command.type, payloadHash: hashCanonical(command.payload),
         revision: this.currentRevision, at: this.now(), actor: command.actor.kind });
       return { ...applied.result, revision: this.currentRevision, status: 'dry-run' };
     }

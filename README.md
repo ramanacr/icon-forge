@@ -17,3 +17,25 @@ node apps/cli/dist/iconforge.mjs compile ./medical.iconproj --profile web-svg --
 ```
 
 Compilation writes one SVG per icon and `manifest.json` into a new output directory. `--check` compares existing files with a fresh deterministic build and leaves them untouched. Phase 0 conformance gates remain open; see [implementation status](docs/IMPLEMENTATION_STATUS.md).
+
+## Command line and MCP server
+
+The CLI works on `.iconproj` files and follows `specs/AUTOMATION_CONTRACT.md`. Build it with `pnpm --filter @iconforge/cli build`, then run `node apps/cli/dist/iconforge.mjs <command>`:
+
+```text
+iconforge validate <project> [--format text|json|sarif] [--fail-on info|warning|error]
+iconforge compile  <project> --profile <name> --out <dir> [--check]     # alias: export; svg, sprite, png, ico, font
+iconforge inspect  <project>                                            # summary, icons, profiles
+iconforge query    <project> <type> [--params '<json>']                 # project.summary, icon.list, icon.get, rule.validate, ...
+iconforge exec     <project> --command cmd.json [--dry-run | --confirm <dryRunCommandId>]
+iconforge import   <project> --svg icon.svg [--name n] [--license l] [--dry-run]
+iconforge fix      <project> [--icon <id>] [--dry-run]                  # apply every mechanical rule fix
+iconforge make-consistent <project> [--ops stroke,corner,paint] [--icons id,id] (--dry-run | --confirm <id>)
+iconforge migrate  <project> --out <new.iconproj>
+iconforge schemas  [--command <type>]
+```
+
+- **Exit codes:** `0` success, `1` diagnostics at or above `--fail-on` (default `error`) or a `--check` mismatch, `2` invalid input (bad arguments, files, commands, policy refusals), `3` internal error.
+- **JSON mode:** `--json` (or `validate --format json`) prints one JSON object on stdout, errors included (`{"ok":false,"exitCode":2,"error":{"code":"...","message":"..."}}`). `--format sarif` prints SARIF 2.1.0 for GitHub code scanning.
+- **Command files:** `exec` takes one command envelope. `commandVersion`, `commandId`, `projectId` and `issuedAt` are filled in when missing, and the actor is always `cli` (a file cannot claim the interactive actor). Batch and destructive commands (for example `set.applyStyle`, `icon.remove`) must be previewed with `--dry-run`, which prints a `commandId`; apply with `--confirm <commandId>` within 10 minutes, with the same command and the project at the same revision. The preview token is kept in a small `.<project>.dry-runs.json` file beside the project. Set `expectedRevision` in the command file for cross-process idempotency.
+- **Writes:** every `.iconproj` write is atomic (temporary file, fsync, rename) and refuses to overwrite a file that changed on disk since it was read.

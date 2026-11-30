@@ -1,0 +1,9 @@
+{
+  "name": "automation",
+  "tags": ["scope:automation", "type:lib", "layer:automation"],
+  "implicitDependencies": ["project-model", "commands", "application", "rules"],
+  "targets": {
+    "test": { "command": "vitest run packages/automation" },
+    "typecheck": { "command": "tsc --noEmit" }
+  }
+}

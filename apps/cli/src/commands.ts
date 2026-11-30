@@ -1,0 +1,301 @@
+import { readFile, stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { AutomationSession, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome } from '@iconforge/automation';
+import { runQuery, type QueryV1 } from '@iconforge/application/queries';
+import { QUERY_TYPES } from '@iconforge/application/queries';
+import { encodeProjectArchive, openProjectArchive } from '@iconforge/persistence';
+import type { ProjectV1 } from '@iconforge/project-model';
+import { parseArgs, type CommandSpec, type ParsedArgs } from './args.js';
+import { buildFiles, buildProfile } from './build.js';
+import { CliError, type ExitCode } from './errors.js';
+import { exists, sha256Hex, writeDirectoryAtomic, writeFileAtomic } from './fs-util.js';
+import { createHost } from './host.js';
+import { ProjectFile } from './project-file.js';
+import { CLI_VERSION } from './version.js';
+
+export interface CommandResult { exitCode: 0 | 1; data: Record<string, unknown>; text?: string; json?: true }
+type Handler = (args: ParsedArgs) => Promise<CommandResult>;
+
+const SEVERITY_RANK = { info: 0, warning: 1, error: 2 } as const;
+const MAX_COMMAND_BYTES = 1024 * 1024;
+
+const FORMAT = ['text', 'json', 'sarif'] as const;
+type Format = typeof FORMAT[number];
+
+function flag(args: ParsedArgs, name: string): string | undefined {
+  const value = args.flags[name];
+  return typeof value === 'string' ? value : undefined;
+}
+
+function oneOf<T extends string>(value: string | undefined, allowed: readonly T[], fallback: T, name: string): T {
+  if (value === undefined) return fallback;
+  if (!(allowed as readonly string[]).includes(value)) throw new CliError('cli.argument.invalid', 2, `--${name} must be one of ${allowed.join(', ')}`);
+  return value as T;
+}
+
+function parseJson(text: string, what: string): unknown {
+  try { return JSON.parse(text); }
+  catch { throw new CliError('cli.json.invalid', 2, `${what} is not valid JSON`); }
+}
+
+async function openSession(file: ProjectFile, readOnly = false): Promise<AutomationSession> {
+  const dryRuns = await file.loadDryRuns();
+  return new AutomationSession(file.project, file.attachments, createHost(file, 'cli'), { readOnly, dryRuns });
+}
+
+function describe(outcome: MutationOutcome): string {
+  const { added, updated, removed } = outcome.patchSummary;
+  if (outcome.status === 'dry-run') {
+    return `dry run ok at revision ${outcome.revision} (${added} added, ${updated} updated, ${removed} removed); confirm with --confirm ${outcome.commandId}`;
+  }
+  return `applied, revision ${outcome.revision} (${added} added, ${updated} updated, ${removed} removed)`;
+}
+
+/** Persist the unexpired dry-run records after a command: a dry run adds its token, an applied command invalidates all. */
+async function syncDryRuns(file: ProjectFile, session: AutomationSession): Promise<void> {
+  await file.saveDryRuns(session.exportDryRuns().filter(record => record.revision === session.revision));
+}
+
+function failOn(args: ParsedArgs): keyof typeof SEVERITY_RANK {
+  return oneOf(flag(args, 'fail-on'), ['info', 'warning', 'error'] as const, 'error', 'fail-on');
+}
+
+function diagnosticText(project: ProjectV1, diagnostics: readonly FixableDiagnostic[]): string {
+  const names = new Map(project.icons.map(icon => [icon.id, icon.name]));
+  return diagnostics.map(diagnostic => `${diagnostic.severity} ${diagnostic.code} ${names.get(diagnostic.location?.iconId ?? '') ?? ''}${
+    diagnostic.location?.nodeId ? `/${diagnostic.location.nodeId}` : ''}: ${diagnostic.message}${diagnostic.fixable ? ' [fixable]' : ''}`).join('\n');
+}
+
+const validate: Handler = async args => {
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const format: Format = args.flags.json === true ? 'json' : oneOf(flag(args, 'format'), FORMAT, 'text', 'format');
+  const threshold = SEVERITY_RANK[failOn(args)];
+  const diagnostics = projectDiagnostics(file.project);
+  const failing = diagnostics.filter(diagnostic => SEVERITY_RANK[diagnostic.severity] >= threshold).length;
+  const exitCode = failing > 0 ? 1 : 0;
+  if (format === 'sarif') {
+    const sarif = toSarif(file.project, diagnostics, { artifactUri: args.positionals[0]!.replace(/\\/g, '/'), toolVersion: CLI_VERSION });
+    return { exitCode, data: { sarif }, text: JSON.stringify(sarif, null, 2) };
+  }
+  const counts = { error: 0, warning: 0, info: 0 };
+  for (const diagnostic of diagnostics) counts[diagnostic.severity]++;
+  return { exitCode, ...(format === 'json' ? { json: true as const } : {}), data: { ok: exitCode === 0, revision: file.project.revision, counts, failing, diagnostics },
+    text: diagnostics.length ? `${diagnosticText(file.project, diagnostics)}\n${counts.error} errors, ${counts.warning} warnings, ${counts.info} info` : 'no diagnostics' };
+};
+
+const compile: Handler = async args => {
+  const profile = flag(args, 'profile');
+  const out = flag(args, 'out');
+  if (!profile) throw new CliError('cli.argument.required', 2, 'Missing --profile');
+  if (!out) throw new CliError('cli.argument.required', 2, 'Missing --out');
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const files = buildFiles(await buildProfile(file.project, profile));
+  const dir = resolve(out);
+  if (args.flags.check === true) {
+    for (const [path, bytes] of Object.entries(files)) {
+      try {
+        if (!Buffer.from(await readFile(resolve(dir, path))).equals(Buffer.from(bytes))) throw new CliError('cli.output.mismatch', 1, `Output differs: ${path}`);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new CliError('cli.output.mismatch', 1, `Output missing: ${path}`);
+        throw error;
+      }
+    }
+    return { exitCode: 0, data: { ok: true, check: true, files: Object.keys(files).sort() } };
+  }
+  await writeDirectoryAtomic(dir, files);
+  const manifest = files['manifest.json']!;
+  return { exitCode: 0, data: { ok: true, out: dir, files: Object.keys(files).sort(), manifestSha256: sha256Hex(manifest) } };
+};
+
+const exec: Handler = async args => {
+  const commandPath = flag(args, 'command');
+  if (!commandPath) throw new CliError('cli.argument.required', 2, 'Missing --command');
+  if ((await stat(commandPath)).size > MAX_COMMAND_BYTES) throw new CliError('cli.command.size-limit');
+  const parsed = parseJson(await readFile(commandPath, 'utf8'), 'The command file');
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new CliError('cli.command.invalid', 2, 'The command file must hold one command envelope object');
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const session = await openSession(file);
+  const envelope: Record<string, unknown> = { ...parsed };
+  if (args.flags['dry-run'] === true) envelope.dryRun = true;
+  const confirm = flag(args, 'confirm');
+  if (confirm !== undefined) {
+    if (envelope.dryRun === true) throw new CliError('cli.argument.invalid', 2, '--confirm cannot be combined with --dry-run');
+    envelope.confirmsDryRun = confirm;
+    envelope.expectedRevision ??= session.revision;
+  }
+  const outcome = await session.dispatchEnvelope(envelope);
+  await syncDryRuns(file, session);
+  return { exitCode: 0, data: { ok: true, command: outcome }, text: describe(outcome) };
+};
+
+const QUERY_SET = new Set<string>(QUERY_TYPES);
+
+const query: Handler = async args => {
+  const type = args.positionals[1]!;
+  if (!QUERY_SET.has(type)) throw new CliError('cli.query.unknown', 2, `Unknown query "${type}"; one of ${QUERY_TYPES.join(', ')}`);
+  const paramsText = flag(args, 'params');
+  const params = paramsText === undefined ? undefined : parseJson(paramsText, '--params');
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const result = runQuery(file.project, { type, ...(params === undefined ? {} : { params }) } as QueryV1) as unknown;
+  const data = type === 'compile.run' ? (({ files: _files, ...rest }) => rest)(result as { files: unknown }) : result;
+  return { exitCode: 0, data: { ok: true, query: type, result: data }, text: JSON.stringify(data, null, 2) };
+};
+
+const inspect: Handler = async args => {
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const { project } = file;
+  const summary = runQuery(project, { type: 'project.summary' });
+  const icons = runQuery(project, { type: 'icon.list' });
+  const profiles = project.exportProfiles.map(profile => ({ name: profile.name, target: profile.target }));
+  return { exitCode: 0, data: { ok: true, summary, icons, profiles },
+    text: [`${summary.name} (revision ${summary.revision}, ${summary.grid.width}x${summary.grid.height}, ${summary.style})`,
+      ...icons.map(icon => `  ${icon.name}  ${icon.nodeCount} nodes${icon.variantCount ? `, ${icon.variantCount} variants` : ''}${icon.tags.length ? `  [${icon.tags.join(', ')}]` : ''}`),
+      ...profiles.map(profile => `  profile ${profile.name} -> ${profile.target}`)].join('\n') };
+};
+
+const importSvg: Handler = async args => {
+  const svg = flag(args, 'svg');
+  if (!svg) throw new CliError('cli.argument.required', 2, 'Missing --svg');
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const session = await openSession(file);
+  const input: Record<string, unknown> = { svg: await readSvgText(svg) };
+  for (const name of ['name', 'license', 'source', 'author', 'attribution'] as const) {
+    const value = flag(args, name);
+    if (value !== undefined) input[name] = value;
+  }
+  if (input.name === undefined) input.name = svg.split(/[\\/]/).pop();
+  if (args.flags['dry-run'] === true) input.dryRun = true;
+  const outcome = await session.callTool('import_svg', input);
+  return finishTool(file, session, outcome);
+};
+
+async function readSvgText(path: string): Promise<string> {
+  if ((await stat(path)).size > 2 * 1024 * 1024) throw new CliError('import.source-limit', 2, 'SVG exceeds 2 MB');
+  return readFile(path, 'utf8');
+}
+
+async function finishTool(file: ProjectFile, session: AutomationSession, outcome: { isError: boolean; data: unknown }): Promise<CommandResult> {
+  if (outcome.isError) {
+    const { code, message } = (outcome.data as { error: { code: string; message: string } }).error;
+    throw new CliError(code, 2, message);
+  }
+  await syncDryRuns(file, session);
+  const command = outcome.data as MutationOutcome;
+  return { exitCode: 0, data: { ok: true, command }, text: describe(command) };
+}
+
+const STYLE_OPS = { stroke: 'setStrokePolicy', corner: 'setCornerPolicy', paint: 'setPaintPolicy' } as const;
+
+const makeConsistent: Handler = async args => {
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const session = await openSession(file);
+  const names = (flag(args, 'ops') ?? 'stroke,corner,paint').split(',');
+  const changes = names.map(name => {
+    const op = (STYLE_OPS as Record<string, string | undefined>)[name];
+    if (!op) throw new CliError('cli.argument.invalid', 2, '--ops takes stroke, corner and paint');
+    return op;
+  });
+  const requested = flag(args, 'icons');
+  const iconIds = requested === undefined ? file.project.icons.map(icon => icon.id) : requested.split(',');
+  if (iconIds.length === 0) throw new CliError('cli.project.no-icons', 2, 'The project has no icons');
+  const input: Record<string, unknown> = { iconIds, changes };
+  if (args.flags['dry-run'] === true) input.dryRun = true;
+  const confirm = flag(args, 'confirm');
+  if (confirm !== undefined) input.confirmsDryRun = confirm;
+  return finishTool(file, session, await session.callTool('apply_set_style', input));
+};
+
+const fix: Handler = async args => {
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const session = await openSession(file);
+  const dryRun = args.flags['dry-run'] === true;
+  const onlyIcon = flag(args, 'icon');
+  const key = (d: FixableDiagnostic): string => [d.code, d.location?.iconId, d.location?.nodeId, d.location?.segmentIndex].join('|');
+  const fixed: { code: string; iconId: string; nodeId?: string; status: string }[] = [];
+  const attempted = new Set<string>();
+  const next = (): FixableDiagnostic | undefined => projectDiagnostics(session.project, onlyIcon ? [onlyIcon] : undefined)
+    .find(diagnostic => diagnostic.fixable && !attempted.has(key(diagnostic)));
+  // Each fix is revalidated against the current revision, so fixes are applied one by one with fresh diagnostics.
+  for (let diagnostic = next(); diagnostic && attempted.size < 1000; diagnostic = next()) {
+    attempted.add(key(diagnostic));
+    const outcome = await session.callTool('apply_fix', { iconId: diagnostic.location!.iconId, code: diagnostic.code,
+      ...(diagnostic.location?.nodeId === undefined ? {} : { nodeId: diagnostic.location.nodeId }),
+      ...(diagnostic.location?.segmentIndex === undefined ? {} : { segmentIndex: diagnostic.location.segmentIndex }),
+      ...(dryRun ? { dryRun: true } : {}) });
+    const entry = { code: diagnostic.code, iconId: diagnostic.location!.iconId!,
+      ...(diagnostic.location?.nodeId === undefined ? {} : { nodeId: diagnostic.location.nodeId }),
+      status: outcome.isError ? 'rejected' : (outcome.data as MutationOutcome).status };
+    fixed.push(entry);
+  }
+  const remaining = projectDiagnostics(session.project, onlyIcon ? [onlyIcon] : undefined);
+  const threshold = SEVERITY_RANK[failOn(args)];
+  const failing = remaining.filter(diagnostic => SEVERITY_RANK[diagnostic.severity] >= threshold).length;
+  const applied = fixed.filter(entry => entry.status === 'applied').length;
+  return { exitCode: dryRun ? 0 : failing > 0 ? 1 : 0,
+    data: { ok: failing === 0, dryRun, revision: session.revision, fixes: fixed, applied, remaining, failing },
+    text: `${dryRun ? 'would fix' : 'fixed'} ${dryRun ? fixed.filter(entry => entry.status === 'dry-run').length : applied}, ${remaining.length} diagnostics remain at revision ${session.revision}` };
+};
+
+const migrate: Handler = async args => {
+  const out = flag(args, 'out');
+  if (!out) throw new CliError('cli.argument.required', 2, 'Missing --out');
+  const input = resolve(args.positionals[0]!);
+  const target = resolve(out);
+  if (input === target) throw new CliError('cli.argument.invalid', 2, '--out must differ from the input');
+  if (await exists(target)) throw new CliError('cli.output.exists', 2, 'Output file already exists');
+  if ((await stat(input)).size > 64 * 1024 * 1024) throw new CliError('cli.project.size-limit');
+  let opened: Awaited<ReturnType<typeof openProjectArchive>>;
+  try { opened = await openProjectArchive(await readFile(input)); }
+  catch (error) { throw new CliError('cli.project.invalid', 2, `cli.project.invalid: ${error instanceof Error ? error.message : String(error)}`); }
+  if (opened.mode !== 'read-write') throw new CliError('cli.project.read-only', 2, `The project cannot be migrated (${opened.reason})`);
+  const bytes = await encodeProjectArchive(opened.project, opened.attachments);
+  await writeFileAtomic(target, bytes, null);
+  return { exitCode: 0, data: { ok: true, out: target, schemaVersion: opened.project.schemaVersion, migratedFrom: opened.migratedFrom },
+    text: opened.migratedFrom ? `migrated from ${opened.migratedFrom}` : 'already current; rewritten canonically' };
+};
+
+const schemas: Handler = async args => {
+  const type = flag(args, 'command');
+  const result = runQuery(null as unknown as ProjectV1, type === undefined ? { type: 'command.schemas' }
+    : { type: 'command.schemas', params: { type: type as never } });
+  return { exitCode: 0, data: { ok: true, ...result }, text: JSON.stringify(result, null, 2) };
+};
+
+export interface CommandEntry { spec: CommandSpec; handler: Handler }
+const common = { json: 'boolean' } as const;
+
+export const COMMANDS: Record<string, CommandEntry> = {
+  validate: { spec: { positionals: ['project'], flags: { ...common, format: 'string', 'fail-on': 'string' } }, handler: validate },
+  compile: { spec: { positionals: ['project'], flags: { ...common, profile: 'string', out: 'string', check: 'boolean' } }, handler: compile },
+  export: { spec: { positionals: ['project'], flags: { ...common, profile: 'string', out: 'string', check: 'boolean' } }, handler: compile },
+  exec: { spec: { positionals: ['project'], flags: { ...common, command: 'string', 'dry-run': 'boolean', confirm: 'string' } }, handler: exec },
+  query: { spec: { positionals: ['project', 'type'], flags: { ...common, params: 'string' } }, handler: query },
+  inspect: { spec: { positionals: ['project'], flags: { ...common } }, handler: inspect },
+  import: { spec: { positionals: ['project'], flags: { ...common, svg: 'string', name: 'string', license: 'string', source: 'string',
+    author: 'string', attribution: 'string', 'dry-run': 'boolean' } }, handler: importSvg },
+  'make-consistent': { spec: { positionals: ['project'], flags: { ...common, ops: 'string', icons: 'string', 'dry-run': 'boolean', confirm: 'string' } }, handler: makeConsistent },
+  fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
+  migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
+  schemas: { spec: { positionals: [], flags: { ...common, command: 'string' } }, handler: schemas },
+};
+
+export const USAGE = `iconforge ${CLI_VERSION}
+Usage: iconforge <command> [options]
+
+  validate <project> [--format text|json|sarif] [--fail-on info|warning|error]
+  compile  <project> --profile <name> --out <dir> [--check]      (alias: export)
+  exec     <project> --command <file.json> [--dry-run | --confirm <dryRunCommandId>]
+  query    <project> <type> [--params <json>]
+  inspect  <project>
+  import   <project> --svg <file.svg> [--name n] [--license l] [--dry-run]
+  make-consistent <project> [--ops stroke,corner,paint] [--icons id,id] (--dry-run | --confirm <id>)
+  fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
+  migrate  <project> --out <file>
+  schemas  [--command <type>]
+  mcp      <project> [--read-only] [--root <dir>]
+
+Global: --json machine-readable output, --help, --version.
+Exit codes: 0 success, 1 diagnostics at or above --fail-on (or --check mismatch), 2 invalid input, 3 internal error.
+`;
+
+export { parseArgs };

@@ -12,3 +12,7 @@
 | S-06 Storage durability | Accept Dexie + Web Locks; Windows picker deferred | [S-06](S-06-storage.md) |
 
 Phase 0 exit (`RM`): S-01…S-06 are accepted in this container. Two environment deferrals remain and are not adapter questions: the first remote GitHub Actions run (S-01, all gates) and native file-picker behaviour on Windows 11 (S-06, B-04).
+
+## Other decisions
+
+- [WU-38 development dependency licences](WU-38-dev-tree-licences.md) resolves B-07: strict allowlist for shipped code, reasoned exception list plus a full-tree CI gate for dev tools.

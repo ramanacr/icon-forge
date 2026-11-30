@@ -19,6 +19,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm licenses:prod
+      - name: Full dependency tree against the dev-tool exception list (ADR WU-38)
+        run: pnpm licenses:all
       - run: pnpm sbom:prod
       - uses: actions/upload-artifact@v4
         with:

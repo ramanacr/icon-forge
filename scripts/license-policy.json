@@ -1,0 +1,15 @@
+{
+  "$comment": "Single source for the dependency licence gate (SEC Supply chain; ADR WU-38 in docs/adr/WU-38-dev-tree-licences.md). `allowed` applies to the whole tree. Exceptions are matched on exact licence plus a package-name regular expression, so any new package under a non-allowlisted licence fails CI until it is listed here with a reason.",
+  "allowed": ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "CC0-1.0"],
+  "prodExceptions": [
+    { "license": "MPL-2.0", "package": "^@resvg/resvg-wasm$", "reason": "Unmodified WASM module, explicitly permitted by SEC; shipped." }
+  ],
+  "devExceptions": [
+    { "license": "MPL-2.0", "package": "^axe-core$", "reason": "Accessibility test engine; run in the test browser, never bundled. Unmodified, so MPL file-level terms are not triggered." },
+    { "license": "MPL-2.0", "package": "^lightningcss(?:-[a-z0-9-]+)?$", "reason": "CSS transformer inside Vite/Angular build and Vitest (platform binary variants included); not shipped, unmodified." },
+    { "license": "BlueOak-1.0.0", "package": "^(?:chownr|glob|isexe|lru-cache|minimatch|minipass|minipass-flush|path-scurry|tar|yallist)$", "reason": "Permissive licence (no copyleft) used by build, schema-generation and npm tooling; not shipped." },
+    { "license": "Python-2.0", "package": "^argparse$", "reason": "Permissive PSF-style licence; js-yaml dependency of ESLint and Nx; not shipped." },
+    { "license": "CC-BY-4.0", "package": "^caniuse-lite$", "reason": "Browser-support data table read by Browserslist at build time; attribution-only; not shipped." },
+    { "license": "CC-BY-3.0", "package": "^spdx-exceptions$", "reason": "SPDX identifier data read by npm packaging tooling; attribution-only; not shipped." }
+  ]
+}

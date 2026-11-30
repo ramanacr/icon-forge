@@ -11,6 +11,7 @@
     "schema:check": "node packages/project-model/generate-schema.mjs --check && node packages/commands/generate-schema.mjs --check",
     "budget:web": "node scripts/check-web-budgets.mjs",
     "licenses:prod": "node scripts/check-prod-licenses.mjs",
+    "licenses:all": "node scripts/check-prod-licenses.mjs --all",
     "sbom:prod": "pnpm sbom --sbom-format cyclonedx --prod --out iconforge.cdx.json",
     "test": "vitest run",
     "test:parity": "playwright test",

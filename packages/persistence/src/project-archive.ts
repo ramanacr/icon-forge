@@ -141,12 +141,18 @@ export function assertSafeArchiveStructure(bytes: Uint8Array): void {
   }
 }
 
+function parseArchiveJson(bytes: Uint8Array): unknown {
+  try { return JSON.parse(decoder.decode(bytes)); }
+  catch { throw new TypeError('project-archive.corrupt'); }
+}
+
 export async function openProjectArchive(bytes: Uint8Array, migrations: readonly MigrationStep[] = []): Promise<ProjectArchiveOpen> {
   if (bytes.length > MAX_ARCHIVE_BYTES) throw new TypeError('project-archive.size-limit');
   assertSafeArchiveStructure(bytes);
   const names = new Set<string>();
   let totalSize = 0;
-  const files = unzipSync(bytes, { filter: info => {
+  let files: Record<string, Uint8Array>;
+  try { files = unzipSync(bytes, { filter: info => {
     if (info.name !== 'manifest.json' && info.name !== 'project.json') assertAttachmentPath(info.name);
     if (names.has(info.name)) throw new TypeError('project-archive.duplicate-entry');
     names.add(info.name);
@@ -156,19 +162,21 @@ export async function openProjectArchive(bytes: Uint8Array, migrations: readonly
       throw new TypeError('project-archive.size-limit');
     }
     return true;
-  } });
+  } }); }
+  // fflate reports truncated or damaged deflate data with raw messages ("unexpected EOF"); callers get one stable code.
+  catch (error) { throw error instanceof TypeError && error.message.startsWith('project-archive.') ? error : new TypeError('project-archive.corrupt'); }
   if (!files['manifest.json'] || !files['project.json']) throw new TypeError('project-archive.missing-entry');
   for (const path of Object.keys(files)) {
     if (path !== 'manifest.json' && path !== 'project.json') assertAttachmentPath(path);
   }
-  const manifest: unknown = JSON.parse(decoder.decode(files['manifest.json']));
   const projectBytes = files['project.json'];
+  const manifest: unknown = parseArchiveJson(files['manifest.json']);
   if (typeof manifest !== 'object' || manifest === null || !('format' in manifest)
     || manifest.format !== 'iconforge-project' || !('formatVersion' in manifest) || manifest.formatVersion !== 1
     || !('contentSha256' in manifest) || manifest.contentSha256 !== await hexSha256(projectBytes)) {
     throw new TypeError('project-archive.hash-mismatch');
   }
-  const document: unknown = JSON.parse(decoder.decode(projectBytes));
+  const document: unknown = parseArchiveJson(projectBytes);
   if (typeof document !== 'object' || document === null || !('id' in document) || !('schemaVersion' in document)
     || !('projectId' in manifest) || manifest.projectId !== document.id
     || !('schemaVersion' in manifest) || manifest.schemaVersion !== document.schemaVersion

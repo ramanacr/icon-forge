@@ -38,6 +38,13 @@ describe('dependency licence policy', () => {
     expect((await run({ 'MPL-2.0': [entry('lightningcss-darwin-arm64')] }, '--all')).ok).toBe(true);
   });
 
+  it('evaluates SPDX expressions: AND needs every term allowed, OR needs one, anything exotic is not allowed', async () => {
+    expect((await run({ '(Apache-2.0 AND BSD-3-Clause)': [entry('both')], '(MIT OR GPL-3.0)': [entry('either')], 'MIT AND ISC': [entry('plain')] })).ok).toBe(true);
+    for (const license of ['(MIT AND GPL-3.0)', 'GPL-3.0 OR AGPL-3.0', '(MIT OR (GPL-3.0 AND ISC))', 'MIT AND', 'MIT WITH Classpath-exception-2.0']) {
+      expect((await run({ [license]: [entry('x')] })).ok, license).toBe(false);
+    }
+  });
+
   it('rejects an empty or malformed report', async () => {
     expect((await run({}, '--all')).ok).toBe(false);
     expect((await run({ MIT: 'x' })).ok).toBe(false);

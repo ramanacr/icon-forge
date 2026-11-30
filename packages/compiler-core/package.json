@@ -10,7 +10,7 @@
     "@noble/hashes": "2.4.0",
     "@iconforge/export-raster": "workspace:*",
     "@iconforge/export-ico": "workspace:*",
-    "fflate": "0.8.2",
+    "fflate": "0.8.3",
     "@iconforge/geometry": "workspace:*",
     "@iconforge/export-font": "workspace:*"
   },

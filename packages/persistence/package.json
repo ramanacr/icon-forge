@@ -7,7 +7,7 @@
     "@iconforge/application": "workspace:*",
     "@iconforge/project-model": "workspace:*",
     "dexie": "4.4.6",
-    "fflate": "0.8.2"
+    "fflate": "0.8.3"
   },
   "exports": {
     ".": "./src/index.ts"

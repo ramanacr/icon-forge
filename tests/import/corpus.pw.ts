@@ -1,9 +1,10 @@
 import { createServer, type Server } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { expect, test } from '@playwright/test';
+import { TEST_WORKER_ENTRY, workerNamePlugin } from '../helpers/worker-bundle.js';
 import { serializeIconSvg } from '@iconforge/export-svg';
 import type { IconV1, ProjectV1, SceneNodeV1 } from '@iconforge/project-model';
 import { canonicalizeSvgAst } from '../../packages/import-svg/src/canonicalize.js';
@@ -12,16 +13,6 @@ import { PaperGeometryEngine } from '../../packages/geometry-paper/src/index.js'
 import { generatedRejects, importFixtureSource, REJECT_IMPORT_FIXTURES, VALID_IMPORT_FIXTURES } from '../fixtures/import/corpus.js';
 
 /** WU-10/WU-12: the committed import corpus (clip fixtures exercise the lazily loaded Paper.js chunk) through the real module worker in every engine, under a strict CSP. */
-/** Test bundles name the worker like the production bundler does (`worker-<8 chars>.js`) so the named Trusted Types allowlist applies unchanged. */
-const WORKER_FILE = 'worker-TEST0001.js';
-const workerNamePlugin = {
-  name: 'worker-name',
-  setup(builder: import('esbuild').PluginBuild) {
-    builder.onLoad({ filter: /import-svg[\\/]src[\\/]browser\.ts$/ }, async args => ({
-      contents: (await readFile(args.path, 'utf8')).replace("'./worker.js'", `'./${WORKER_FILE}'`), loader: 'ts', resolveDir: dirname(args.path) }));
-  },
-};
-
 let outputDir: string;
 let server: Server;
 let baseUrl: string;
@@ -30,7 +21,7 @@ const PROVENANCE_ID = '0198e09b-a810-7000-8000-000000000002';
 
 test.beforeAll(async () => {
   outputDir = await mkdtemp(join(tmpdir(), 'iconforge-import-corpus-'));
-  await build({ entryPoints: { 'worker-TEST0001': resolve('packages/import-svg/src/worker.ts'), browser: resolve('packages/import-svg/src/browser.ts') },
+  await build({ entryPoints: { [TEST_WORKER_ENTRY]: resolve('packages/import-svg/src/worker.ts'), browser: resolve('packages/import-svg/src/browser.ts') },
     outdir: outputDir, bundle: true, splitting: true, plugins: [workerNamePlugin], format: 'esm', platform: 'browser', target: 'es2022' });
   server = createServer(async (request, response) => {
     const name = (request.url ?? '/').slice(1);

@@ -8,11 +8,11 @@
     "start": "ng serve web --host 127.0.0.1"
   },
   "dependencies": {
-    "@angular/common": "22.0.0",
-    "@angular/compiler": "22.0.0",
-    "@angular/core": "22.0.0",
-    "@angular/platform-browser": "22.0.0",
-    "@angular/service-worker": "22.0.0",
+    "@angular/common": "22.3.0",
+    "@angular/compiler": "22.3.0",
+    "@angular/core": "22.3.0",
+    "@angular/platform-browser": "22.3.0",
+    "@angular/service-worker": "22.3.0",
     "@iconforge/application": "workspace:*",
     "@iconforge/commands": "workspace:*",
     "@iconforge/compiler-core": "workspace:*",

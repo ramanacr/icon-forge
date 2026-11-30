@@ -21,9 +21,9 @@
     "nx": "nx"
   },
   "devDependencies": {
-    "@angular/build": "22.0.0",
-    "@angular/cli": "22.0.0",
-    "@angular/compiler-cli": "22.0.0",
+    "@angular/build": "22.3.0",
+    "@angular/cli": "22.3.0",
+    "@angular/compiler-cli": "22.3.0",
     "@nx/eslint-plugin": "23.2.1",
     "@playwright/test": "1.55.1",
     "@types/node": "^24.19.0",
@@ -33,7 +33,7 @@
     "esbuild": "0.28.2",
     "eslint": "9.36.0",
     "fast-check": "4.10.2",
-    "fflate": "0.8.2",
+    "fflate": "0.8.3",
     "nx": "23.2.1",
     "ts-json-schema-generator": "2.9.0",
     "typescript": "6.0.3",

@@ -142,9 +142,13 @@ test('@perf autosave flush blocks the main thread for at most 30 ms', async ({ p
 
 async function openProject(page: Page, project: ProjectV1): Promise<void> {
   await page.goto(appUrl);
+  // The file input is disabled while the app boots ("Loading project…"); setting files on it earlier is silently dropped.
+  await expect(page.getByRole('button', { name: 'Create project' })).toBeEnabled();
+  await expect(page.getByLabel('Open project file')).toBeEnabled();
   await page.getByLabel('Open project file').setInputFiles({ name: 'budget.iconproj', mimeType: 'application/zip',
     buffer: Buffer.from(await encodeProjectArchive(project)) });
-  await expect(page.locator('.status')).toHaveText(/Saved/);
+  // Readiness wait, not a measurement: opening 500 icons encodes and journals the project before the status settles.
+  await expect(page.locator('.status')).toHaveText(/Saved/, { timeout: 30_000 });
 }
 
 test('@perf memory with 500 icons stays under 350 MB and validation answers within 2 s', async ({ page, browserName }) => {

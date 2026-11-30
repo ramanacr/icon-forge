@@ -19,6 +19,18 @@ const source = reportPath
 const report = JSON.parse(source);
 if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error('Invalid licence report');
 
+/**
+ * SPDX expressions: `A AND B` needs every term allowed (both licences bind), `A OR B` any one. Parentheses only group, so a
+ * flat split is enough for the expressions registries publish; anything else falls through to the exact-match exceptions.
+ */
+function satisfiesAllowlist(license) {
+  if (allowed.has(license)) return true;
+  const expression = license.replace(/^\((.*)\)$/, '$1');
+  if (/[()]/.test(expression)) return false;
+  return expression.split(' OR ').some(alternative => alternative.split(' AND ').every(term => allowed.has(term.trim())))
+    && /^[\w.+-]+(?: (?:AND|OR) [\w.+-]+)+$/.test(expression);
+}
+
 let count = 0;
 const rejected = [];
 for (const [license, packages] of Object.entries(report)) {
@@ -28,7 +40,7 @@ for (const [license, packages] of Object.entries(report)) {
       throw new Error(`Invalid package entry for ${license}`);
     }
     count++;
-    if (!allowed.has(license) && !exceptions.some(exception => exception.license === license && exception.name.test(item.name))) {
+    if (!satisfiesAllowlist(license) && !exceptions.some(exception => exception.license === license && exception.name.test(item.name))) {
       rejected.push(`${item.name}@${item.versions.join(',')} (${license})`);
     }
   }

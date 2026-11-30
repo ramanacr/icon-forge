@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { expect, test } from '@playwright/test';
+import { TEST_WORKER_FILE, TEST_WORKER_ENTRY, workerNamePlugin } from '../helpers/worker-bundle.js';
 import { decodeProjectArchive } from '../../packages/persistence/src/project-archive.js';
 
 let outputDir: string;
@@ -21,13 +22,13 @@ test.beforeAll(async () => {
       application: resolve('packages/application/src/index.ts'),
       persistence: resolve('packages/persistence/src/index.ts'),
       workspace: resolve('apps/web/src/workspace.ts'),
-      worker: resolve('packages/import-svg/src/worker.ts'),
+      [TEST_WORKER_ENTRY]: resolve('packages/import-svg/src/worker.ts'),
     },
-    outdir: outputDir, bundle: true, format: 'esm', platform: 'browser', target: 'es2022',
+    plugins: [workerNamePlugin], outdir: outputDir, bundle: true, format: 'esm', platform: 'browser', target: 'es2022',
   });
   server = createServer(async (request, response) => {
     const name = request.url?.slice(1);
-    if (name !== 'application.js' && name !== 'persistence.js' && name !== 'workspace.js' && name !== 'worker.js') {
+    if (name !== 'application.js' && name !== 'persistence.js' && name !== 'workspace.js' && name !== TEST_WORKER_FILE) {
       response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html>');
       return;
     }

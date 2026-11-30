@@ -88,7 +88,9 @@ export class Sandbox {
       try { if (!inside(this.root, await realpath(probe))) throw new CliError('sandbox.path-outside', 2, 'Path is outside the approved directory'); break; }
       catch (error) {
         if (error instanceof CliError) throw error;
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        const code = (error as NodeJS.ErrnoException).code;
+        // Anything but "does not exist" (ENAMETOOLONG, ELOOP, EACCES, ...) is an invalid path, never a raw errno to the caller.
+        if (code !== 'ENOENT' && code !== 'ENOTDIR') throw new CliError('sandbox.path-invalid', 2, 'Invalid path');
         if (options.mustExist && probe === absolute) throw new CliError('cli.input.not-found', 2, 'File not found');
         const parent = dirname(probe);
         if (parent === probe) throw new CliError('sandbox.path-outside', 2, 'Path is outside the approved directory');

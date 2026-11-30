@@ -22,6 +22,20 @@ jobs:
       - name: Full dependency tree against the dev-tool exception list (ADR WU-38)
         run: pnpm licenses:all
       - run: pnpm sbom:prod
+      - name: Known-vulnerability audit (production tree: any advisory fails; full tree: high and critical fail)
+        run: |
+          pnpm audit --prod
+          pnpm audit --audit-level=high
+      - name: OSV scan of the lockfile (reviewed exemptions in osv-scanner.toml)
+        uses: google/osv-scanner-action/osv-scanner-action@v2.0.2
+        with:
+          scan-args: |-
+            --lockfile=pnpm-lock.yaml
+            --config=osv-scanner.toml
+      - name: Secret scan of the tracked tree and the full history
+        run: |
+          git fetch --unshallow || true
+          node scripts/scan-secrets.mjs --history
       - uses: actions/upload-artifact@v4
         with:
           name: production-sbom

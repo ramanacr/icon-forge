@@ -9,3 +9,22 @@ allowBuilds:
   lmdb: false
   msgpackr-extract: false
   nx: true
+# WU-37: patched floors for the MCP SDK's transitive dependencies (pnpm audit --prod). The SDK is used over stdio only, so the
+# HTTP-server packages are never loaded, but they stay in the production tree and the SBOM; keep the audit clean instead of
+# carrying documented exceptions.
+overrides:
+  '@hono/node-server': 2.1.11
+  hono: 4.13.23
+  zod: 4.6.7
+  body-parser: 2.4.0
+  qs: 6.17.1
+  fast-uri: 3.1.9
+  ip-address: 10.7.7
+  ajv@>=8 <8.18.0: 8.20.0
+  # Dev tooling (nx, via @nx/eslint-plugin): same-major patched floors.
+  axios: 1.21.1
+  follow-redirects: 1.16.3
+  smol-toml: 1.9.1
+  brace-expansion@>=4 <5.0.12: 5.1.2
+minimumReleaseAgeExclude:
+  - brace-expansion@5.1.2

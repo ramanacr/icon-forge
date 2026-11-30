@@ -163,7 +163,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
                 </select>
               </label>
               <p role="status">{{ starterSummary() }}</p>
-              <div class="starter-list" aria-label="Starter icons">
+              <div class="starter-list" role="group" aria-label="Starter icons">
                 @for (starter of starterPageItems(); track starter.name) {
                   <button type="button" (click)="runAddStarter(starter.name)" [disabled]="!canEdit()">{{ starter.label }}</button>
                 }
@@ -272,7 +272,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
           </div>
           <div class="dock-host" [hidden]="showOverview()"><ng-container #expertDockHost /></div>
         </section>
-        <aside class="inspector" aria-label="Selection inspector">
+        <aside class="inspector" aria-label="Selection inspector" tabindex="0">
           <h2>Project</h2>
           <div class="project-name-fields">
             <label>Project name <input #projectNameInput type="text" maxlength="120"

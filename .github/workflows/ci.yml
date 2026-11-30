@@ -27,11 +27,10 @@ jobs:
           pnpm audit --prod
           pnpm audit --audit-level=high
       - name: OSV scan of the lockfile (reviewed exemptions in osv-scanner.toml)
-        uses: google/osv-scanner-action/osv-scanner-action@v2.0.2
-        with:
-          scan-args: |-
-            --lockfile=pnpm-lock.yaml
-            --config=osv-scanner.toml
+        run: |
+          curl -fsSL -o /tmp/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.0.2/osv-scanner_linux_amd64
+          chmod +x /tmp/osv-scanner
+          /tmp/osv-scanner scan source --lockfile=pnpm-lock.yaml --config=osv-scanner.toml
       - name: Secret scan of the tracked tree and the full history
         run: |
           git fetch --unshallow || true

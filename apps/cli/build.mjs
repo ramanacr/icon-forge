@@ -2,6 +2,7 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { isPaperDistImporter } from './path-util.mjs';
 
 /**
  * Paper.js's Node entry points load jsdom, node-canvas, PaperScript hooks and `source-map-support`. The CLI uses only the
@@ -12,7 +13,7 @@ const paperNodeStubs = {
   name: 'paper-node-stubs',
   setup(b) {
     b.onResolve({ filter: /\/node\/(self|extend)\.js$/ }, args =>
-      args.importer.includes('/paper/dist/') ? { path: args.path, namespace: 'paper-stub' } : undefined);
+      isPaperDistImporter(args.importer) ? { path: args.path, namespace: 'paper-stub' } : undefined);
     b.onLoad({ filter: /.*/, namespace: 'paper-stub' }, args => ({ loader: 'js', contents: args.path.endsWith('self.js')
       ? "module.exports = { navigator: { userAgent: 'Node.js (' + process.platform + '; U; rv:' + process.version + ')' } };"
       : 'module.exports = function () {};' }));

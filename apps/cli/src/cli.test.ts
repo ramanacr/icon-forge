@@ -267,4 +267,28 @@ describe('path sandbox', () => {
     await expect(sandbox.writeDirectory('out/two', { '../x.svg': new Uint8Array([1]) })).rejects.toMatchObject({ code: 'cli.output.path' });
     await expect(sandbox.writeDirectory('.', {})).rejects.toBeInstanceOf(CliError);
   });
+
+  it('accepts an absolute alias of an inside location (8.3 / symlinked parent) but still rejects escapes', async () => {
+    const { root } = await setup();
+    const outside = await setup();
+    await mkdir(join(root, 'art'));
+    await writeFile(join(root, 'art', 'ok.svg'), SVG);
+    await writeFile(join(outside.root, 'secret.svg'), SVG);
+    const aliases = await setup();
+    // Spellings that differ from the realpath'd root, like a Windows short name: alias -> root, art-alias -> root/art.
+    await symlink(root, join(aliases.root, 'alias'));
+    await symlink(join(root, 'art'), join(aliases.root, 'art-alias'));
+    // A link inside the root that points back outside.
+    await symlink(outside.root, join(root, 'escape'));
+    const sandbox = await Sandbox.create(root);
+    const opts = { extension: '.svg', maxBytes: 1024 * 1024 };
+    expect((await sandbox.readFile(join(aliases.root, 'alias', 'art', 'ok.svg'), opts)).length).toBe(SVG.length);
+    expect((await sandbox.readFile(join(aliases.root, 'art-alias', 'ok.svg'), opts)).length).toBe(SVG.length);
+    expect(await sandbox.resolve(join(aliases.root, 'alias', 'new', 'dir'), { mustExist: false })).toBe(join(sandbox.root, 'new', 'dir'));
+    expect(await sandbox.writeDirectory(join(aliases.root, 'alias', 'out2'), { 'a.svg': new Uint8Array([1]) })).toBe('out2');
+    for (const bad of [join(aliases.root, 'alias', 'escape', 'secret.svg'), join(aliases.root, 'alias', '..', 'x.svg'), join(aliases.root, 'x.svg')]) {
+      await expect(sandbox.readFile(bad, opts), bad).rejects.toBeInstanceOf(CliError);
+    }
+    await expect(sandbox.resolve(join(aliases.root, 'alias', 'escape', 'new'), { mustExist: false })).rejects.toMatchObject({ code: 'sandbox.path-outside' });
+  });
 });

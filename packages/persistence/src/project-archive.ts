@@ -3,7 +3,8 @@ import { assertProject, canonicalJson, openProjectDocument, type MigrationStep, 
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const ZIP_EPOCH = new Date('1980-01-01T00:00:00Z');
+// Local-time constructor on purpose: fflate encodes DOS time from local getters, so this is 1980-01-01 00:00 in every TZ.
+const ZIP_EPOCH = new Date(1980, 0, 1);
 const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 10_000;

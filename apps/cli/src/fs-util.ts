@@ -80,24 +80,27 @@ export class Sandbox {
   /** Resolve `path` (relative to the root, or absolute inside it) to a contained absolute path. */
   async resolve(path: string, options: { mustExist: boolean }): Promise<string> {
     if (typeof path !== 'string' || path === '' || path.includes('\0') || path.length > 1024) throw new CliError('sandbox.path-invalid', 2, 'Invalid path');
-    const absolute = resolve(this.root, path);
-    if (!inside(this.root, absolute)) throw new CliError('sandbox.path-outside', 2, 'Path is outside the approved directory');
-    // Real location of the deepest existing ancestor: catches a symlink anywhere along the path.
-    let probe = absolute;
+    const candidate = resolve(this.root, path);
+    // The root is realpath'd, but an absolute candidate may spell the same location differently (Windows 8.3 short names,
+    // a symlinked parent that resolves inside the root). So compare the real location of the candidate's deepest existing
+    // ancestor plus the not-yet-existing remainder, which also catches a symlink anywhere along the path.
+    let probe = candidate;
     for (;;) {
-      try { if (!inside(this.root, await realpath(probe))) throw new CliError('sandbox.path-outside', 2, 'Path is outside the approved directory'); break; }
-      catch (error) {
+      try {
+        const real = join(await realpath(probe), relative(probe, candidate));
+        if (!inside(this.root, real)) throw new CliError('sandbox.path-outside', 2, 'Path is outside the approved directory');
+        return real;
+      } catch (error) {
         if (error instanceof CliError) throw error;
         const code = (error as NodeJS.ErrnoException).code;
         // Anything but "does not exist" (ENAMETOOLONG, ELOOP, EACCES, ...) is an invalid path, never a raw errno to the caller.
         if (code !== 'ENOENT' && code !== 'ENOTDIR') throw new CliError('sandbox.path-invalid', 2, 'Invalid path');
-        if (options.mustExist && probe === absolute) throw new CliError('cli.input.not-found', 2, 'File not found');
+        if (options.mustExist && probe === candidate) throw new CliError('cli.input.not-found', 2, 'File not found');
         const parent = dirname(probe);
         if (parent === probe) throw new CliError('sandbox.path-outside', 2, 'Path is outside the approved directory');
         probe = parent;
       }
     }
-    return absolute;
   }
 
   async readFile(path: string, options: { extension: string; maxBytes: number }): Promise<Uint8Array> {

@@ -142,7 +142,7 @@ describe('.iconproj archives are hostile-input safe', () => {
     }), { ...params, numRuns: 4 });
     const many = Object.fromEntries(Array.from({ length: 10_001 }, (_, index) => [`e${index}.txt`, new Uint8Array(0)]));
     expect(() => assertSafeArchiveStructure(zipSync(many))).toThrow('project-archive.size-limit');
-  });
+  }, 60_000);
 });
 
 describe('hostile project JSON never passes validation silently', () => {

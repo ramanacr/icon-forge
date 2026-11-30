@@ -2,6 +2,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+const posix = (path: string): string => path.replaceAll('\\', '/');
+
 /**
  * WU-37 / SEC "Imported content is never inserted into the live DOM" and CSP/Trusted Types: the product source contains
  * none of the injection sinks, and the few URL-valued template bindings are reviewed and pinned. A new sink or binding
@@ -9,13 +11,13 @@ import { describe, expect, it } from 'vitest';
  */
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap(name => {
-    const path = join(dir, name);
+    const path = posix(join(dir, name));
     if (name === 'node_modules' || name === 'dist') return [];
     if (statSync(path).isDirectory()) return sources(path);
     return /\.(ts|html)$/.test(name) && !/\.(test|spec)\.ts$|\.d\.ts$/.test(name) ? [path] : [];
   });
 }
-const files = [...sources('apps/web/src'), ...readdirSync('packages').flatMap(name => sources(join('packages', name, 'src')).filter(() => name !== 'outline-wasm'))]
+const files = [...sources('apps/web/src'), ...readdirSync('packages').flatMap(name => sources(posix(join('packages', name, 'src'))).filter(() => name !== 'outline-wasm'))]
   .filter(path => !path.startsWith('apps/web/src/starter-library.data'));
 const text = new Map(files.map(path => [path, readFileSync(path, 'utf8')]));
 

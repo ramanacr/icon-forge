@@ -3,6 +3,7 @@
 // for credential shapes. A finding fails the run; false positives are listed in ALLOW below with a reason.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 /** [label, pattern]. Anchored on provider-specific prefixes so ordinary hashes and UUIDs do not match. */
 export const PATTERNS = [
@@ -39,7 +40,7 @@ export function scanText(path, text) {
 
 function git(...args) { return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }); }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const findings = [];
   for (const path of git('ls-files', '-z').split('\0').filter(Boolean)) {
     let text;

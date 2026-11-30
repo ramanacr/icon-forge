@@ -40,5 +40,5 @@ export function packageBuild(build: ProfileBuild): Uint8Array {
       || path.split('/').some(part => part === '.' || part === '..' || !part)) throw new TypeError('build-archive.path');
     files[path] = all[path]!;
   }
-  return zipSync(files, { mtime: new Date('1980-01-01T00:00:00Z'), level: 9 });
+  return zipSync(files, { mtime: new Date(1980, 0, 1), level: 9 });
 }

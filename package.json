@@ -17,7 +17,7 @@
     "test:parity": "playwright test --grep-invert @perf",
     "test:perf": "playwright test --grep @perf --workers=1",
     "typecheck": "tsc --noEmit",
-    "lint:boundaries": "nx show projects >/dev/null && eslint 'packages/**/*.ts' 'apps/**/*.ts'",
+    "lint:boundaries": "node scripts/lint-boundaries.mjs",
     "nx": "nx"
   },
   "devDependencies": {

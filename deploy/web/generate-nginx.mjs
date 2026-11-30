@@ -1,6 +1,6 @@
 // Renders deploy/web/nginx.conf from headers.mjs. `--check` fails when the committed file is stale (CI).
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CACHE_IMMUTABLE, CACHE_REVALIDATE, MIME, SECURITY_HEADERS, HASHED_ASSET } from './headers.mjs';
 
 // Everything else comes from the image's mime.types; these two are required (streaming WASM compile, installable PWA).
@@ -72,7 +72,7 @@ ${headerLines(CACHE_REVALIDATE)}
 }
 
 const target = fileURLToPath(new URL('./nginx.conf', import.meta.url));
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const rendered = renderNginxConf();
   if (process.argv.includes('--check')) {
     if (readFileSync(target, 'utf8') !== rendered) { process.stderr.write('deploy/web/nginx.conf is stale; run node deploy/web/generate-nginx.mjs\n'); process.exit(1); }

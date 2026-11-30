@@ -147,7 +147,20 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
           test "$(docker exec web id -u)" = "101"
       - name: Header, manifest and offline checks against the container
-        run: ICONFORGE_BASE_URL=http://localhost:8080 pnpm exec playwright test tests/pwa --workers=1 -g "served headers|manifest|offline"
+        run: |
+          ICONFORGE_BASE_URL=http://localhost:8080 pnpm exec playwright test tests/pwa --workers=1 -g "served headers|manifest"
+          ICONFORGE_BASE_URL=http://localhost:8080 pnpm exec playwright test tests/pwa --workers=1 -g "offline" --project=chromium --project=firefox
+      # WebKit upgrades plain-HTTP loopback subresources to https when the page carries upgrade-insecure-requests, so its service
+      # worker can never install over http://localhost. Same image, same files, nginx.conf rendered without that one directive
+      # (deployed responses, and the header checks above, keep it); the offline flow then runs in WebKit against the container.
+      - name: 'WebKit offline flow against the container (loopback http, upgrade-insecure-requests omitted)'
+        run: |
+          sed 's/; upgrade-insecure-requests//' deploy/web/nginx.conf > /tmp/nginx-loopback.conf
+          if cmp -s deploy/web/nginx.conf /tmp/nginx-loopback.conf; then echo 'directive not found'; exit 1; fi
+          docker run -d --name web-loopback --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            -v /tmp/nginx-loopback.conf:/etc/nginx/nginx.conf:ro -p 8081:8080 iconforge-web:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8081/healthz && break; sleep 1; done
+          ICONFORGE_BASE_URL=http://localhost:8081 pnpm exec playwright test tests/pwa --workers=1 -g "offline" --project=webkit
       - name: Container vulnerability scan
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.0 image \

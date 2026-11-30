@@ -107,11 +107,6 @@ test('the app reloads and works offline after the first visit', async ({ page, c
   test.setTimeout(120_000);
   const local = external ? null : await serve(build);
   const base = external ?? local!.url;
-  if (external) {
-    page.on('requestfailed', request => console.log(`[diag] requestfailed ${request.url()} ${request.failure()?.errorText}`));
-    page.on('console', message => console.log(`[diag] console ${message.type()} ${message.text()}`));
-    page.on('pageerror', error => console.log(`[diag] pageerror ${error.message}`));
-  }
   await page.goto(base);
   await waitForInstalled(page, base);
   // Truly offline: the origin stops listening (connection refused). Network emulation (`setOffline`) is only used against an

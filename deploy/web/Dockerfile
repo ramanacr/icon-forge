@@ -15,8 +15,10 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb
 # The pinned base is rebuilt rarely; apply fixed Alpine package updates (nginx, musl, libxml2, ...) so the image passes the
 # CRITICAL/HIGH scan with fixes available. Done as root, then back to the unprivileged user.
 USER root
-# nginx is held at the base's exact version by apk's world constraint, so name it explicitly to take the fixed release.
-RUN apk upgrade --no-cache && apk add --no-cache "nginx>=1.30.7" && nginx -v
+# The dynamic modules (geoip, image-filter, njs, xslt) are pinned to nginx 1.30.6 and the generated nginx.conf loads none of them:
+# remove them (smaller attack surface, no libxml2/libxslt/gd) so nginx itself can move to the fixed release.
+RUN apk del --no-cache nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
+ && apk upgrade --no-cache && apk add --no-cache "nginx>=1.30.7" && nginx -v
 COPY --from=build --chown=101:101 /src/dist/web/browser /usr/share/nginx/html
 COPY deploy/web/nginx.conf /etc/nginx/nginx.conf
 USER 101

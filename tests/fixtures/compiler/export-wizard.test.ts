@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GOLDEN_CASES } from '../../../tests/fixtures/compiler/golden.js';
-import { EXPORT_TARGETS, licenceImpactSummary, planExport } from './export-wizard.js';
+import { GOLDEN_CASES } from './golden.js';
+import { EXPORT_TARGETS, licenceImpactSummary, planExport } from '../../../apps/web/src/export-wizard.js';
 
 const project = GOLDEN_CASES['outline-24']!.project;
 

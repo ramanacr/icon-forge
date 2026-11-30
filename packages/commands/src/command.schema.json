@@ -2245,6 +2245,92 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "path.editSegments"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "iconId": {
+                  "$ref": "#/$defs/UUID"
+                },
+                "nodeId": {
+                  "$ref": "#/$defs/UUID"
+                },
+                "edits": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PathSegmentEditV1"
+                  }
+                }
+              },
+              "required": [
+                "iconId",
+                "nodeId",
+                "edits"
+              ],
+              "additionalProperties": false
+            },
+            "commandVersion": {
+              "type": "string",
+              "const": "1.0"
+            },
+            "commandId": {
+              "$ref": "#/$defs/UUID"
+            },
+            "projectId": {
+              "$ref": "#/$defs/UUID"
+            },
+            "expectedRevision": {
+              "type": "number"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "confirmsDryRun": {
+              "$ref": "#/$defs/UUID"
+            },
+            "issuedAt": {
+              "type": "string"
+            },
+            "actor": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "cli",
+                    "mcp",
+                    "webmcp",
+                    "ai-proposal"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "actor",
+            "commandId",
+            "commandVersion",
+            "issuedAt",
+            "payload",
+            "projectId",
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "set.applyStyle"
             },
             "payload": {
@@ -4031,9 +4117,305 @@
             "value"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setGeometry"
+            },
+            "geometry": {
+              "$ref": "#/$defs/NodeGeometryV1"
+            }
+          },
+          "required": [
+            "op",
+            "geometry"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setTransform"
+            },
+            "transform": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MatrixV1"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "transform"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setOpacity"
+            },
+            "opacity": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "opacity"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setFillRule"
+            },
+            "fillRule": {
+              "type": "string",
+              "enum": [
+                "nonzero",
+                "evenodd"
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "fillRule"
+          ],
+          "additionalProperties": false
         }
       ],
       "description": "Explicit node field operations; callers cannot merge arbitrary scene data."
+    },
+    "NodeGeometryV1": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "rect"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ellipse"
+            },
+            "cx": {
+              "type": "number"
+            },
+            "cy": {
+              "type": "number"
+            },
+            "rx": {
+              "type": "number"
+            },
+            "ry": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "cx",
+            "cy",
+            "rx",
+            "ry"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "line"
+            },
+            "x1": {
+              "type": "number"
+            },
+            "y1": {
+              "type": "number"
+            },
+            "x2": {
+              "type": "number"
+            },
+            "y2": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "x1",
+            "y1",
+            "x2",
+            "y2"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "PathSegmentEditV1": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setStart"
+            },
+            "subpath": {
+              "type": "number"
+            },
+            "at": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "op",
+            "subpath",
+            "at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "replaceSegment"
+            },
+            "subpath": {
+              "type": "number"
+            },
+            "segment": {
+              "type": "number"
+            },
+            "with": {
+              "$ref": "#/$defs/SegmentV1"
+            }
+          },
+          "required": [
+            "op",
+            "subpath",
+            "segment",
+            "with"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "insertSegment"
+            },
+            "subpath": {
+              "type": "number"
+            },
+            "index": {
+              "type": "number"
+            },
+            "segment": {
+              "$ref": "#/$defs/SegmentV1"
+            }
+          },
+          "required": [
+            "op",
+            "subpath",
+            "index",
+            "segment"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "removeSegment"
+            },
+            "subpath": {
+              "type": "number"
+            },
+            "segment": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "subpath",
+            "segment"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setClosed"
+            },
+            "subpath": {
+              "type": "number"
+            },
+            "closed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "op",
+            "subpath",
+            "closed"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Structural edits for `path.editSegments` (SC §7, ADR-019). Indices address the path as it stands after the previous edit. Anchor 0 of a subpath is `start`; anchor i > 0 is `segments[i - 1].to`."
     },
     "StyleChange": {
       "anyOf": [

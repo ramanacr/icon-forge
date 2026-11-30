@@ -1,6 +1,7 @@
 import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorTokenV1, type ComponentV1, type DesignSystemV1, type ExportProfileV1, type IconV1, type MatrixV1, type PaintV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type StrokeV1,
   type SceneNodeV1, type UUID, type VariantV1 } from '@iconforge/project-model';
 import { duplicateIcon } from './duplicate.js';
+import { applyPathEdits, type PathSegmentEditV1 } from './path-edit.js';
 import { findNodePath, hasLockedAncestor, nodeArrayAt, removalOrder } from './scene-path.js';
 import { cornerRadiusNeedsPolicy, expectedCornerRadius, isRuleCode, paintFollowsPolicy, proposeRuleFix, type RuleDiagnostic,
   type RuleFixProposal } from '@iconforge/rules';
@@ -46,6 +47,7 @@ export type ProjectCommand = EnvelopeBase & (
   | { type: 'node.ungroup'; payload: { iconId: UUID; groupId: UUID } }
   | { type: 'selection.transform'; payload: { iconId: UUID; nodeIds: UUID[]; matrix: MatrixV1 } }
   | { type: 'selection.transformMany'; payload: { iconId: UUID; transforms: { nodeId: UUID; matrix: MatrixV1 }[] } }
+  | { type: 'path.editSegments'; payload: { iconId: UUID; nodeId: UUID; edits: PathSegmentEditV1[] } }
   | { type: 'set.applyStyle'; payload: { iconIds: UUID[]; changes: StyleChange[] } }
   | { type: 'rule.applyFix'; payload: { diagnostic: RuleDiagnostic & { fix: RuleFixCommand } } }
   | { type: 'exportProfile.upsert'; payload: { profile: ExportProfileV1 } }
@@ -64,7 +66,22 @@ export type NodeUpdateOp =
   | { op: 'setStroke'; stroke: StrokeV1 | null }
   | { op: 'setCornerRadius'; radius: number }
   | { op: 'setVisible'; value: boolean }
-  | { op: 'setLocked'; value: boolean };
+  | { op: 'setLocked'; value: boolean }
+  /** Expert numeric inspector: exact primitive geometry; `geometry.type` must match the node. */
+  | { op: 'setGeometry'; geometry: NodeGeometryV1 }
+  /** Expert numeric inspector: exact quantized node matrix; null removes it (identity). */
+  | { op: 'setTransform'; transform: MatrixV1 | null }
+  | { op: 'setOpacity'; opacity: number | null }
+  | { op: 'setFillRule'; fillRule: 'nonzero' | 'evenodd' };
+
+export type NodeGeometryV1 =
+  | { type: 'rect'; x: number; y: number; width: number; height: number }
+  | { type: 'ellipse'; cx: number; cy: number; rx: number; ry: number }
+  | { type: 'line'; x1: number; y1: number; x2: number; y2: number };
+
+const GEOMETRY_KEYS = { rect: ['x', 'y', 'width', 'height'], ellipse: ['cx', 'cy', 'rx', 'ry'],
+  line: ['x1', 'y1', 'x2', 'y2'] } as const;
+const POSITIVE_KEYS = new Set(['width', 'height', 'rx', 'ry']);
 
 /**
  * Batch normalization capabilities (SC §7). Each copies a set policy onto scene nodes:
@@ -413,7 +430,7 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
   if (command.type === 'node.add' || command.type === 'node.update' || command.type === 'node.remove'
     || command.type === 'node.reorder' || command.type === 'node.group'
     || command.type === 'node.ungroup' || command.type === 'selection.transform'
-    || command.type === 'selection.transformMany') {
+    || command.type === 'selection.transformMany' || command.type === 'path.editSegments') {
     const iconIndex = project.icons.findIndex(icon => icon.id === command.payload.iconId);
     if (iconIndex < 0) throw new TypeError('icon.not-found');
     const icon = project.icons[iconIndex]!;
@@ -476,17 +493,73 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
           after.visible = op.value;
         } else if (op.op === 'setLocked') {
           after.locked = op.value;
+        } else if (op.op === 'setGeometry') {
+          const geometry = op.geometry as unknown as Record<string, unknown>;
+          if (before.type !== 'rect' && before.type !== 'ellipse' && before.type !== 'line') {
+            throw new TypeError('node.update.geometry.unsupported');
+          }
+          if (geometry.type !== before.type) throw new TypeError('node.update.geometry.type-mismatch');
+          for (const key of GEOMETRY_KEYS[before.type]) {
+            const value = geometry[key];
+            if (typeof value !== 'number' || !Number.isFinite(value) || quantize(value) !== value
+              || (POSITIVE_KEYS.has(key) && value <= 0)) throw new TypeError('node.update.geometry.invalid');
+            after[key] = value;
+          }
+        } else if (op.op === 'setTransform') {
+          if (op.transform === null) delete after.transform;
+          else {
+            const matrix = op.transform;
+            if (matrix.length !== 6 || matrix.some(value => !Number.isFinite(value))
+              || quantizeMatrix(matrix).some((value, offset) => value !== matrix[offset])) {
+              throw new TypeError('node.update.transform.invalid');
+            }
+            after.transform = [...matrix];
+          }
+        } else if (op.op === 'setOpacity') {
+          if (op.opacity === null) delete after.opacity;
+          else {
+            if (!Number.isFinite(op.opacity) || op.opacity < 0 || op.opacity > 1 || quantize(op.opacity) !== op.opacity) {
+              throw new TypeError('node.update.opacity.invalid');
+            }
+            after.opacity = op.opacity;
+          }
+        } else if (op.op === 'setFillRule') {
+          if (before.type !== 'path') throw new TypeError('node.update.fill-rule.unsupported');
+          if (op.fillRule !== 'nonzero' && op.fillRule !== 'evenodd') throw new TypeError('node.update.fill-rule.invalid');
+          after.fillRule = op.fillRule;
         } else {
           if (before.type !== 'rect') throw new TypeError('node.update.corner-radius.unsupported');
+          const width = after.width as number;
+          const height = after.height as number;
           if (!Number.isFinite(op.radius) || op.radius < 0
-            || op.radius > Math.min(before.width, before.height) / 2 || quantize(op.radius) !== op.radius) {
+            || op.radius > Math.min(width, height) / 2 || quantize(op.radius) !== op.radius) {
             throw new TypeError('node.update.corner-radius.invalid');
           }
           after.rx = op.radius;
           after.ry = op.radius;
         }
       }
+      if (before.type === 'rect' && ((after.rx as number) > (after.width as number) / 2
+        || (after.ry as number) > (after.height as number) / 2)) {
+        throw new TypeError('node.update.corner-radius.invalid');
+      }
       container[index] = after as unknown as SceneNodeV1;
+      const patchPath = ['icons', String(iconIndex), ...path];
+      patches = [{ op: 'replace', path: patchPath, before, after }];
+      inversePatches = [{ op: 'replace', path: patchPath, before: after, after: before }];
+      count = { added: 0, updated: 1, removed: 0 };
+      changedIds = [icon.id, before.id];
+    } else if (command.type === 'path.editSegments') {
+      const path = findNodePath(icon, command.payload.nodeId);
+      if (!path) throw new TypeError('node.not-found');
+      if (hasLockedAncestor(icon, path)) throw new TypeError('path.editSegments.locked-parent');
+      const container = nodeArrayAt(copy, path.slice(0, -1));
+      const index = Number(path.at(-1));
+      const before = container[index]!;
+      if (before.type !== 'path') throw new TypeError('path.editSegments.not-a-path');
+      if (before.locked) throw new TypeError('path.editSegments.locked');
+      const after = { ...before, path: applyPathEdits(before.path, command.payload.edits) };
+      container[index] = after;
       const patchPath = ['icons', String(iconIndex), ...path];
       patches = [{ op: 'replace', path: patchPath, before, after }];
       inversePatches = [{ op: 'replace', path: patchPath, before: after, after: before }];

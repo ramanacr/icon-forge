@@ -1,5 +1,5 @@
 import { ProjectDispatcher } from '@iconforge/application';
-import { defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type StyleChange } from '@iconforge/commands';
+import { defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type StyleChange } from '@iconforge/commands';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { SelectionModel, TransformGesture } from '@iconforge/editor-core';
 import { gridGuides, nodeGeometryBounds, snapPointToGrid } from '@iconforge/geometry';
@@ -15,6 +15,8 @@ import { planExportWith, type ExportAdvanced, type ExportPlan, type ExportTarget
 
 const POINTER = 'iconforge:last-project';
 const SESSION_PREFIX = 'iconforge:session:';
+/** Expert mode is a per-project UI preference kept outside the document, so switching never changes project bytes. */
+const MODE_PREFIX = 'iconforge:mode:';
 const READ_ONLY_STATUS = 'Read-only (open in another tab)';
 const RECENT_LIMIT = 12;
 
@@ -822,6 +824,30 @@ export class BrowserWorkspace {
     await this.persist({ ...this.base(project.id), type: 'node.update', payload: {
       iconId: icon.id, nodeId: node.id, ops: [{ op: 'setCornerRadius', radius: rounded }],
     } });
+  }
+
+  get expertMode(): boolean {
+    const id = this.project?.id;
+    try { return Boolean(id) && localStorage.getItem(MODE_PREFIX + id) === 'expert'; } catch { return false; }
+  }
+
+  setExpertMode(expert: boolean): void {
+    const id = this.project?.id;
+    if (!id) return;
+    try {
+      if (expert) localStorage.setItem(MODE_PREFIX + id, 'expert');
+      else localStorage.removeItem(MODE_PREFIX + id);
+    } catch { /* preference is best effort */ }
+  }
+
+  /** Expert inspector: one journalled `node.update` with typed ops for the single selected layer. */
+  async updateSelectedNode(ops: NodeUpdateOp[]): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    const node = this.selectedNode;
+    if (!project || !icon || !node) throw new TypeError('Select one layer');
+    if (node.locked) throw new TypeError('Unlock the layer to edit it');
+    await this.persist({ ...this.base(project.id), type: 'node.update', payload: { iconId: icon.id, nodeId: node.id, ops } });
   }
 
   beginDrag(nodeId: string): void {

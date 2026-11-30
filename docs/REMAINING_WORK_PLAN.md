@@ -136,7 +136,7 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 
 | ID | Title | Spec refs | Acceptance criteria | Key files | Dep |
 | --- | --- | --- | --- | --- | --- |
-| WU-23 | Expert mode shell + numeric inspector | `UX` Expert switch/workspace/Contextual inspector; `WF` Expert mode; ADR-002 | Persistent project-level mode preference; instantaneous switch; Beginner→Expert→Beginner byte-identical project; bottom dock scaffold; per-node geometry fields with keyboard increment | `apps/web/src` | WU-14 |
+| WU-23 (DONE) | Expert mode shell + numeric inspector | `UX` Expert switch/workspace/Contextual inspector; `WF` Expert mode; ADR-002 | Persistent project-level mode preference; instantaneous switch; Beginner→Expert→Beginner byte-identical project; bottom dock scaffold; per-node geometry fields with keyboard increment | `apps/web/src` | WU-14 |
 | WU-24 | `path.editSegments` + node editing + path tool | `SC` §7; ADR-019; `PRD` §6 path primitive | Pure command with schema, inverse, replay, malformed tests; node handles drag as one transaction; add/delete/convert segment; pen/path creation | `packages/commands`, `packages/editor-core`, `apps/web` | WU-23 |
 | WU-25 | `node.boolean` command + UI | `SC` §7; ADR-015; `RM` Phase 6 exit | Worker-run Boolean via `IGeometryEngine`; `boolean.invalid-input` for open/stroked; diagnosed failures never corrupt; corpus passes or diagnoses | `packages/geometry-paper`, `packages/commands`, `apps/web` | WU-03, WU-23 |
 | WU-26 | `node.outlineStroke` command + UI | `SC` §7; ADR-022 | Outline via `IOutlineEngine` with result IDs; dashed → diagnostic; undo/replay | `packages/outline`, `packages/commands`, `apps/web` | WU-04, WU-23 |

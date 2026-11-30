@@ -1,14 +1,16 @@
-import { ApplicationRef, Component, ElementRef, ViewChild, computed, inject, signal, type OnInit, type OnDestroy } from '@angular/core';
+import { ApplicationRef, Component, ElementRef, ViewChild, ViewContainerRef, type ComponentRef, computed, inject, signal, type OnInit, type OnDestroy } from '@angular/core';
 import type { BatchKind, BatchStylePreview, BrowserWorkspace, RecentProject, StartStyle } from './workspace.js';
 import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.js';
 import { assertBrowserCapabilities } from './browser-capabilities.js';
-import { iconConsistencyWarnings, type IconConsistencyWarning } from './consistency.js';
+import type { IconConsistencyWarning } from './consistency.js';
 import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
-import { DEFAULT_ADVANCED, ICO_SIZE_CHOICES, PNG_SIZE_CHOICES, exportCards, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
+import { DEFAULT_ADVANCED, ICO_SIZE_CHOICES, PNG_SIZE_CHOICES, exportCards, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportTarget } from './export-cards.js';
+import type { ExportPlan } from './export-wizard.js';
 import { overviewWindow } from './overview-window.js';
 import { validateSetInWorker, type SetValidation } from './validate-set.js';
-import type { IconV1 } from '@iconforge/project-model';
-import type { IconGridPreset } from '@iconforge/commands';
+import type { IconV1, SceneNodeV1 } from '@iconforge/project-model';
+import type { IconGridPreset, NodeUpdateOp } from '@iconforge/commands';
+import type { ExpertDock, ExpertInspector } from './expert-panels.js';
 import type { RuleDiagnostic } from '@iconforge/rules';
 
 @Component({
@@ -18,6 +20,9 @@ import type { RuleDiagnostic } from '@iconforge/rules';
       <header class="topbar">
         <strong class="brand">IconForge</strong>
         <span class="project-name">{{ projectName() }}</span>
+        @if (hasProject()) {
+          <button type="button" class="mode-switch" role="switch" [attr.aria-checked]="expert()" (click)="toggleExpert()">Expert mode</button>
+        }
         @if (hasProject()) { <button type="button" (click)="openHome()" [disabled]="busy()">Projects</button> }
         <span class="status" role="status">{{ status() }}</span>
         @if (notice()) { <span class="notice" role="status">{{ notice() }}</span> }
@@ -234,6 +239,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
               (pointerup)="onPointerUp($event)" (pointercancel)="onPointerCancel($event)"
               role="group" aria-label="Icon canvas"></div>
           </div>
+          <div class="dock-host" [hidden]="showOverview()"><ng-container #expertDockHost /></div>
         </section>
         <aside class="inspector" aria-label="Selection inspector">
           <h2>Project</h2>
@@ -393,6 +399,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
               [disabled]="!canEdit() || !canEditCornerRadius()">Apply shape roundness</button>
             @if (!caps().roundness.enabled) { <p class="hint" id="roundness-reason">Roundness: {{ caps().roundness.reason }}</p> }
           </div>
+          <ng-container #expertInspectorHost />
           <button type="button" (click)="toggleSizePreview()" [disabled]="!hasIcon()">{{ showSizePreview() ? 'Hide size preview' : 'Preview sizes' }}</button>
           <section class="size-preview" aria-label="Icon size and theme preview" [hidden]="!showSizePreview()">
             <h3>Sizes and themes</h3>
@@ -500,6 +507,10 @@ import type { RuleDiagnostic } from '@iconforge/rules';
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('canvas') canvas?: ElementRef<HTMLElement>;
+  @ViewChild('expertInspectorHost', { read: ViewContainerRef }) expertInspectorHost?: ViewContainerRef;
+  @ViewChild('expertDockHost', { read: ViewContainerRef }) expertDockHost?: ViewContainerRef;
+  private expertPanels: { inspector: ComponentRef<ExpertInspector>; dock: ComponentRef<ExpertDock> } | null = null;
+  private expertLoading = false;
   @ViewChild('exportDialog') set exportDialogRef(ref: ElementRef<HTMLDialogElement> | undefined) {
     if (ref && !ref.nativeElement.open) ref.nativeElement.showModal();
   }
@@ -579,6 +590,9 @@ export class App implements OnInit, OnDestroy {
   readonly previewContext = signal<'Button' | 'Navigation' | 'Toolbar'>('Button');
   readonly previewSamples = signal<{ theme: 'Light' | 'Dark'; size: number; source: string }[]>([]);
   readonly showOverview = signal(false);
+  readonly expert = signal(false);
+  readonly expertNode = signal<SceneNodeV1 | null>(null);
+  readonly expertEditable = signal(false);
   readonly showStarters = signal(false);
   readonly starterQuery = signal('');
   readonly starterCategoryList = signal<string[]>([]);
@@ -689,6 +703,7 @@ export class App implements OnInit, OnDestroy {
     this.gridHint.set(icon ? `${icon.viewBox[2]} × ${icon.viewBox[3]}` : project
       ? `${project.designSystem.grid.width} × ${project.designSystem.grid.height}` : '24 × 24');
     this.canEditStroke.set(caps.weight.enabled);
+    this.refreshExpert();
     this.hasIcon.set(Boolean(icon));
     this.hasProject.set(Boolean(project));
     this.canExportSprite.set(this.workspace.canExportSprite);
@@ -1120,6 +1135,53 @@ export class App implements OnInit, OnDestroy {
     if (!radius.trim()) { this.error.set('Enter shape roundness'); return; }
     void this.run(() => this.workspace.setCornerRadius(Number(radius)));
   }
+  toggleExpert(): void {
+    this.workspace.setExpertMode(!this.expert());
+    this.refresh();
+  }
+
+  private refreshExpert(): void {
+    this.expert.set(Boolean(this.workspace.project) && this.workspace.expertMode);
+    const node = this.expert() ? this.workspace.selectedNode : null;
+    this.expertNode.set(node);
+    this.expertEditable.set(Boolean(node && !node.locked && this.workspace.writable
+      && !this.workspace.needsRecovery && !this.previewOnly()));
+    if (!this.expert()) {
+      this.expertPanels?.inspector.destroy();
+      this.expertPanels?.dock.destroy();
+      this.expertPanels = null;
+      return;
+    }
+    if (this.expertPanels) { this.updateExpertPanels(); return; }
+    if (this.expertLoading) return;
+    // Expert panels are a lazy chunk: Beginner never downloads them and the shell stays inside its budget.
+    this.expertLoading = true;
+    void import('./expert-panels.js').then(({ ExpertDock, ExpertInspector }) => {
+      this.expertLoading = false;
+      if (!this.expert() || this.expertPanels || !this.expertInspectorHost || !this.expertDockHost) return;
+      const inspector = this.expertInspectorHost.createComponent(ExpertInspector);
+      inspector.instance.apply.subscribe(ops => this.applyExpert(ops));
+      inspector.instance.failed.subscribe(message => this.error.set(message));
+      const dock = this.expertDockHost.createComponent(ExpertDock);
+      this.expertPanels = { inspector, dock };
+      this.updateExpertPanels();
+    }, error => { this.expertLoading = false; this.error.set(this.message(error)); });
+  }
+
+  private updateExpertPanels(): void {
+    const panels = this.expertPanels;
+    if (!panels) return;
+    panels.inspector.setInput('node', this.expertNode());
+    panels.inspector.setInput('editable', this.expertEditable());
+    panels.inspector.setInput('busy', this.busy());
+    panels.dock.setInput('diagnostics', this.ruleDiagnostics());
+  }
+
+  applyExpert(ops: NodeUpdateOp[]): void {
+    if (!this.expertEditable() || this.busy()) return;
+    void this.run(() => this.workspace.updateSelectedNode(ops));
+  }
+
   toggleGrid(): void { this.showGrid.update(value => !value); this.refresh(); }
   runMoveRight(): void { void this.run(() => this.workspace.moveRight()); }
   runUndo(): void { void this.run(() => this.workspace.undo()); }

@@ -74,7 +74,19 @@ const sourceBytes = compressedBytes(sourceEditors);
 process.stdout.write(`SVG source editor lazy JS: ${(sourceBytes / 1024).toFixed(2)} KiB gzip / 40 KiB budget\n`);
 if (sourceBytes > 40 * 1024) throw new Error('SVG source editor chunk exceeds its compressed budget');
 if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes('svg-source-status'))) throw new Error('SVG editor leaked into the shell');
-const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file));
+// WU-28/29: the command palette (component plus command registry) and the Components/Variants docks are separate deferred chunks.
+const chunkWith = marker => lazyFiles.filter(file => !paperScripts.includes(file) && readFileSync(resolve(root, file), 'utf8').includes(marker));
+const paletteChunks = [...new Set([...chunkWith('palette-option-'), ...chunkWith('dock.validation')])];
+const componentChunks = chunkWith('data-components-panel');
+for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 24, 'palette-option-'], ['Components and variants docks', componentChunks, 40, 'data-components-panel']]) {
+  if (!files.length) throw new Error(`Expected a ${label} chunk`);
+  const bytes = compressedBytes(files);
+  process.stdout.write(`${label} lazy JS: ${(bytes / 1024).toFixed(2)} KiB gzip / ${limit} KiB budget\n`);
+  if (bytes > limit * 1024) throw new Error(`${label} chunk exceeds its compressed budget`);
+  if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes(marker))) throw new Error(`${label} leaked into the shell`);
+}
+const lazyScripts = lazyFiles.filter(file => !paperScripts.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file)
+  && !paletteChunks.includes(file) && !componentChunks.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);
 if (lazyBytes > 350 * 1024) throw new Error('Editor lazy JS exceeds its compressed budget');

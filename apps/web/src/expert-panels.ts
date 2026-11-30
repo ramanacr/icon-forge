@@ -3,9 +3,10 @@ import type { NodeUpdateOp, PathSegmentEditV1 } from '@iconforge/commands';
 import { quantize, type PathDataV1, type SceneNodeV1, type SegmentV1, type StrokeV1 } from '@iconforge/project-model';
 import { convertSegmentEdits, deleteNodeEdits, insertNodeEdits, movePointEdits, pathAnchors, setClosedEdits, setPointEdits,
   type PathAnchorView, type PathPointRef } from '@iconforge/editor-core';
-import type { RuleDiagnostic } from '@iconforge/rules';
 import type { IconV1, ProjectV1 } from '@iconforge/project-model';
 import { SvgEditor, type SourceApply } from './svg-editor.js';
+import { ValidationDock, type DockDiagnostic } from './validation-dock.js';
+import { ComponentsPanel, VariantsPanel, type PanelHost } from './component-panels.js';
 import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './expert-inspector.js';
 
 /**
@@ -143,7 +144,7 @@ export class ExpertInspector {
   }
 }
 
-const DOCK_TABS = ['SVG', 'Paths', 'Font', 'Preview', 'Validation', 'Recipe'] as const;
+const DOCK_TABS = ['SVG', 'Paths', 'Components', 'Variants', 'Font', 'Preview', 'Validation', 'Recipe'] as const;
 type DockTab = (typeof DOCK_TABS)[number];
 export interface PathEditRequest { edits: PathSegmentEditV1[]; next: PathPointRef | null }
 const PART_LABEL = { anchor: 'Node', in: 'Incoming handle', out: 'Outgoing handle' } as const;
@@ -151,7 +152,7 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
 
 @Component({
   selector: 'iconforge-expert-dock',
-  imports: [SvgEditor],
+  imports: [SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel],
   template: `
     <section class="dock" aria-label="Playground dock">
       <div class="dock-tabs" role="tablist" aria-label="Playground panels" (keydown)="onKeydown($event)">
@@ -163,9 +164,22 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
       <div class="dock-panel" id="dock-panel" role="tabpanel" [attr.aria-labelledby]="'dock-tab-' + active()" tabindex="0">
         @switch (active()) {
           @case ('Validation') {
-            @if (diagnostics().length) {
-              <ul>@for (item of diagnostics(); track item.code + item.nodeId + item.message) { <li>{{ item.message }}</li> }</ul>
-            } @else { <p class="hint">No current rule warnings.</p> }
+            @defer (on immediate) {
+              <iconforge-validation-dock [diagnostics]="diagnostics()" [editable]="diagnosticsEditable()"
+                (select)="selectDiagnostic.emit($event)" (fix)="fixDiagnostic.emit($event)" />
+            } @placeholder { <p class="hint">Loading diagnostics…</p> }
+          }
+          @case ('Components') {
+            @defer (on immediate) {
+              <iconforge-components-panel [project]="sourceProject()" [icon]="sourceIcon()" [selected]="selectedNode()"
+                [selectedCount]="selectedCount()" [editable]="sourceEditable() && !variantMode()" [host]="host()" [variantMode]="variantMode()" />
+            } @placeholder { <p class="hint">Loading components…</p> }
+          }
+          @case ('Variants') {
+            @defer (on immediate) {
+              <iconforge-variants-panel [icon]="sourceIcon()" [editable]="sourceEditable()" [writable]="sourceEditable()"
+                [editingId]="editingVariantId()" [host]="host()" />
+            } @placeholder { <p class="hint">Loading variants…</p> }
           }
           @case ('SVG') {
             @defer (on immediate) {
@@ -217,7 +231,7 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
                     Plus adds a node after it. Drag nodes and handles on the canvas; each drag is one undo step.</p>
                 </div>
               </div>
-            } @else { <p class="hint">Select a path layer to edit its nodes.</p> }
+            } @else { <p class="hint">{{ variantMode() ? 'Path nodes cannot be edited while a variant is being edited. Finish the variant first.' : 'Select a path layer to edit its nodes.' }}</p> }
           }
           @default { <p class="hint">{{ active() }} tools are not available in this version yet.</p> }
         }
@@ -225,7 +239,15 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
     </section>`,
 })
 export class ExpertDock {
-  readonly diagnostics = input<RuleDiagnostic[]>([]);
+  readonly diagnostics = input<DockDiagnostic[]>([]);
+  readonly diagnosticsEditable = input(false);
+  readonly selectedNode = input<SceneNodeV1 | null>(null);
+  readonly selectedCount = input(0);
+  readonly editingVariantId = input<string | null>(null);
+  readonly variantMode = input(false);
+  readonly host = input<PanelHost | null>(null);
+  readonly selectDiagnostic = output<DockDiagnostic>();
+  readonly fixDiagnostic = output<DockDiagnostic>();
   readonly path = input<PathDataV1 | null>(null);
   readonly point$ = input<PathPointRef | null>(null, { alias: 'point' });
   readonly editable = input(false);

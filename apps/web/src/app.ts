@@ -12,6 +12,8 @@ import type { IconV1, SceneNodeV1 } from '@iconforge/project-model';
 import type { IconGridPreset, NodeUpdateOp } from '@iconforge/commands';
 import type { BooleanOp } from '@iconforge/geometry';
 import type { ExpertDock, ExpertInspector } from './expert-panels.js';
+import type { CommandPalette } from './command-palette.js';
+import type { DockTabName } from './palette-registry.js';
 import type { RuleDiagnostic } from '@iconforge/rules';
 
 @Component({
@@ -23,6 +25,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
         <span class="project-name">{{ projectName() }}</span>
         @if (hasProject()) {
           <button type="button" class="mode-switch" role="switch" [attr.aria-checked]="expert()" (click)="toggleExpert()">Expert mode</button>
+          <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" (click)="openPalette()">Commands</button>
         }
         @if (hasProject()) { <button type="button" (click)="openHome()" [disabled]="busy()">Projects</button> }
         <span class="status" role="status">{{ status() }}</span>
@@ -241,6 +244,9 @@ import type { RuleDiagnostic } from '@iconforge/rules';
             </div>
             <p class="hint">Scroll or use Page Up, Page Down, Home and End. Search to jump to an icon.</p>
           </section>
+          @if (variantName()) {
+            <p class="variant-banner" role="status">Editing variant {{ variantName() }}: edits change only this variant. Finish in the Variants dock.</p>
+          }
           <div class="stage" [hidden]="showOverview()">
             @if (!hasIcon()) { <p class="empty">Create a project and add an icon to start drawing.</p> }
             <div #canvas class="canvas" (click)="onCanvasClick($event)"
@@ -512,6 +518,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
         </dialog>
       }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <ng-container #paletteHost />
     </main>`,
 })
 export class App implements OnInit, OnDestroy {
@@ -520,6 +527,9 @@ export class App implements OnInit, OnDestroy {
   @ViewChild('expertDockHost', { read: ViewContainerRef }) expertDockHost?: ViewContainerRef;
   private expertPanels: { inspector: ComponentRef<ExpertInspector>; dock: ComponentRef<ExpertDock> } | null = null;
   private expertLoading = false;
+  @ViewChild('paletteHost', { read: ViewContainerRef }) paletteHost?: ViewContainerRef;
+  private palette: ComponentRef<CommandPalette> | null = null;
+  private registry: typeof import('./palette-registry.js') | null = null;
   @ViewChild('exportDialog') set exportDialogRef(ref: ElementRef<HTMLDialogElement> | undefined) {
     if (ref && !ref.nativeElement.open) ref.nativeElement.showModal();
   }
@@ -604,6 +614,8 @@ export class App implements OnInit, OnDestroy {
   readonly previewContext = signal<'Button' | 'Navigation' | 'Toolbar'>('Button');
   readonly previewSamples = signal<{ theme: 'Light' | 'Dark'; size: number; source: string }[]>([]);
   readonly showOverview = signal(false);
+  /** Name of the variant being edited in Expert mode (the canvas shows it and edits become overrides), else empty. */
+  readonly variantName = signal('');
   readonly expert = signal(false);
   readonly expertNode = signal<SceneNodeV1 | null>(null);
   readonly expertEditable = signal(false);
@@ -637,9 +649,26 @@ export class App implements OnInit, OnDestroy {
     void this.workspace.refreshReadonly().then(() => this.refresh()).catch(error => this.error.set(this.message(error)));
   };
   private readonly onSaveKeydown = (event: KeyboardEvent): void => {
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's' || !this.hasProject()) return;
+    if (!this.hasProject() || event.defaultPrevented) return;
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyK') {
+      event.preventDefault();
+      void this.openPalette();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyS') {
+      event.preventDefault();
+      if (this.canEdit()) this.runSaveProject();
+      return;
+    }
+    const id = this.registry?.matchShortcut(event);
+    if (!id || document.querySelector('dialog[open]')) return;
+    // Text fields keep their own undo, redo and selection shortcuts; everything else goes through the registry.
+    const target = event.target;
+    const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      && !(target instanceof HTMLInputElement && /^(checkbox|radio|button|range)$/.test(target.type));
+    if (editing && id !== 'mode.expert') return;
     event.preventDefault();
-    if (this.canEdit()) this.runSaveProject();
+    if (this.canEdit() || id === 'mode.expert' || id === 'dock.validation') this.registry!.runPaletteCommand(this, id);
   };
 
   async ngOnInit(): Promise<void> {
@@ -654,6 +683,7 @@ export class App implements OnInit, OnDestroy {
       this.workspace.onChanged = () => this.refresh();
       this.renderIconSvg = renderIconSvg;
       await this.workspace.openLast();
+      void import('./palette-registry.js').then(registry => { this.registry = registry; });
       window.addEventListener('focus', this.onFocus);
       window.addEventListener('keydown', this.onSaveKeydown);
       this.phoneMedia.addEventListener('change', this.onPhoneMediaChange);
@@ -731,8 +761,9 @@ export class App implements OnInit, OnDestroy {
     this.readOnly.set(Boolean(project) && !this.workspace.writable);
     this.needsRecovery.set(this.workspace.needsRecovery);
     this.checkpointRecovery.set(this.workspace.checkpointRecovery);
+    this.variantName.set(this.workspace.activeVariant?.name ?? '');
     this.canEdit.set(Boolean(project) && this.workspace.writable && !this.workspace.needsRecovery
-      && !this.busy() && !this.previewOnly());
+      && !this.busy() && !this.previewOnly() && !this.variantName());
     this.status.set(this.workspace.saveStatus);
     this.notice.set(this.workspace.notice);
     this.recovered.set(this.workspace.recoveredChanges ? {
@@ -753,10 +784,13 @@ export class App implements OnInit, OnDestroy {
     host.replaceChildren();
     if (!project || !icon) return;
     const options: Parameters<App['renderIconSvg']>[3] = {};
+    const variant = this.workspace.activeVariant;
     if (this.workspace.preview) options.preview = this.workspace.preview;
     if (this.workspace.pathPreview) options.pathPreview = this.workspace.pathPreview;
-    const svg = this.renderIconSvg(document, project, icon, options);
-    svg.setAttribute('aria-label', `${icon.name} drawing`);
+    const shown = this.workspace.display;
+    if (!shown) return;
+    const svg = this.renderIconSvg(document, shown.project, shown.icon, options);
+    svg.setAttribute('aria-label', `${icon.name}${variant ? ` (${variant.name} variant)` : ''} drawing`);
     if (this.showGrid()) this.addGuides(svg, project.designSystem.safeArea, icon.viewBox);
     for (const id of this.workspace.selection.snapshot.nodeIds) {
       svg.querySelector(`[data-node-id="${id}"]`)?.setAttribute('data-selected', 'true');
@@ -1169,6 +1203,37 @@ export class App implements OnInit, OnDestroy {
     if (!radius.trim()) { this.error.set('Enter shape roundness'); return; }
     void this.run(() => this.workspace.setCornerRadius(Number(radius)));
   }
+  /** Command palette (lazy): Ctrl or Cmd+K, or the Commands button. Commands run through the same methods as the buttons. */
+  async openPalette(): Promise<void> {
+    if (!this.hasProject() || !this.paletteHost) return;
+    try {
+      if (!this.palette) {
+        const { CommandPalette } = await import('./command-palette.js');
+        this.palette = this.paletteHost.createComponent(CommandPalette);
+      }
+      this.palette.instance.open(this);
+    } catch (error) { this.error.set(this.message(error)); }
+  }
+
+  /** Validation dock: select the diagnostic's layer and move focus to it in the layer list. */
+  jumpToDiagnostic(item: RuleDiagnostic): void {
+    if (!item.nodeId) return;
+    if (item.iconId !== this.workspace.currentIconId) { this.workspace.currentIconId = item.iconId; this.workspace.selection.clear(); }
+    this.workspace.select(item.nodeId);
+    this.refresh();
+    this.appRef.tick();
+    document.querySelector<HTMLElement>('.layer[aria-pressed="true"]')?.focus();
+  }
+
+  /** Switch the Expert dock to a tab and focus it (Expert mode only). */
+  showDockTab(tab: DockTabName): void {
+    const dock = this.expertPanels?.dock.instance;
+    if (!dock) return;
+    dock.active.set(tab);
+    this.appRef.tick();
+    document.getElementById(`dock-tab-${tab}`)?.focus();
+  }
+
   toggleExpert(): void {
     this.workspace.setExpertMode(!this.expert());
     this.refresh();
@@ -1205,6 +1270,9 @@ export class App implements OnInit, OnDestroy {
         if (this.workspace.writable && !this.workspace.needsRecovery && !this.busy()) void this.run(() => this.workspace.replaceIconSource(request));
       });
       dock.instance.failed.subscribe(message => this.error.set(message));
+      dock.instance.selectDiagnostic.subscribe(item => this.jumpToDiagnostic(item));
+      dock.instance.fixDiagnostic.subscribe(item => this.runApplyRuleFix(item));
+      dock.setInput('host', { run: (action: (workspace: BrowserWorkspace) => Promise<void>) => { void this.run(() => action(this.workspace)); } });
       this.expertPanels = { inspector, dock };
       this.updateExpertPanels();
     }, error => { this.expertLoading = false; this.error.set(this.message(error)); });
@@ -1217,6 +1285,11 @@ export class App implements OnInit, OnDestroy {
     panels.inspector.setInput('editable', this.expertEditable());
     panels.inspector.setInput('busy', this.busy());
     panels.dock.setInput('diagnostics', this.ruleDiagnostics());
+    panels.dock.setInput('diagnosticsEditable', this.canEdit());
+    panels.dock.setInput('selectedNode', this.workspace.selectedNode);
+    panels.dock.setInput('selectedCount', this.workspace.selection.snapshot.nodeIds.length);
+    panels.dock.setInput('editingVariantId', this.workspace.activeVariant?.id ?? null);
+    panels.dock.setInput('variantMode', Boolean(this.workspace.activeVariant));
     const path = this.workspace.selectedPath;
     panels.dock.setInput('path', path?.path ?? null);
     panels.dock.setInput('point', path ? this.workspace.currentPathPoint : null);

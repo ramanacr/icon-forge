@@ -116,3 +116,29 @@ describe('path.editSegments', () => {
     expect(applyPathEdits(path.path, [{ op: 'setClosed', subpath: 0, closed: true }])).not.toBe(path.path);
   });
 });
+
+describe('component instance arguments (node.update setArguments)', () => {
+  const componentId = uid(60);
+  const inner = { ...nodes[2]!, id: uid(61) } as SceneNodeV1;
+  const component = { id: componentId, name: 'bar', parameters: [{ name: 'weight', type: 'number' as const, default: 2, min: 1, max: 4 }],
+    bindings: [{ parameter: 'weight', nodeId: uid(61), field: 'stroke.width' as const }], nodes: [inner] };
+  function withInstance(): ProjectV1 {
+    const added = applyProjectCommand(project(), { ...envelope, type: 'component.add', payload: { component } }).project;
+    return applyProjectCommand(added, { ...envelope, type: 'component.instantiate',
+      payload: { iconId: icon.id, index: 5, nodeId: uid(62), componentId, arguments: {} } }).project;
+  }
+
+  it('replaces instance arguments as one reversible patch and rejects invalid ones', () => {
+    const start = withInstance();
+    const command = update(uid(62), [{ op: 'setArguments', arguments: { weight: 3 } }]);
+    expect(assertCommandEnvelope(command)).toBe(command);
+    const result = applyProjectCommand(start, command);
+    expect(result.project.icons[0]!.nodes[5]).toMatchObject({ type: 'instance', arguments: { weight: 3 } });
+    expect(result.patches).toHaveLength(1);
+    expect(result.inversePatches[0]).toMatchObject({ after: start.icons[0]!.nodes[5] });
+    expect(() => applyProjectCommand(start, update(uid(62), [{ op: 'setArguments', arguments: { weight: 9 } }]))).toThrow();
+    expect(() => applyProjectCommand(start, update(uid(62), [{ op: 'setArguments', arguments: { missing: 1 } }]))).toThrow();
+    expect(() => applyProjectCommand(start, update(uid(10), [{ op: 'setArguments', arguments: {} }])))
+      .toThrow('node.update.arguments.unsupported');
+  });
+});

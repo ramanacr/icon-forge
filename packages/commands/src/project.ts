@@ -79,7 +79,9 @@ export type NodeUpdateOp =
   /** Expert numeric inspector: exact quantized node matrix; null removes it (identity). */
   | { op: 'setTransform'; transform: MatrixV1 | null }
   | { op: 'setOpacity'; opacity: number | null }
-  | { op: 'setFillRule'; fillRule: 'nonzero' | 'evenodd' };
+  | { op: 'setFillRule'; fillRule: 'nonzero' | 'evenodd' }
+  /** Component instances only: replaces the instance arguments (validated against the component's parameters). */
+  | { op: 'setArguments'; arguments: Record<string, ParamValueV1> };
 
 export type NodeGeometryV1 =
   | { type: 'rect'; x: number; y: number; width: number; height: number }
@@ -531,6 +533,9 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
             }
             after.opacity = op.opacity;
           }
+        } else if (op.op === 'setArguments') {
+          if (before.type !== 'instance') throw new TypeError('node.update.arguments.unsupported');
+          after.arguments = structuredClone(op.arguments);
         } else if (op.op === 'setFillRule') {
           if (before.type !== 'path') throw new TypeError('node.update.fill-rule.unsupported');
           if (op.fillRule !== 'nonzero' && op.fillRule !== 'evenodd') throw new TypeError('node.update.fill-rule.invalid');

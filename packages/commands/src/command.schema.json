@@ -4491,6 +4491,26 @@
             "fillRule"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "setArguments"
+            },
+            "arguments": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/ParamValueV1"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "arguments"
+          ],
+          "additionalProperties": false
         }
       ],
       "description": "Explicit node field operations; callers cannot merge arbitrary scene data."

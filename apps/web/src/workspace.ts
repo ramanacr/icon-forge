@@ -1,15 +1,16 @@
 import { ProjectDispatcher } from '@iconforge/application';
-import { defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
+import { applyProjectCommand, defaultDesignSystem, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { PathEditGesture, SelectionModel, TransformGesture, movePointEdits, pathPoint, type PathPointRef } from '@iconforge/editor-core';
 import { booleanOperand, gridGuides, nodeGeometryBounds, snapPointToGrid, strokePathOf, type BooleanOp } from '@iconforge/geometry';
 import { prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
   requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
-import { quantize, quantizeMatrix, type IconV1, type MatrixV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1 } from '@iconforge/project-model';
+import { quantize, quantizeMatrix, type ComponentV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type VariantV1 } from '@iconforge/project-model';
 import { evaluateIconRules, proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
+import { assertComponentRenders, cloneWithFreshIds, findNode, overridesForEdit, slugName, unboundParameters, variantScene } from './components-model.js';
 import { compileInWorker } from './compiler-client.js';
 import { planExportWith, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
 
@@ -81,6 +82,7 @@ export class BrowserWorkspace {
   private recovery: { kind: 'journal' | 'checkpoint'; projectId: string; storedRevision: number; validLength: number } | null = null;
   readonly selection = new SelectionModel();
   currentIconId: string | null = null;
+  editingVariantId: string | null = null;
   saveStatus = '';
   /** Informational one-off message (restored, recovered). Never replaces the save-state chip. */
   notice = '';
@@ -106,6 +108,7 @@ export class BrowserWorkspace {
   get preview() { return this.drag?.preview; }
   get pathPreview() { return this.pathDrag?.gesture.preview; }
   get selectedPath(): Extract<SceneNodeV1, { type: 'path' }> | null {
+    if (this.activeVariant) return null;
     const node = this.selectedNode;
     return node?.type === 'path' ? node : null;
   }
@@ -118,9 +121,27 @@ export class BrowserWorkspace {
     return project && icon ? evaluateIconRules(project, icon).map(({ diagnostic, fix }) => ({ ...diagnostic,
       fixable: this.writable && fix !== null })) : [];
   }
+  /** The variant being edited on the open icon, or null. Edits then become variant overrides, never base-icon changes. */
+  get activeVariant(): VariantV1 | null {
+    const variant = this.editingVariantId ? this.icon?.variants.find(candidate => candidate.id === this.editingVariantId) ?? null : null;
+    if (!variant) this.editingVariantId = null;
+    return variant;
+  }
+  /** What the canvas draws: the project and icon, or while a variant is edited a copy whose icon is that variant's scene. */
+  get display(): { project: ProjectV1; icon: IconV1 } | null {
+    const project = this.project;
+    const icon = this.icon;
+    if (!project || !icon) return null;
+    const variant = this.activeVariant;
+    if (!variant) return { project, icon };
+    const shown: IconV1 = { ...icon, nodes: variantScene(icon, variant.id), variants: [] };
+    return { project: { ...project, icons: project.icons.map(candidate => candidate.id === icon.id ? shown : candidate) }, icon: shown };
+  }
   get selectedNode(): SceneNodeV1 | null {
     const selectedIds = this.selection.snapshot.nodeIds;
     if (selectedIds.length !== 1) return null;
+    const icon = this.icon;
+    if (icon && this.activeVariant) return findNode(variantScene(icon, this.editingVariantId), selectedIds[0]!);
     const find = (nodes: SceneNodeV1[]): SceneNodeV1 | null => {
       for (const node of nodes) {
         if (node.id === selectedIds[0]) return node;
@@ -856,7 +877,83 @@ export class BrowserWorkspace {
     const node = this.selectedNode;
     if (!project || !icon || !node) throw new TypeError('Select one layer');
     if (node.locked) throw new TypeError('Unlock the layer to edit it');
+    const variant = this.activeVariant;
+    if (variant) {
+      // The same typed ops run on the variant's resolved scene (so they are validated like any node edit) and the
+      // result is stored as one override on the variant.
+      const scene: IconV1 = { ...icon, nodes: variantScene(icon, variant.id), variants: [] };
+      const trial = applyProjectCommand({ ...project, icons: project.icons.map(candidate => candidate.id === icon.id ? scene : candidate) },
+        { ...this.base(project.id), type: 'node.update', payload: { iconId: icon.id, nodeId: node.id, ops } });
+      const after = findNode(trial.project.icons.find(candidate => candidate.id === icon.id)!.nodes, node.id)!;
+      await this.saveVariant({ ...variant, overrides: overridesForEdit(icon, variant.overrides, node.id, after, uuidV7) });
+      return;
+    }
     await this.persist({ ...this.base(project.id), type: 'node.update', payload: { iconId: icon.id, nodeId: node.id, ops } });
+  }
+
+  /** Expert Components dock: a component whose body is a copy (fresh ids) of the selected top-level layers. */
+  async createComponentFromSelection(requestedName: string): Promise<void> {
+    const project = this.project;
+    const layers = this.selectedLayers();
+    if (!project || !this.icon || !layers.length) throw new TypeError('Select the layers to turn into a component');
+    const name = slugName(requestedName, 'Component name');
+    if (project.components.some(component => component.name === name)) throw new TypeError('A component with that name already exists');
+    const component: ComponentV1 = { id: uuidV7(), name, parameters: [], bindings: [], nodes: cloneWithFreshIds(layers, uuidV7) };
+    await this.persist({ ...this.base(project.id), type: 'component.add', payload: { component } });
+  }
+
+  async saveComponent(component: ComponentV1): Promise<void> {
+    const project = this.project;
+    if (!project) throw new TypeError('Create a project first');
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(component.name) || component.name.length > 64) throw new TypeError('Component name must use letters, numbers and hyphens');
+    assertComponentRenders(project, component);
+    await this.persist({ ...this.base(project.id), type: 'component.update', payload: { component } });
+  }
+
+  async removeComponent(componentId: string): Promise<void> {
+    const project = this.project;
+    if (!project) throw new TypeError('Create a project first');
+    await this.persist({ ...this.base(project.id), type: 'component.remove', payload: { componentId } });
+  }
+
+  /** Inserts one instance (`component.instantiate`) at the top of the open icon's scene and selects it. */
+  async insertComponent(componentId: string, args: Record<string, ParamValueV1>): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    const component = project?.components.find(candidate => candidate.id === componentId);
+    if (!project || !icon || !component) throw new TypeError('Choose an icon and a component');
+    if (this.activeVariant) throw new TypeError('Finish editing the variant before inserting a component');
+    if (unboundParameters(component).length) throw new TypeError('svg.instance.parameters-unbound');
+    const nodeId = uuidV7();
+    await this.persist({ ...this.base(project.id), type: 'component.instantiate',
+      payload: { iconId: icon.id, index: icon.nodes.length, nodeId, componentId, arguments: args } });
+    this.selection.replace(this.project!, icon.id, [nodeId]);
+  }
+
+  async addVariant(requestedName: string, dimensions: VariantV1['dimensions']): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    if (!project || !icon) throw new TypeError('Select an icon first');
+    const name = slugName(requestedName, 'Variant name');
+    if (icon.variants.some(variant => variant.name === name)) throw new TypeError('A variant with that name already exists');
+    const variant: VariantV1 = { id: uuidV7(), name, dimensions, overrides: [] };
+    await this.persist({ ...this.base(project.id), type: 'variant.add', payload: { iconId: icon.id, variant } });
+    this.editingVariantId = variant.id;
+  }
+
+  async saveVariant(variant: VariantV1): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    if (!project || !icon) throw new TypeError('Select an icon first');
+    await this.persist({ ...this.base(project.id), type: 'variant.update', payload: { iconId: icon.id, variant } });
+  }
+
+  async removeVariant(variantId: string): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    if (!project || !icon) throw new TypeError('Select an icon first');
+    if (this.editingVariantId === variantId) this.editingVariantId = null;
+    await this.persist({ ...this.base(project.id), type: 'variant.remove', payload: { iconId: icon.id, variantId } });
   }
 
   /** Selected top-level layers in scene order (Expert Boolean and outline commands act on these). */

@@ -86,8 +86,8 @@ test('WU-23 Expert switch is a persistent per-project preference that never chan
   // Dock tabs follow the WAI-ARIA tabs pattern.
   await page.getByRole('tab', { name: 'Paths' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'Font' })).toBeFocused();
-  await expect(page.getByRole('tab', { name: 'Font' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Components' })).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'Components' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('WU-23 numeric inspector edits exact geometry, transform and stroke as journalled, undoable commands', async ({ page }) => {

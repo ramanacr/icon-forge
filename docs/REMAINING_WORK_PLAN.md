@@ -141,8 +141,8 @@ Legend: **Dep** = must land first. All units must keep Node/Chromium/Firefox/Web
 | WU-25 (DONE) | `node.boolean` command + UI | `SC` §7; ADR-015; `RM` Phase 6 exit | Worker-run Boolean via `IGeometryEngine`; `boolean.invalid-input` for open/stroked; diagnosed failures never corrupt; corpus passes or diagnoses | `packages/geometry-paper`, `packages/commands`, `apps/web` | WU-03, WU-23 |
 | WU-26 (DONE) | `node.outlineStroke` command + UI | `SC` §7; ADR-022 | Outline via `IOutlineEngine` with result IDs; dashed → diagnostic; undo/replay | `packages/outline`, `packages/commands`, `apps/web` | WU-04, WU-23 |
 | WU-27 (DONE) | Live SVG editor (`source.replaceIcon`) | `UX` Live SVG editor; `SEC` Live SVG source editor | 300 ms debounced worker parse; `data-if-id` ID-preserving reconciliation; hints stripped in export; inline line/column diagnostics; invalid edits never touch canvas; one transaction per apply | `packages/import-svg`, `packages/commands`, `apps/web` | WU-10, WU-23 |
-| WU-28 | Command palette, shortcuts, validation dock | `UX` Command palette; `WF` Expert mode | Searchable palette dispatching through the same command layer; shortcut map; validation dock lists diagnostics with select-on-click and fixes | `apps/web` | WU-18, WU-23 |
-| WU-29 | Components/variants editing UI | `SC` §4; `WF` Expert Left rail | Create/instantiate/edit components and variants via existing commands + `component.instantiate`; renderer + export parity | `apps/web`, `packages/commands` | WU-07, WU-23 |
+| WU-28 (DONE) | Command palette, shortcuts, validation dock | `UX` Command palette; `WF` Expert mode | Searchable palette dispatching through the same command layer; shortcut map; validation dock lists diagnostics with select-on-click and fixes | `apps/web` | WU-18, WU-23 |
+| WU-29 (DONE) | Components/variants editing UI | `SC` §4; `WF` Expert Left rail | Create/instantiate/edit components and variants via existing commands + `component.instantiate`; renderer + export parity | `apps/web`, `packages/commands` | WU-07, WU-23 |
 
 ### Phase 7 — Font Lab
 

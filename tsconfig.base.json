@@ -10,6 +10,7 @@
       "@iconforge/import-svg/export-reparse": ["./packages/import-svg/src/export-reparse.ts"],
       "@iconforge/export-svg": ["./packages/export-svg/src/index.ts"],
       "@iconforge/compiler-core": ["./packages/compiler-core/src/index.ts"],
+      "@iconforge/compiler-core/font": ["./packages/compiler-core/src/font-profile.ts"],
       "@iconforge/editor-core": ["./packages/editor-core/src/index.ts"],
       "@iconforge/cli": ["./apps/cli/src/main.ts"],
       "@iconforge/geometry": ["./packages/geometry/src/index.ts"],

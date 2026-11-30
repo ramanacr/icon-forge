@@ -13,6 +13,7 @@ export interface IOutlineEngine {
 
 /** Browser and Node adapter for the pinned Rust outline WASM. */
 export class WasmOutlineEngine implements IOutlineEngine {
+  readonly wasmSha256 = OUTLINE_WASM_SHA256;
   private constructor(private readonly outlineJson: (request: string) => string) {}
 
   static async create(wasmSource: Uint8Array): Promise<WasmOutlineEngine> {

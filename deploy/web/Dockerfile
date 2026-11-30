@@ -16,7 +16,7 @@ FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb
 # CRITICAL/HIGH scan with fixes available. Done as root, then back to the unprivileged user.
 USER root
 # nginx is held at the base's exact version by apk's world constraint, so name it explicitly to take the fixed release.
-RUN apk upgrade --no-cache && apk add --no-cache nginx && nginx -v
+RUN apk upgrade --no-cache && apk add --no-cache "nginx>=1.30.7" && nginx -v
 COPY --from=build --chown=101:101 /src/dist/web/browser /usr/share/nginx/html
 COPY deploy/web/nginx.conf /etc/nginx/nginx.conf
 USER 101

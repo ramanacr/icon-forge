@@ -43,6 +43,7 @@ test('M1 browser workflow creates, edits, undoes, exports, and reloads an icon',
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await expect(page.locator('svg [data-node-id]')).toHaveCount(1);
   await page.locator('svg [data-node-id]').click();
@@ -228,6 +229,7 @@ test('M1 warns on best-effort storage and downloads a project backup', async ({ 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await expect(page.getByText('Browser storage may be cleared')).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
@@ -247,6 +249,7 @@ test('M2 Save falls back to a project download and Ctrl+S saves the latest revis
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   let downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save project' }).click();
   let archive = await decodeProjectArchive(await readFile((await (await downloadPromise).path())!));
@@ -277,6 +280,7 @@ test('M2 native Save reuses its handle after the first picker choice', async ({ 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save project' }).click();
   await expect(page.locator('.status')).toHaveText('Saved to file');
   await page.getByRole('button', { name: 'Add icon' }).click();
@@ -434,6 +438,7 @@ test('WU-17 set overview virtualizes 500 icons and keeps live thumbnails under 3
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download project' }).click();
@@ -473,6 +478,7 @@ test('M2 set overview warns about stroke widths that differ from the set policy'
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   await page.getByRole('spinbutton', { name: 'Stroke width', exact: true }).fill('2.5');
@@ -494,6 +500,7 @@ test('M2 set overview locates geometry outside the safe area and clears after un
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   await page.getByRole('spinbutton', { name: 'X position' }).fill('-3');
@@ -512,6 +519,7 @@ test('Phase 4 applies a current stroke rule fix and undoes it', async ({ page })
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add line' }).click();
   await page.getByRole('button', { name: 'Line layer' }).click();
   await page.getByRole('spinbutton', { name: 'Stroke width', exact: true }).fill('2.5');
@@ -556,6 +564,7 @@ test('M2 grid presets set the project, new icon geometry and starter artboard', 
   await page.getByRole('combobox', { name: 'Grid preset' }).selectOption('16');
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await expect(page.locator('.canvas svg')).toHaveAttribute('viewBox', '0 0 16 16');
   await expect(page.locator('.canvas svg rect[data-node-id]')).toHaveAttribute('width', '10');
@@ -575,6 +584,7 @@ test('M2 grid presets set the project, new icon geometry and starter artboard', 
   await page.getByRole('combobox', { name: 'Grid preset' }).selectOption('32');
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add line' }).click();
   await expect(page.locator('.canvas svg')).toHaveAttribute('viewBox', '0 0 32 32');
   await expect(page.locator('.canvas svg line[data-node-id]')).toHaveAttribute('x2', '27');
@@ -625,6 +635,7 @@ test('M2 set style changes are undoable without rewriting icon geometry', async 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   await expect(page.locator('.canvas svg rect[data-node-id]')).toHaveAttribute('stroke-width', '1.75');
@@ -653,6 +664,7 @@ test('Phase 4 batch stroke preview applies across icons and undoes atomically', 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add line' }).click();
   await page.getByRole('button', { name: 'Line layer' }).click();
   await page.getByRole('spinbutton', { name: 'Stroke width', exact: true }).fill('2.5');
@@ -701,6 +713,7 @@ test('Phase 4 batch preview explains an inapplicable icon and applies eligible i
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add line' }).click();
   await page.getByRole('button', { name: 'Line layer' }).click();
   await page.getByRole('spinbutton', { name: 'Stroke width', exact: true }).fill('2.5');
@@ -812,7 +825,9 @@ test('M2 informative icon label is exported, journalled and reversible', async (
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await expect(page.locator('svg [data-node-id]')).toHaveCount(1);
   await page.getByRole('combobox', { name: 'Icon use' }).selectOption('informative');
   await page.getByRole('textbox', { name: 'Accessible name' }).fill('Navigation home');
   await page.getByRole('button', { name: 'Apply icon use' }).click();
@@ -842,6 +857,7 @@ test('S-06 idle compaction keeps undo available after reload', async ({ page }) 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.locator('svg rect[data-node-id]').click(); // An identity gesture must keep idle compaction scheduled.
   await page.clock.fastForward(31_000);
@@ -871,6 +887,7 @@ test('M1 primitive tools and snapped pointer drag commit one reversible edit', a
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add ellipse' }).click();
   await page.getByRole('button', { name: 'Add line' }).click();
   await expect(page.locator('svg ellipse[data-node-id]')).toHaveCount(1);
@@ -953,6 +970,7 @@ test('M1 second tab can take over a read-only project', async ({ page }) => {
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   const viewer = await page.context().newPage();
   await viewer.goto(baseUrl);
   await expect(viewer.getByText('Read-only (open in another tab)')).toBeVisible();
@@ -970,6 +988,7 @@ test('M1 damaged journal tail offers explicit recovery of valid edits', async ({
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.evaluate(async () => {
     const id = localStorage.getItem('iconforge:last-project')!;
@@ -1009,6 +1028,7 @@ test('M1 damaged checkpoint opens valid post-snapshot edits and recovers a separ
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   const sourceId = await page.evaluate(() => localStorage.getItem('iconforge:last-project')!);
   const initial = await page.evaluate(async id => {
     const request = indexedDB.open('iconforge-web-v1');
@@ -1103,6 +1123,7 @@ test('M1 grid and safe-area guides are editor-only overlays', async ({ page }) =
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await expect(page.locator('svg [data-editor-grid] line')).toHaveCount(50);
   await expect(page.locator('svg [data-safe-area]')).toHaveAttribute('x', '2');
@@ -1122,6 +1143,7 @@ test('M1 layer selection groups and ungroups shapes with undo and redo', async (
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Add ellipse' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
@@ -1143,6 +1165,7 @@ test('M1 selected layers delete as one reversible saved command', async ({ page 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Add ellipse' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
@@ -1166,6 +1189,7 @@ test('M1 outline shapes are created outlined and filled shapes cannot be convert
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   const rect = page.locator('svg rect[data-node-id]');
   await expect(rect).toHaveAttribute('fill', 'none');
@@ -1191,6 +1215,7 @@ test('M1 keyboard layer controls move a shape through journalled commands', asyn
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   const layer = page.getByRole('button', { name: 'Rectangle layer' });
   await layer.focus();
@@ -1206,6 +1231,7 @@ test('M1 numeric inspector applies a precise reversible position', async ({ page
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   await page.getByRole('spinbutton', { name: 'X position' }).fill('3.5');
@@ -1222,6 +1248,7 @@ test('M1 selection scales and rotates around its center with undo and export', a
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   const rect = page.locator('svg rect[data-node-id]');
@@ -1248,6 +1275,7 @@ test('M1 selection flips around its center and each flip can be undone', async (
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   const rect = page.locator('svg rect[data-node-id]');
@@ -1266,6 +1294,7 @@ test('M1 layer visibility and lock survive reload and undo', async ({ page }) =>
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   const rect = page.locator('svg rect[data-node-id]');
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
@@ -1274,6 +1303,8 @@ test('M1 layer visibility and lock survive reload and undo', async ({ page }) =>
   await page.getByRole('button', { name: 'Show Rectangle' }).click();
   await expect(rect).toHaveCount(1);
   await page.getByRole('button', { name: 'Lock Rectangle' }).click();
+  // The lock is saved once the toggle flips; a disabled button alone can just mean "saving".
+  await expect(page.getByRole('button', { name: 'Unlock Rectangle' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply position' })).toBeDisabled();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Unlock Rectangle' })).toBeVisible();
@@ -1288,6 +1319,7 @@ test('M1 layout distributes and aligns selected shapes as reversible commands', 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   for (let index = 0; index < 3; index++) await page.getByRole('button', { name: 'Add rectangle' }).click();
   const rects = page.locator('svg rect[data-node-id]');
   await page.getByRole('button', { name: 'Rectangle 2 layer' }).click();
@@ -1319,6 +1351,7 @@ test('M1 inspector color and stroke width changes survive export and reload', as
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   await page.getByLabel('Fill color').fill('#cc3344');
@@ -1349,6 +1382,7 @@ test('M1 repeated shapes have distinct keyboard-accessible layer names', async (
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   const first = page.getByRole('button', { name: 'Rectangle 1 layer' });
@@ -1365,6 +1399,7 @@ test('M2 rounded rectangle uses set roundness and polygon exports as an editable
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('spinbutton', { name: 'Roundness', exact: true }).fill('3');
   await page.getByRole('button', { name: 'Apply set style' }).click();
   await expect(page.getByRole('spinbutton', { name: 'Roundness', exact: true })).toHaveValue('3');
@@ -1393,6 +1428,7 @@ test('M2 rectangle roundness edits are reversible and reject out-of-range values
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rounded rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   const rect = page.locator('.canvas svg rect[data-node-id]');
@@ -1447,6 +1483,7 @@ test('M1 composite browser icon exports byte-identically through the CLI', async
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Add ellipse' }).click();
   await page.getByRole('button', { name: 'Add line' }).click();
@@ -1491,6 +1528,7 @@ test('M1 three-icon project keeps edits and browser CLI parity across reload', a
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
   await page.getByRole('button', { name: 'Move right' }).click();
@@ -1548,6 +1586,7 @@ test('M1 editor passes automated WCAG 2.2 AA checks', async ({ page }) => {
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle' }).click();
   const audit = () => page.evaluate(async () => {
     const axe = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{
@@ -1674,6 +1713,7 @@ test('WU-14 capability matrix gives one-line reasons and no conversion', async (
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await expect(page.getByText('Weight: Select a shape to use this control.')).toBeVisible();
   await page.getByRole('button', { name: 'Add line' }).click();
   await page.getByRole('button', { name: 'Line layer' }).click();
@@ -1701,7 +1741,12 @@ test('WU-15 reopening after a crash reports recovered changes with an inspector'
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  // Wait for each command's visible result: the status chip alone can still show the previous save.
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add rectangle', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
+  await expect(page.locator('svg [data-node-id]')).toHaveCount(1);
   await expect(page.locator('.status')).toHaveText('Saved in browser only');
   await page.reload();
   await expect(page.getByText('Recovered 5 changes')).toBeVisible();
@@ -1717,6 +1762,9 @@ test('WU-15 a clean reload shows no recovered-changes banner and the exact save 
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  // The icon appears only after its journal write completes; the status chip alone can show the prior save.
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await expect(page.locator('.status')).toHaveText('Saved in browser only');
   await page.reload();
   await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
@@ -1728,6 +1776,7 @@ test('WU-15 storage cleared: the project is restored from its saved file', async
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download project' }).click();
@@ -1784,6 +1833,7 @@ test('WU-14/15 leftovers: Padding is a journalled set control and an opened file
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   const padding = page.getByRole('spinbutton', { name: 'Padding' });
   await padding.fill('3');

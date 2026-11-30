@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, computed, signal, type OnInit, type OnDestroy } from '@angular/core';
+import { ApplicationRef, Component, ElementRef, ViewChild, computed, inject, signal, type OnInit, type OnDestroy } from '@angular/core';
 import type { BatchStylePreview, BrowserWorkspace, RecentProject, StartStyle } from './workspace.js';
 import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.js';
 import { assertBrowserCapabilities } from './browser-capabilities.js';
@@ -524,6 +524,7 @@ export class App implements OnInit, OnDestroy {
   readonly setPadding = signal(2);
   readonly setStrokeWidth = signal(1.75);
   readonly setCornerRadius = signal(2);
+  private readonly appRef = inject(ApplicationRef);
   readonly batchPreview = signal<BatchStylePreview | null>(null);
   readonly ruleDiagnostics = signal<(RuleDiagnostic & { fixable: boolean })[]>([]);
   readonly gridHint = signal('24 × 24');
@@ -817,6 +818,9 @@ export class App implements OnInit, OnDestroy {
     this.busy.set(true);
     this.canEdit.set(false);
     this.status.set('Saving…');
+    // Render the disabled state before the click returns: otherwise the next click or edit can reach controls
+    // that are about to be replaced, or be dropped by the busy guard above.
+    this.appRef.tick();
     try { await action(); }
     catch (error) {
       this.workspace.error = this.message(error);

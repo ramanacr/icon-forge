@@ -2,9 +2,10 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { assertProject, canonicalJson, type ProjectV1 } from '@iconforge/project-model';
 import { serializeIconSvg } from '@iconforge/export-svg';
+import { licenceArtifacts } from './licence.js';
 import { assertSelfCheck, selfCheckIconSvg, type CompileDiagnostic } from './self-check.js';
 
-export const SVG_COMPILER_VERSION = '0.1.0';
+export const SVG_COMPILER_VERSION = '0.2.0';
 const encoder = new TextEncoder();
 
 export interface BuildManifestV1 {
@@ -24,6 +25,17 @@ export interface SvgProfileBuild {
 
 function hash(bytes: Uint8Array): string { return bytesToHex(sha256(bytes)); }
 
+/** Manifest rows in code-point path order (COMPILER_EXPORTS determinism rules). */
+export function describeArtifacts(artifacts: Record<string, Uint8Array>): BuildManifestV1['artifacts'] {
+  return Object.keys(artifacts).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(path => ({ path, sha256: hash(artifacts[path]!), bytes: artifacts[path]!.length }));
+}
+
+/** Artifacts with keys in the same code-point order as the manifest. */
+export function sortArtifacts(artifacts: Record<string, Uint8Array>): Record<string, Uint8Array> {
+  return Object.fromEntries(Object.keys(artifacts).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map(path => [path, artifacts[path]!]));
+}
+
 /** Pure compile query. All paths derive from validated unique icon slugs. */
 export function compileSvgProfile(input: ProjectV1, profileName: string): SvgProfileBuild {
   const project = assertProject(input);
@@ -33,7 +45,6 @@ export function compileSvgProfile(input: ProjectV1, profileName: string): SvgPro
   if (!profile) throw new TypeError('compile.profile.not-found');
   if (profile.target !== 'svg') throw new TypeError('compile.profile.unsupported');
   const artifacts: Record<string, Uint8Array> = {};
-  const descriptors: BuildManifestV1['artifacts'] = [];
   const diagnostics: CompileDiagnostic[] = [];
   for (const icon of [...project.icons].sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0)) {
     const path = `${icon.name}.svg`;
@@ -41,9 +52,10 @@ export function compileSvgProfile(input: ProjectV1, profileName: string): SvgPro
     diagnostics.push(...selfCheckIconSvg(project, icon, profile.options, svg, path));
     const bytes = encoder.encode(svg);
     artifacts[path] = bytes;
-    descriptors.push({ path, sha256: hash(bytes), bytes: bytes.length });
   }
   assertSelfCheck(diagnostics);
+  Object.assign(artifacts, licenceArtifacts(project));
+  const descriptors = describeArtifacts(artifacts);
   const manifest: BuildManifestV1 = {
     format: 'iconforge-build', formatVersion: 1,
     projectContentSha256: hash(encoder.encode(canonicalJson(project))),
@@ -51,5 +63,5 @@ export function compileSvgProfile(input: ProjectV1, profileName: string): SvgPro
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: descriptors,
   };
-  return { artifacts, manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };
+  return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };
 }

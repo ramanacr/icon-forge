@@ -29,7 +29,7 @@ describe('sprite profile compiler', () => {
     expect(sprite).toContain('<symbol id="if-star-filled" viewBox="0 0 24 24"><rect');
     expect(sprite).toContain('fill="#ff0000"');
     expect(usage).toContain('sprite.svg#if-star-filled');
-    expect(build.manifest.artifacts.map(item => item.path)).toEqual(['sprite.svg', 'usage.html']);
+    expect(build.manifest.artifacts.map(item => item.path)).toEqual(['ATTRIBUTIONS.md', 'LICENSES.txt', 'sprite.svg', 'usage.html']);
     expect(new TextDecoder().decode(build.manifestBytes)).toBe(canonicalJson(build.manifest));
     expect(compileSpriteProfile(project, 'web-sprite')).toEqual(build);
     expect(canonicalJson(project)).toBe(before);

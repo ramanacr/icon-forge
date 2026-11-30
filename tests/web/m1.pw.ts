@@ -378,7 +378,7 @@ test('M2 browser downloads a sprite archive matching the pure compiler', async (
   const spriteDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download sprite' }).click();
   const archive = unzipSync(await readFile((await (await spriteDownload).path())!));
-  expect(Object.keys(archive).sort()).toEqual(['manifest.json', 'sprite.svg', 'usage.html']);
+  expect(Object.keys(archive).sort()).toEqual(['ATTRIBUTIONS.md', 'LICENSES.txt', 'manifest.json', 'sprite.svg', 'usage.html']);
   expect(archive['sprite.svg']).toEqual(expected.artifacts['sprite.svg']);
   expect(archive['usage.html']).toEqual(expected.artifacts['usage.html']);
   expect(archive['manifest.json']).toEqual(expected.manifestBytes);
@@ -1709,4 +1709,34 @@ test('WU-15 storage cleared: the project is restored from its saved file', async
     await fresh.getByRole('button', { name: 'Add ellipse', exact: true }).click();
     await expect(fresh.locator('.status')).toHaveText('Saved in browser only');
   } finally { await cleared.close(); }
+});
+
+test('WU-16 export wizard previews files and licences, disables unavailable targets and downloads an SVG package', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Pick starter' }).click();
+  await page.locator('.starter-list').getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: 'Export…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await expect(dialog.getByRole('list', { name: 'Files in this export' })).toContainText('LICENSES.txt');
+  await expect(dialog.getByRole('list', { name: 'Files in this export' })).toContainText('ATTRIBUTIONS.md');
+  await expect(dialog.locator('.export-licence')).toContainText('MIT: 1');
+  for (const name of ['PNG images', 'ICO', 'Icon font']) await expect(dialog.getByRole('radio', { name: new RegExp(name) })).toBeDisabled();
+  await expect(dialog).toContainText('arrives with');
+  const violations = await page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{
+      violations: { id: string }[] }> } }).axe;
+    return (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })).violations.map(v => v.id);
+  });
+  expect(violations).toEqual([]);
+  await dialog.getByRole('radio', { name: /SVG sprite/ }).check();
+  await expect(dialog.getByRole('list', { name: 'Files in this export' })).toContainText('sprite.svg');
+  await dialog.getByRole('radio', { name: /SVG files/ }).check();
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download' }).click();
+  const files = unzipSync(await readFile((await (await download).path())!));
+  expect(Object.keys(files).sort()).toEqual(['ATTRIBUTIONS.md', 'LICENSES.txt', 'home.svg', 'manifest.json']);
+  expect(new TextDecoder().decode(files['LICENSES.txt'])).toContain('SPDX-License-Identifier: MIT');
+  await expect(dialog).toHaveCount(0);
 });

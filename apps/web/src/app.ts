@@ -4,6 +4,7 @@ import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.
 import { assertBrowserCapabilities } from './browser-capabilities.js';
 import { iconConsistencyWarnings, type IconConsistencyWarning } from './consistency.js';
 import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
+import { EXPORT_TARGETS, DEFAULT_ADVANCED, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
 import type { IconGridPreset } from '@iconforge/commands';
 import type { RuleDiagnostic } from '@iconforge/rules';
 
@@ -38,6 +39,7 @@ import type { RuleDiagnostic } from '@iconforge/rules';
         <label class="open-file">Open project file
           <input #openProjectInput type="file" accept=".iconproj,application/zip" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
         </label>
+ <button type="button" (click)="openExportWizard()" [disabled]="!hasProject() || busy() || previewOnly()">Export…</button>
         <button type="button" (click)="runExport()" [disabled]="!hasIcon() || previewOnly()">Export SVG</button>
         <button type="button" (click)="runDownloadSprite()" [disabled]="!canExportSprite() || busy() || previewOnly()">Download sprite</button>
         <button type="button" (click)="runSaveProject()" [disabled]="!canEdit()">Save project</button>
@@ -404,11 +406,71 @@ import type { RuleDiagnostic } from '@iconforge/rules';
           <p class="hint">{{ gridHint() }} icon grid · drag snaps to whole units</p>
         </aside>
       </div>
+
+      @if (exportOpen()) {
+        <dialog #exportDialog class="export-dialog" aria-labelledby="export-title" (close)="closeExportWizard()" (cancel)="closeExportWizard()">
+          <h2 id="export-title">Export</h2>
+          <fieldset class="export-targets">
+            <legend>Choose what to export</legend>
+            @for (card of exportTargets; track card.target) {
+              <label class="export-card" [class.disabled]="card.unavailable">
+                <input type="radio" name="export-target" [value]="card.target" [checked]="exportTarget() === card.target"
+                  [disabled]="!!card.unavailable" (change)="chooseExportTarget(card.target)"
+                  [attr.aria-describedby]="'export-note-' + card.target">
+                <strong>{{ card.label }}</strong>
+                <span id="export-note-{{ card.target }}">{{ card.unavailable ?? card.blurb }}</span>
+              </label>
+            }
+          </fieldset>
+          @if (exportTarget() === 'svg' || exportTarget() === 'sprite') {
+            <details class="export-advanced">
+              <summary>Advanced settings</summary>
+              <p class="hint">Applies to this export only.</p>
+              <label>Coordinate precision
+                <select (change)="setExportPrecision($event)">
+                  @for (digits of [0, 1, 2, 3]; track digits) {
+                    <option [value]="digits" [selected]="exportAdvanced().precision === digits">{{ digits }} decimals</option>
+                  }
+                </select>
+              </label>
+              @if (exportTarget() === 'sprite') {
+                <label>Symbol ID prefix <input type="text" maxlength="24" [value]="exportAdvanced().idPrefix" (change)="setExportPrefix($event)"></label>
+              }
+            </details>
+          }
+          @if (exportPlan(); as plan) {
+            @if (plan.error) { <p class="export-error" role="alert">{{ plan.error }}</p> }
+            @for (warning of plan.warnings; track warning) { <p class="export-warning" role="status">Warning: {{ warning }}</p> }
+            @if (!plan.error) {
+              <h3>Files</h3>
+              <ul class="export-files" aria-label="Files in this export">
+                @for (file of plan.files; track file.path) { <li>{{ file.path }} <span>{{ formatBytes(file.bytes) }}</span></li> }
+              </ul>
+              <p class="export-size" role="status">{{ plan.sizeKind === 'exact' ? 'Total size' : 'Estimated size (up to)' }}: {{ formatBytes(plan.totalBytes) }}</p>
+              <p class="export-licence">Licences: {{ licenceSummary(plan) }}</p>
+            }
+          }
+          <div class="export-actions">
+            <button type="button" (click)="runExportWizard()" [disabled]="busy() || !exportPlan() || !!exportPlan()?.error">Download</button>
+            <button type="button" (click)="closeExportWizard()">Close</button>
+          </div>
+        </dialog>
+      }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     </main>`,
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('canvas') canvas?: ElementRef<HTMLElement>;
+  @ViewChild('exportDialog') set exportDialogRef(ref: ElementRef<HTMLDialogElement> | undefined) {
+    if (ref && !ref.nativeElement.open) ref.nativeElement.showModal();
+  }
+  readonly exportTargets = EXPORT_TARGETS;
+  readonly exportOpen = signal(false);
+  readonly exportTarget = signal<ExportTarget>('svg');
+  readonly exportAdvanced = signal<ExportAdvanced>(DEFAULT_ADVANCED);
+  readonly exportPlan = signal<ExportPlan | null>(null);
+  readonly formatBytes = formatBytes;
+  readonly licenceSummary = (plan: ExportPlan): string => licenceImpactSummary(plan.licence);
   private workspace!: BrowserWorkspace;
   private renderIconSvg!: typeof import('@iconforge/editor-core')['renderIconSvg'];
   private readonly phoneMedia = window.matchMedia('(max-width: 600px) and (pointer: coarse)');
@@ -931,6 +993,34 @@ export class App implements OnInit, OnDestroy {
   runMoveRight(): void { void this.run(() => this.workspace.moveRight()); }
   runUndo(): void { void this.run(() => this.workspace.undo()); }
   runRedo(): void { void this.run(() => this.workspace.redo()); }
+  openExportWizard(): void { this.exportOpen.set(true); this.refreshExportPlan(); }
+  closeExportWizard(): void { this.exportOpen.set(false); this.exportPlan.set(null); }
+  chooseExportTarget(target: ExportTarget): void { this.exportTarget.set(target); this.refreshExportPlan(); }
+  setExportPrecision(event: Event): void {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    const precision = Number(event.target.value);
+    if (precision === 0 || precision === 1 || precision === 2 || precision === 3) {
+      this.exportAdvanced.update(value => ({ ...value, precision }));
+      this.refreshExportPlan();
+    }
+  }
+  setExportPrefix(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    this.exportAdvanced.update(value => ({ ...value, idPrefix: event.target instanceof HTMLInputElement ? event.target.value : value.idPrefix }));
+    this.refreshExportPlan();
+  }
+  private refreshExportPlan(): void {
+    void this.workspace.planExport(this.exportTarget(), this.exportAdvanced())
+      .then(plan => this.exportPlan.set(plan))
+      .catch(error => this.error.set(this.message(error)));
+  }
+  runExportWizard(): void {
+    this.busy.set(true);
+    void this.workspace.downloadExport(this.exportTarget(), this.exportAdvanced())
+      .then(() => this.closeExportWizard())
+      .catch(error => this.error.set(this.message(error)))
+      .finally(() => { this.busy.set(false); this.refresh(); });
+  }
   runExport(): void { try { this.workspace.exportSvg(); } catch (error) { this.error.set(this.message(error)); } }
   runDownloadProject(): void {
     void this.workspace.downloadProject().catch(error => this.error.set(this.message(error)));

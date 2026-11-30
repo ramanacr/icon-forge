@@ -25,8 +25,8 @@ describe('SVG profile compiler', () => {
   it('emits sorted, hashed SVG artifacts without mutating the project', () => {
     const before = canonicalJson(project);
     const result = compileSvgProfile(project, 'web-svg');
-    expect(Object.keys(result.artifacts)).toEqual(['alpha.svg', 'zeta.svg']);
-    expect(result.manifest.artifacts.map(artifact => artifact.path)).toEqual(['alpha.svg', 'zeta.svg']);
+    expect(Object.keys(result.artifacts)).toEqual(['ATTRIBUTIONS.md', 'LICENSES.txt', 'alpha.svg', 'zeta.svg']);
+    expect(result.manifest.artifacts.map(artifact => artifact.path)).toEqual(['ATTRIBUTIONS.md', 'LICENSES.txt', 'alpha.svg', 'zeta.svg']);
     const zeta = new TextDecoder().decode(result.artifacts['zeta.svg']);
     const profile = project.exportProfiles[0]!;
     if (profile.target !== 'svg') throw new Error('Expected SVG profile');

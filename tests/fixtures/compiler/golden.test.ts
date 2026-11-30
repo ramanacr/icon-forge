@@ -51,7 +51,7 @@ describe('compiler golden sets (FIXTURE_CORPUS Compiler)', () => {
     expect(paths).toEqual([...paths].sort());
     expect(build.manifest.artifacts.map(artifact => artifact.path)).toEqual(paths);
     const unicode = compile('unicode-names-ordering', 'web-svg');
-    expect(Object.keys(unicode.artifacts)).toEqual(['a-1.svg', 'a-b.svg', 'a1.svg', 'ab.svg', 'cafe.svg', 'nihongo.svg', 'zeta.svg']);
+    expect(Object.keys(unicode.artifacts)).toEqual(['ATTRIBUTIONS.md', 'LICENSES.txt', 'a-1.svg', 'a-b.svg', 'a1.svg', 'ab.svg', 'cafe.svg', 'nihongo.svg', 'zeta.svg']);
     const sprite = new TextDecoder().decode(compile('unicode-names-ordering', 'web-sprite').artifacts['sprite.svg']);
     expect([...sprite.matchAll(/symbol id="([^"]+)"/g)].map(match => match[1])).toEqual(
       ['uni_a-1', 'uni_a-b', 'uni_a1', 'uni_ab', 'uni_cafe', 'uni_nihongo', 'uni_zeta']);

@@ -127,3 +127,8 @@ Gate summary (2026-11-29): S-01 (locally, all engines), S-02, S-03, S-04, S-05, 
 ## Resolved specification question
 
 The user chose to add optional `mergeLayers` to font-profile options. Its default is `false`, so existing profiles retain the documented duotone export error. The OTF font-construction spike accepts already filled glyph paths; full font export, including stroke outlining and duotone handling, remains pending.
+
+## Licence artifacts and export wizard (WU-16, 2026-11-30)
+
+- `compiler-core` now emits `LICENSES.txt` and `ATTRIBUTIONS.md` in every SVG and sprite package (`licence.ts`), deterministically (no timestamps; code-point path order, which also now orders `artifacts` and manifest rows; compiler version 0.2.0, goldens regenerated). Licences are grouped by SPDX id; an icon with no provenance record is listed as authored in the project; a provenance record without a licence is `UNKNOWN`.
+- The toolbar has an `Export…` dialog (native `<dialog>`, axe-clean): target cards (SVG files, sprite, project file; PNG/ICO/Font disabled with a reason until Phases 5 and 7), collapsed advanced settings (precision, sprite ID prefix; this export only), file list, exact size (upper bound for the project file), licence impact, an UNKNOWN-licence warning, compile failures shown with nothing packaged. Plans are recomputed at download time. The existing quick buttons remain.

@@ -59,7 +59,7 @@ describe('query layer (SC §7 Queries)', () => {
     const direct = compileSvgProfile(project, 'web-svg');
     expect(run.status).toBe('compiled');
     expect(run.files['manifest.json']).toEqual(direct.manifestBytes);
-    expect(run.artifacts.map(artifact => artifact.path)).toEqual(['manifest.json', 'plus.svg', 'pulse.svg']);
+    expect(run.artifacts.map(artifact => artifact.path)).toEqual(['ATTRIBUTIONS.md', 'LICENSES.txt', 'manifest.json', 'plus.svg', 'pulse.svg']);
     expect(run.artifacts.find(artifact => artifact.path === 'pulse.svg')?.sha256)
       .toBe(direct.manifest.artifacts.find(artifact => artifact.path === 'pulse.svg')?.sha256);
     expect(runQuery(project, { type: 'compile.run', params: { profileName: 'app-png' } }).diagnostics[0]?.code).toBe('compile.profile.unsupported');

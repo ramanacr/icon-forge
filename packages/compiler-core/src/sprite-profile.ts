@@ -3,7 +3,8 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { assertProject, canonicalJson, canonicalNumber, type ProjectV1 } from '@iconforge/project-model';
 import { serializeIconSvg } from '@iconforge/export-svg';
 import { assertSelfCheck, selfCheckIconSvg, selfCheckSvgDocument, type CompileDiagnostic } from './self-check.js';
-import { SVG_COMPILER_VERSION, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
+import { licenceArtifacts } from './licence.js';
+import { SVG_COMPILER_VERSION, describeArtifacts, sortArtifacts, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
 
 const encoder = new TextEncoder();
 const hash = (bytes: Uint8Array): string => bytesToHex(sha256(bytes));
@@ -51,8 +52,8 @@ export function compileSpriteProfile(input: ProjectV1, profileName: string): Svg
     'sprite.svg': encoder.encode(sheet),
     'usage.html': encoder.encode(`<!doctype html><html lang="en"><meta charset="utf-8"><title>IconForge sprite usage</title><body>${ids.map(id => `<p><svg role="img" aria-label="${id}"><use href="sprite.svg#${id}"></use></svg> ${id}</p>`).join('')}</body></html>\n`),
   };
-  const descriptors: BuildManifestV1['artifacts'] = Object.entries(artifacts)
-    .map(([path, bytes]) => ({ path, sha256: hash(bytes), bytes: bytes.length }));
+  Object.assign(artifacts, licenceArtifacts(project));
+  const descriptors = describeArtifacts(artifacts);
   const manifest: BuildManifestV1 = {
     format: 'iconforge-build', formatVersion: 1,
     projectContentSha256: hash(encoder.encode(canonicalJson(project))),
@@ -60,5 +61,5 @@ export function compileSpriteProfile(input: ProjectV1, profileName: string): Svg
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: descriptors,
   };
-  return { artifacts, manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };
+  return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };
 }

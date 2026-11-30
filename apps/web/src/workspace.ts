@@ -10,6 +10,7 @@ import { quantize, quantizeMatrix, type IconV1, type MatrixV1, type ProjectV1, t
 import { proposeFixForValidatedDiagnostic, proposeRuleFix, validateIconRules, type RuleDiagnostic } from '@iconforge/rules';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
+import { planExport, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
 
 const POINTER = 'iconforge:last-project';
 const SESSION_PREFIX = 'iconforge:session:';
@@ -1013,6 +1014,22 @@ export class BrowserWorkspace {
     const build = compileSpriteProfile(project, 'web-sprite');
     const filename = `${project.name.replace(/[^A-Za-z0-9 _.-]/g, '_').slice(0, 110) || 'project'}-sprite.zip`;
     await downloadBuildArchive(filename, build.artifacts, build.manifestBytes);
+  }
+
+  async planExport(target: ExportTarget, advanced: ExportAdvanced): Promise<ExportPlan> {
+    const project = this.project;
+    if (!project) throw new TypeError('No project to export');
+    const originals = target === 'project' ? await this.repository.loadOriginals(project.id) : {};
+    const attachmentBytes = Object.values(originals).reduce((sum, bytes) => sum + bytes.length, 0);
+    return planExport(project, target, advanced, attachmentBytes);
+  }
+
+  /** Re-plans at click time so a stale dialog can never download an out-of-date build. */
+  async downloadExport(target: ExportTarget, advanced: ExportAdvanced): Promise<void> {
+    const plan = await this.planExport(target, advanced);
+    if (plan.error) throw new TypeError(plan.error);
+    if (target === 'project') { await this.downloadProject(); return; }
+    await downloadBuildArchive(plan.filename, plan.artifacts!, plan.manifestBytes!);
   }
 
   async openProjectFile(bytes: Uint8Array): Promise<void> {

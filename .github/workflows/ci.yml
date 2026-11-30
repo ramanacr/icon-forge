@@ -7,7 +7,7 @@ on:
 
 jobs:
   foundations:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -55,7 +55,7 @@ jobs:
 
   parity:
     needs: foundations
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -75,7 +75,7 @@ jobs:
 
   perf:
     needs: foundations
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -95,7 +95,7 @@ jobs:
       - run: pnpm exec playwright test --grep @perf --workers=1 --project=firefox --project=webkit
 
   outline:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -107,11 +107,21 @@ jobs:
       - run: cargo test --locked --manifest-path packages/outline-wasm/Cargo.toml
       - run: cargo install wasm-pack --version 0.15.0 --locked
       - run: packages/outline-wasm/build-wasm.sh
-      - run: git diff --exit-code -- packages/outline-wasm/pkg
+      - name: Committed pkg must equal the rebuild
+        run: |
+          if ! git diff --exit-code --stat -- packages/outline-wasm/pkg; then
+            sha256sum packages/outline-wasm/pkg/*.wasm
+            git show HEAD:packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm | sha256sum
+            strings -n 8 packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm | grep -E '/(home|workspace|rustc|root)' | sort -u | head -40 > /tmp/new.txt
+            git show HEAD:packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm | strings -n 8 | grep -E '/(home|workspace|rustc|root)' | sort -u | head -40 > /tmp/old.txt
+            diff /tmp/old.txt /tmp/new.txt || true
+            wasm-pack --version; rustc -vV | head -3; env | grep -E 'RUSTFLAGS|CARGO' || true
+            exit 1
+          fi
 
   web-container:
     needs: foundations
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -133,9 +143,6 @@ jobs:
       - name: Header, manifest and offline checks against the container
         run: ICONFORGE_BASE_URL=http://127.0.0.1:8080 pnpm exec playwright test tests/pwa --workers=1 -g "served headers|manifest|offline"
       - name: Container vulnerability scan
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: iconforge-web:ci
-          severity: CRITICAL,HIGH
-          exit-code: '1'
-          ignore-unfixed: true
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.0 image \
+            --severity CRITICAL,HIGH --exit-code 1 --ignore-unfixed iconforge-web:ci

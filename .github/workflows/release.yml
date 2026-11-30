@@ -17,7 +17,7 @@ jobs:
 
   cli:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write   # npm provenance
@@ -44,7 +44,7 @@ jobs:
 
   image:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
@@ -71,13 +71,11 @@ jobs:
           tags: ${{ env.IMAGE }}:${{ github.ref_name }}
           sbom: true
           provenance: mode=max
-      - uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: ${{ env.IMAGE }}:${{ github.ref_name }}
-          severity: CRITICAL,HIGH
-          exit-code: '1'
-          ignore-unfixed: true
+      - name: Container vulnerability scan
         if: ${{ vars.RELEASE_PUBLISH != 'true' }}
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.0 image \
+            --severity CRITICAL,HIGH --exit-code 1 --ignore-unfixed "${IMAGE}:${GITHUB_REF_NAME}"
       - uses: sigstore/cosign-installer@v3
         if: ${{ vars.RELEASE_PUBLISH == 'true' }}
       - name: Sign the image by digest
@@ -86,7 +84,7 @@ jobs:
 
   release:
     needs: [cli, image]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:

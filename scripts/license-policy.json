@@ -7,7 +7,7 @@
   "devExceptions": [
     { "license": "MPL-2.0", "package": "^axe-core$", "reason": "Accessibility test engine; run in the test browser, never bundled. Unmodified, so MPL file-level terms are not triggered." },
     { "license": "MPL-2.0", "package": "^lightningcss(?:-[a-z0-9-]+)?$", "reason": "CSS transformer inside Vite/Angular build and Vitest (platform binary variants included); not shipped, unmodified." },
-    { "license": "BlueOak-1.0.0", "package": "^(?:chownr|glob|isexe|lru-cache|minimatch|minipass|minipass-flush|path-scurry|tar|yallist)$", "reason": "Permissive licence (no copyleft) used by build, schema-generation and npm tooling; not shipped." },
+    { "license": "BlueOak-1.0.0", "package": "^(?:@isaacs\/nonrecursive-glob-match|chownr|glob|isexe|lru-cache|minimatch|minipass|minipass-flush|path-scurry|tar|yallist)$", "reason": "Permissive licence (no copyleft) used by build, schema-generation and npm tooling; not shipped." },
     { "license": "Python-2.0", "package": "^argparse$", "reason": "Permissive PSF-style licence; js-yaml dependency of ESLint and Nx; not shipped." },
     { "license": "CC-BY-4.0", "package": "^caniuse-lite$", "reason": "Browser-support data table read by Browserslist at build time; attribution-only; not shipped." },
     { "license": "CC-BY-3.0", "package": "^spdx-exceptions$", "reason": "SPDX identifier data read by npm packaging tooling; attribution-only; not shipped." }

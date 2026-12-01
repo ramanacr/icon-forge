@@ -59,3 +59,4 @@ export function prepareSvgImportSync(originalSvg: Uint8Array, options: NodeImpor
 }
 
 export { uuidV7 };
+export { describeImportError, importFailure, importMessage, isImportFailure } from './messages.js';

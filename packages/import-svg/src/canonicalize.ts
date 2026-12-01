@@ -4,6 +4,7 @@ import colorName from 'color-name';
 import type { SvgElement } from './xml-reader.js';
 import { canonicalizePathData } from './path-data.js';
 import { atElement } from './xml-reader.js';
+import { namedError } from './errors.js';
 import { IDENTITY, multiply, paintedExtent, viewBoxMatrix } from './viewport.js';
 import { fillPath, intersectAll, invert, transformPath, unionAll, type ClipRegion } from './clip.js';
 import type { IGeometryEngine } from '@iconforge/geometry';
@@ -275,9 +276,11 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     // A symbol renders only through `use`; a nested `svg` establishes a new viewport.
     if (element.name === 'symbol' && !useSize) return null;
     const allowed = GEOMETRY[element.name];
-    if (!allowed) throw new TypeError('import.element-unsupported');
+    if (!allowed) throw namedError('import.element-unsupported', element.name);
     for (const attribute of Object.keys(element.attributes)) {
-      if (!COMMON.includes(attribute) && !allowed.includes(attribute)) throw new TypeError('import.attribute-unsupported');
+      if (!COMMON.includes(attribute) && !allowed.includes(attribute)) {
+        throw namedError('import.attribute-unsupported', element.name, attribute);
+      }
     }
     const style = styled(inherited, element.attributes, viewport.diagonal, options.tokenPaint);
     const matrix = transform(element.attributes.transform);
@@ -321,7 +324,9 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
       if (element.name === 'use-instance') {
         const target = element.children[0]!;
         const sized = element.attributes.width !== undefined || element.attributes.height !== undefined;
-        if (sized && target.name !== 'symbol' && target.name !== 'svg') throw new TypeError('import.attribute-unsupported');
+        if (sized && target.name !== 'symbol' && target.name !== 'svg') {
+          throw namedError('import.attribute-unsupported', 'use', element.attributes.width !== undefined ? 'width' : 'height');
+        }
         const placement: MatrixV1 = [1, 0, 0, 1,
           length(element.attributes.x, viewport.width), length(element.attributes.y, viewport.height)];
         base.transform = quantizeMatrix(multiply(base.transform ?? IDENTITY, placement));
@@ -385,7 +390,7 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
   };
   atElement(ast, () => {
     for (const attribute of Object.keys(ast.attributes)) {
-      if (!COMMON.includes(attribute) && !ROOT.includes(attribute)) throw new TypeError('import.attribute-unsupported');
+      if (!COMMON.includes(attribute) && !ROOT.includes(attribute)) throw namedError('import.attribute-unsupported', 'svg', attribute);
     }
     if (ast.attributes.transform !== undefined || ast.attributes.opacity !== undefined) {
       throw new TypeError('import.root-transform-unsupported');

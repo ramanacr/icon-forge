@@ -132,7 +132,7 @@ export class SvgEditor {
       if (sequence !== this.sequence) return;
       const code = error instanceof Error ? error.message : 'import.parse-failed';
       const position = error instanceof ImportError && error.line !== undefined ? { line: error.line, column: error.column ?? 1 } : {};
-      this.findings.set([{ code, text: sourceMessage(code), severity: 'error', ...position }]);
+      this.findings.set([{ code, text: sourceMessage(error), severity: 'error', ...position }]);
       this.state.set('invalid');
     }
   }

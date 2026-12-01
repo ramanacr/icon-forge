@@ -181,6 +181,20 @@ describe('import, export and migrate', () => {
     expect((await reopen(file)).project.icons).toHaveLength(3);
   });
 
+  it('explains an unsupported element by name, with a hint and position, never echoing values', async () => {
+    const { root, file } = await setup();
+    const gradient = join(root, 'gradient.svg');
+    await writeFile(gradient, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n<defs><linearGradient id="g"/></defs>'
+      + '<rect width="4" height="4" fill="url(#g)" data-note="s3cret"/></svg>');
+    const failed = await run(['import', file, '--svg', gradient, '--name', 'gradient', '--json']);
+    expect(failed.code).toBe(2);
+    const text = `${failed.stdout}${failed.stderr}`;
+    expect(text).toContain('<linearGradient> is a gradient: icons use flat colours');
+    expect(text).toContain('(line 2, column 7)');
+    expect(text).toContain('import.element-unsupported');
+    expect(text).not.toContain('s3cret');
+  });
+
   it('migrates to a new file atomically, never overwriting', async () => {
     const { root, file } = await setup();
     const out = join(root, 'new.iconproj');

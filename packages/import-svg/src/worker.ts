@@ -75,6 +75,7 @@ self.addEventListener('message', async (event: MessageEvent<{ kind?: string; sou
     }
   } catch (error) {
     const position = error instanceof ImportError && error.line !== undefined ? { line: error.line, column: error.column } : {};
-    self.postMessage({ ok: false, error: error instanceof Error ? error.message : 'import.parse-failed', ...position });
+    const detail = error instanceof ImportError && Object.keys(error.detail).length ? { detail: error.detail } : {};
+    self.postMessage({ ok: false, error: error instanceof Error ? error.message : 'import.parse-failed', ...position, ...detail });
   }
 });

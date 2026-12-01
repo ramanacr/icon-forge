@@ -1,5 +1,5 @@
 import { SaxesParser } from 'saxes';
-import { locateError, type SourcePosition } from './errors.js';
+import { locateError, namedError, type SourcePosition } from './errors.js';
 
 export interface SvgElement {
   name: string;
@@ -67,13 +67,13 @@ export function readSvgXml(source: string, requestedLimits: Partial<ImportLimits
   const openTag = (tag: Parameters<Parameters<typeof parser.on<'opentag'>>[1]>[0]): void => {
     if (++count > limits.elements) throw new TypeError('import.element-limit');
     if (stack.length >= limits.nesting) throw new TypeError('import.depth-limit');
-    if (tag.uri !== '' && tag.uri !== SVG_NS) throw new TypeError('import.namespace');
+    if (tag.uri !== '' && tag.uri !== SVG_NS) throw namedError('import.namespace', tag.name);
     const attributes: Record<string, string> = {};
     for (const attribute of Object.values(tag.attributes)) {
       if (attribute.uri === XMLNS_NS) continue;
-      if (attribute.name === '__proto__') throw new TypeError('import.attribute-unsupported');
+      if (attribute.name === '__proto__') throw namedError('import.attribute-unsupported', tag.name, attribute.name);
       if (attribute.uri !== '' && attribute.uri !== XLINK_NS && attribute.uri !== XML_NS) {
-        throw new TypeError('import.namespace');
+        throw namedError('import.namespace', tag.name, attribute.name);
       }
       if (attribute.name === 'd' && attribute.value.length > limits.pathDataChars) throw new TypeError('import.path-limit');
       attributes[attribute.name] = attribute.value;

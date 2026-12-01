@@ -1,3 +1,4 @@
+import { describeImportError } from '@iconforge/import-svg/messages';
 import type { IconV1, SceneNodeV1 } from '@iconforge/project-model';
 
 /** Why the live SVG editor cannot represent this icon without losing information, or null when it can. */
@@ -47,13 +48,7 @@ export function sourceOffset(text: string, line: number, column: number): number
   return Math.min(text.length, offset + Math.max(0, column - 1));
 }
 
-const MESSAGES: Record<string, string> = {
-  'import.attribute-unsupported': 'This attribute is not allowed in icons.',
-  'import.element-unsupported': 'This element is not allowed in icons.',
-  'import.viewbox-invalid': 'The root needs a valid viewBox such as "0 0 24 24".',
-  'import.url-unsupported': 'Links and external references are not allowed.',
-  'import.paint-unsupported': 'This colour or paint is not supported.',
-  'import.source-limit': 'The source is too large.',
-  'import.timeout': 'Parsing took too long.',
-};
-export function sourceMessage(code: string): string { return MESSAGES[code] ?? 'The source could not be imported.'; }
+/** Friendly text for a source failure: the shared import message table, naming the element or attribute. */
+export function sourceMessage(error: unknown): string {
+  return describeImportError(error, { position: false }) ?? 'The source could not be imported.';
+}

@@ -253,7 +253,7 @@ test('WU-27 live SVG editor validates in the importer worker and applies one und
   // Invalid edit: inline line/column diagnostic, nothing to apply, canvas untouched.
   const before = await page.locator('svg [data-node-id]').count();
   await source.fill(text.replace('<rect ', '<rect onclick="alert(1)" '));
-  await expect(page.locator('#svg-source-status')).toContainText('import.attribute-unsupported');
+  await expect(page.locator('#svg-source-status')).toContainText('The "onclick" event handler on <rect> is never imported. Remove it. (import.attribute-unsupported)');
   await expect(page.locator('#svg-source-status').getByRole('button', { name: /Line \d+, column \d+/ })).toBeVisible();
   await expect(source).toHaveAttribute('aria-invalid', 'true');
   await expect(apply).toBeDisabled();

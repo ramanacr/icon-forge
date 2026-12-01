@@ -1,3 +1,4 @@
+import { ImportError, locateError, namedError, type ImportItem } from './errors.js';
 import { atElement, elementPositions, readSvgXml, resolveImportLimits, type ImportLimits, type SvgElement } from './xml-reader.js';
 
 const elements = new Set(['svg', 'g', 'defs', 'symbol', 'use', 'clipPath', 'rect', 'circle', 'ellipse',
@@ -105,26 +106,39 @@ function checkTransform(value: string, maxCoordinate: number): void {
   if (!found || !/^[,\s]*$/.test(value.slice(end))) throw new TypeError('import.transform-invalid');
 }
 
-function validate(node: SvgElement, ids: Map<string, SvgElement>, limits: ImportLimits): void {
-  atElement(node, () => validateElement(node, ids, limits));
-  for (const child of node.children) validate(child, ids, limits);
+/** Unsupported elements and attributes are collected (in document order) so one failure reports them all. */
+const MAX_COLLECTED = 50;
+
+type Report = (error: ImportError) => void;
+
+function validate(node: SvgElement, ids: Map<string, SvgElement>, limits: ImportLimits, soft: ImportError[]): void {
+  const report: Report = error => { if (soft.length < MAX_COLLECTED) soft.push(locateError(error, elementPositions.get(node)) as ImportError); };
+  const descend = atElement(node, () => validateElement(node, ids, limits, report));
+  if (descend) for (const child of node.children) validate(child, ids, limits, soft);
 }
 
-function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits: ImportLimits): void {
-  if (reported[node.name]) throw new TypeError(reported[node.name]);
-  if (!elements.has(node.name)) throw new TypeError('import.element-unsupported');
+/** Validate one element; false when the element itself is unsupported, so its subtree is not walked (reported once). */
+function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits: ImportLimits, report: Report): boolean {
+  if (Object.hasOwn(reported, node.name)) { report(namedError(reported[node.name]!, node.name)); return false; }
+  if (!elements.has(node.name)) { report(namedError('import.element-unsupported', node.name)); return false; }
   if (node.attributes.style !== undefined) {
     const { style, ...presentation } = node.attributes;
     node.attributes = { ...presentation, ...inlineStyle(style) };
   }
   for (const [name, value] of Object.entries(node.attributes)) {
-    if (reported[name]) throw new TypeError(reported[name]);
-    if (name.toLowerCase().startsWith('on') || !attributes.has(name)) throw new TypeError('import.attribute-unsupported');
+    if (Object.hasOwn(reported, name)) { report(namedError(reported[name]!, node.name, name)); continue; }
+    if (name.toLowerCase().startsWith('on') || !attributes.has(name)) {
+      report(namedError('import.attribute-unsupported', node.name, name));
+      continue;
+    }
     if (name === 'data-if-id') {
       if (!hintPattern.test(value)) throw new TypeError('import.id-hint-invalid');
     } else if (name === 'clip-path') {
       if (!clipReference.test(value)) throw new TypeError('import.clip-reference-invalid');
-    } else if (/url\s*\(|javascript\s*:|data\s*:|@import/i.test(value)) throw new TypeError('import.url-unsupported');
+    } else if (/url\s*\(|javascript\s*:|data\s*:|@import/i.test(value)) {
+      report(namedError('import.url-unsupported', node.name, name));
+      continue;
+    }
     if (name === 'href' || name === 'xlink:href') {
       if (node.name !== 'use' || !/^#[^\s#]+$/.test(value)) throw new TypeError('import.reference-invalid');
     }
@@ -156,6 +170,18 @@ function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits:
       && node.attributes.href !== node.attributes['xlink:href'])) throw new TypeError('import.reference-invalid');
     if (node.children.length) throw new TypeError('import.use-children');
   }
+  return true;
+}
+
+function withItems(soft: readonly ImportError[]): ImportError {
+  const first = soft[0]!;
+  const items = soft.map((error): ImportItem => ({
+    code: error.message, kind: error.detail.attribute === undefined ? 'element' : 'attribute',
+    name: error.detail.attribute ?? error.detail.element ?? '',
+    ...(error.detail.attribute === undefined || error.detail.element === undefined ? {} : { element: error.detail.element }),
+    ...(error.line === undefined ? {} : { line: error.line }), ...(error.column === undefined ? {} : { column: error.column }),
+  }));
+  return new ImportError(first.message, first.line, first.column, { ...first.detail, items, total: soft.length });
 }
 
 function cloneWithPositions(node: SvgElement): SvgElement {
@@ -174,7 +200,10 @@ export function parseSvgAst(source: string, requestedLimits: Partial<ImportLimit
 /** Allowlist validation and `use` expansion for an already-read XML tree. */
 export function validateSvgAst(root: SvgElement, limits: ImportLimits): SvgElement {
   const ids = new Map<string, SvgElement>();
-  validate(root, ids, limits);
+  const soft: ImportError[] = [];
+  // A hard failure after an unsupported item would hide it; the unsupported item came first in the document.
+  try { validate(root, ids, limits, soft); } catch (error) { if (!soft.length) throw error; }
+  if (soft.length) throw withItems(soft);
   let expandedCount = 0;
   const expand = (node: SvgElement, chain: readonly string[], depth: number): SvgElement => {
     const expanded = atElement(node, () => expandElement(node, chain, depth));

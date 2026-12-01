@@ -112,6 +112,9 @@ describe('MCP server over stdio', () => {
     }
     expect((await call('import_svg', { path: 'project.iconproj' })).data.error.code).toBe('sandbox.extension');
     expect((await call('import_svg', { svg: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' })).isError).toBe(true);
+    const refused = await call('import_svg', { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><pattern id="p"/></svg>' });
+    expect(refused.data.error).toMatchObject({ code: 'import.element-unsupported' });
+    expect(refused.data.error.message).toMatch(/<pattern>.*flat colours.*single fill colour.*\(line 1, column \d+\)/);
 
     const compiled = await call('compile_profile', { profileName: 'web-svg', outDir: 'dist/svg' });
     expect(compiled.data).toMatchObject({ status: 'compiled', writtenTo: join('dist', 'svg') });

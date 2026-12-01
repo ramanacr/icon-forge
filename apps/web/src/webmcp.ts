@@ -1,5 +1,5 @@
 import { AutomationSession, registerWebMcpTools, type WebMcpRegistration } from '@iconforge/automation';
-import { prepareSvgImportInWorker } from '@iconforge/import-svg';
+import { importFailure, prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { uuidV7, type BrowserWorkspace } from './workspace.js';
 
 /**
@@ -20,7 +20,7 @@ export function startWebMcp(workspace: BrowserWorkspace): WebMcpRegistration {
   const session = new AutomationSession({ backend }, {}, {
     actor: 'webmcp', newId: uuidV7, now: () => Date.now(),
     prepareImport: async (bytes, options) => {
-      const prepared = await prepareSvgImportInWorker(bytes, options);
+      const prepared = await prepareSvgImportInWorker(bytes, options).catch((error: unknown) => { throw importFailure(error); });
       return { icon: prepared.icon, provenance: prepared.provenance, diagnostics: prepared.diagnostics, originalSvg: prepared.originalSvg };
     },
   }, { readOnly: () => !workspace.acceptsExternalCommands });

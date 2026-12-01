@@ -104,8 +104,19 @@ test('Phase 2 browser imports an SVG file, retains its original, and rejects uns
   await expect(page.getByText('SVG arcs were converted to cubic segments')).toBeVisible();
   await input.setInputFiles({ name: 'unsafe.svg', mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg viewBox="0 0 24 24"><script/></svg>') });
-  await expect(page.getByRole('alert')).toContainText('import.element-unsupported');
+  await expect(page.getByRole('alert')).toContainText('Scripts are never imported. Remove the <script> element.');
   await expect(page.getByRole('button', { name: 'unsafe' })).toHaveCount(0);
+  // A gradient is named, with a hint, a position and the other unsupported item, and never echoes attribute values.
+  await input.setInputFiles({ name: 'gradient.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n<defs><linearGradient id="g"><stop offset="0" stop-color="#c0ffee"/></linearGradient></defs>\n'
+    + '<rect width="20" height="20" fill="url(#g)"/></svg>') });
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('<linearGradient> is a gradient: icons use flat colours');
+  await expect(alert).toContainText('replace it with a single fill colour');
+  await expect(alert).toContainText('(line 2, column 7)');
+  await expect(alert).toContainText('Also unsupported: "fill" on <rect> (line 3)');
+  await expect(alert).not.toContainText('#c0ffee');
+  await expect(page.getByRole('button', { name: 'gradient' })).toHaveCount(0);
 });
 
 test('WU-12 browser flattens a simple clip path and rejects an unsupported clip atomically', async ({ page }) => {
@@ -124,7 +135,7 @@ test('WU-12 browser flattens a simple clip path and rejects an unsupported clip 
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><clipPath id="c"><rect width="12" height="24"/></clipPath>'
     + '<rect width="20" height="20" clip-path="url(#c)"/>'
     + '<circle cx="12" cy="12" r="6" fill="none" stroke="#000" clip-path="url(#c)"/></svg>') });
-  await expect(page.getByRole('alert')).toContainText('import.clip-unsupported');
+  await expect(page.getByRole('alert')).toContainText('This clip path is not supported');
   await expect(page.getByRole('button', { name: 'partial' })).toHaveCount(0);
   await page.getByRole('button', { name: 'clipped' }).click();
   await expect(page.locator('svg path[data-node-id]')).toHaveCount(1);
@@ -1776,11 +1787,13 @@ test('WU-14 import existing set creates a project from several SVG files', async
     { name: 'alpha.svg', mimeType: 'image/svg+xml', buffer: svg('<rect width="8" height="8"/>') },
     { name: 'beta.svg', mimeType: 'image/svg+xml', buffer: svg('<circle cx="12" cy="12" r="6"/>') },
     { name: 'broken.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg') },
+    { name: 'shiny.svg', mimeType: 'image/svg+xml', buffer: svg('<radialGradient id="g"/><rect width="8" height="8" fill="url(#g)"/>') },
   ]);
   await expect(page.getByRole('button', { name: 'alpha', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'beta', exact: true })).toBeVisible();
-  await expect(page.getByText('Imported 2 of 3 files')).toBeVisible();
+  await expect(page.getByText('Imported 2 of 4 files')).toBeVisible();
   await expect(page.getByText(/broken\.svg: skipped/)).toBeVisible();
+  await expect(page.getByText(/shiny\.svg: skipped \(<radialGradient> is a gradient: icons use flat colours/)).toBeVisible();
 });
 
 test('WU-14 capability matrix gives one-line reasons and no conversion', async ({ page }) => {

@@ -18,6 +18,7 @@ import type { CommandPalette } from './command-palette.js';
 import type { DockTabName } from './palette-registry.js';
 import type { RuleDiagnostic } from '@iconforge/rules';
 import { configuredProviders } from './ai-providers.js';
+import { describeImportError } from '@iconforge/import-svg/messages';
 
 @Component({
   selector: 'iconforge-root',
@@ -771,7 +772,9 @@ export class App implements OnInit, OnDestroy {
     if (this.workspace) void this.workspace.close();
   }
 
-  private message(error: unknown): string { return error instanceof Error ? error.message : String(error); }
+  private message(error: unknown): string {
+    return describeImportError(error) ?? (error instanceof Error ? error.message : String(error));
+  }
 
   private refresh(): void {
     const project = this.workspace.project;

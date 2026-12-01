@@ -68,7 +68,7 @@ function urlUnsupported(detail: ImportDetail): string {
   if (attribute === 'fill' || attribute === 'stroke') {
     return `The "${attribute}" attribute${where} points to a gradient, pattern or other resource; ${FLAT_COLOUR}.`;
   }
-  return `${attribute ? `The "${attribute}" attribute${where}` : 'This attribute'} refers to another resource (url(), javascript: or data:), which is never imported. Remove the reference.`;
+  return `${attribute ? `The "${attribute}" attribute${where}` : 'This attribute'} refers to another resource (a url(), script or data link), which is never imported. Remove the reference.`;
 }
 
 function maskOrFilter(kind: 'mask' | 'filter'): (detail: ImportDetail) => string {

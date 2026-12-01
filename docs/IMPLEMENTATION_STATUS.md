@@ -1,5 +1,13 @@
 # Implementation status
 
+## Current state (summary)
+
+All roadmap work units (WU-01 to WU-41, see [REMAINING_WORK_PLAN.md](REMAINING_WORK_PLAN.md)) are implemented: Beginner and Expert editor, set-wide rules and fixes, hardened SVG import, SVG, sprite, PNG, ICO and icon-font export, recipes and AI proposal gateway, CLI, MCP server, experimental WebMCP flag, PWA with offline support, and the web container. CI on GitHub Actions is green. User-facing documentation is in [README.md](../README.md), [USER_GUIDE.md](USER_GUIDE.md), [CLI_AND_MCP.md](CLI_AND_MCP.md) and [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md).
+
+Remaining items need people, hardware or credentials and are deferrals, not open work units: native file picker on Windows 11 (B-04); moderated usability study (5 of 6 participants, median at most 15 minutes); performance timings on reference hardware; manual assistive-technology audit and human penetration test; release signing and publishing (workflow exists, needs a tag, `NPM_TOKEN` and `RELEASE_PUBLISH=true`). See [BLOCKERS.md](BLOCKERS.md).
+
+The chronological record follows. Early sections describe the state at the time they were written (for example "Phase 0 is in progress").
+
 Phase 0 is in progress. At the user's direction, Phase 1 independent work has started before the formal S-01 through S-06 gate closes. The v4 engineering package remains the design authority; the Phase 1 exit status is stated in the next paragraph.
 
 **Phase 1 exit (ROADMAP: M1, "edit representative icons with reliable undo/redo; CLI and browser SVG outputs byte-identical"; deliverables: vector core, IndexedDB journal and Web Lock single-writer, minimal SVG compiler with golden test, CLI `compile`): met, aside from environment deferrals.** Reliable undo/redo, autosave/journal replay, single-writer locking and the CLI are covered by the Chromium E2E suite; CLI/browser byte parity is now gated by the WU-09 golden sets in Node, Chromium, Firefox and WebKit plus browser-built `compile --check`, and WU-11 re-parses every emitted SVG/sprite through the importer. Remaining deferrals are environmental only: the real Windows 11 file-picker check for S-06 (B-04) and the remote CI run of S-01/parity; neither is reproducible in this Linux container.

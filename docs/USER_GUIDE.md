@@ -1,0 +1,176 @@
+# User Guide
+
+IconForge runs in your browser. Projects are stored locally (IndexedDB) and can be saved as `.iconproj` files. Nothing is sent to a server. Supported browsers: current Chromium-based browsers, Firefox and Safari (WebKit). Phone-sized touch screens show a preview-only state.
+
+Contents: [Start a project](#start-a-project) · [Modes](#beginner-and-expert-modes) · [Starter library](#starter-library) · [Shapes](#drawing-shapes) · [Import SVG](#import-svg) · [Style and Make Consistent](#style-and-make-consistent) · [Validation](#validation-and-fixes) · [Components and variants](#components-and-variants) · [Boolean and Outline stroke](#boolean-and-outline-stroke) · [SVG source editor](#svg-source-editor) · [Recipes and AI proposals](#recipes-and-ai-proposals) · [Font Lab](#font-lab) · [Export](#export) · [Saving](#saving-and-recovery) · [Offline](#offline-and-install) · [Shortcuts](#keyboard-shortcuts)
+
+## Start a project
+
+With no project open (or via the **Projects** button) the home screen asks "What do you want to make?".
+
+1. Choose the visual language for the set: **Icon grid size** (16, 24 or 32 square; 24 is the default), **Starting style** (Outline, Filled or Duotone), **Starting stroke weight** (default 1.75) and **Starting roundness** (default 2).
+2. Pick a start:
+   - **Pick & modify** creates the project and opens the starter picker.
+   - **Build from shapes** creates the project with a blank icon.
+   - **Import existing set** takes several SVG files (up to 500 at once) and imports each one.
+   - **Open a saved .iconproj** opens a file you saved earlier.
+   - **Describe** is disabled: no AI provider is built in. Expert mode's Recipe tab can take pasted proposals (see [below](#recipes-and-ai-proposals)).
+3. Under **Your projects** the list of projects stored in this browser profile lets you reopen one. The list is local to this browser; to share, [export or save a file](#saving-and-recovery).
+
+Rename the project and change the set padding (safe area) in the inspector.
+
+## Beginner and Expert modes
+
+- **Beginner** (default): starters, basic shapes, size and style controls, set overview, Make Consistent, export. Every disabled control shows a one-line reason, and where one exists, the Expert alternative. For example Weight is enabled only for stroked shapes and Roundness only for rectangles. Beginner does not convert between outline and filled, because they are different geometry.
+- **Expert**: switch with the **Expert mode** button or Alt+Shift+E. Adds the Expert inspector (exact geometry), path editing, Boolean, Outline stroke, and a dock with the tabs **SVG, Paths, Components, Variants, Font, Preview, Validation, Recipe**. Expert code loads only when needed, so Beginner stays light.
+
+## Starter library
+
+**Pick starter** (sidebar) opens a searchable picker with a category filter and paging. The library has 448 original, MIT-licensed icons in 14 categories. Choosing one adds it to the project with its source and licence recorded as provenance. Starters follow the project's grid.
+
+## Drawing shapes
+
+Add shapes from the toolbar or the [command palette](#keyboard-shortcuts): rectangle, rounded rectangle (uses the set corner radius), ellipse, outlined rectangle and ellipse (stroked), line, polygon, polyline, and path (Expert only).
+
+- Click a layer or the canvas to select; Shift-click for multiple. Drag to move (whole-unit snapping).
+- With a layer focused, the arrow keys move it one icon unit; Delete or Backspace removes it. You can also type an exact X/Y in the inspector.
+- Group selection (Ctrl/Cmd+G) and Ungroup (Ctrl/Cmd+Shift+G); Align and Distribute; Flip horizontal and vertical; Hide/Show and Lock/Unlock per layer.
+- Fill colour, stroke weight, roundness and icon name are edited in the inspector. Icon names are normalised to slugs and must be unique.
+- Icon semantics: mark an icon decorative or informative. Informative labels become the SVG `<title>`; decorative exports are `aria-hidden`.
+- Toggle **Show grid / Hide grid** for grid and safe-area guides (guides never change the export). **Preview sizes** shows the icon at 16, 20, 24 and 32 px on light and dark surfaces in button, navigation and toolbar contexts.
+- **Set overview** shows every icon in a searchable grid with live warnings (24 icons per page); opening a card returns to the editor.
+- Undo and redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) cover every edit.
+
+## Import SVG
+
+Use **Import SVG** in the sidebar (one file), or **Import existing set** on the home screen (several files). Imports run in a worker through a hardened parser. The original bytes are kept with the project and a provenance record stores the source hash and any licence you know.
+
+**What is supported:** paths, basic shapes, groups, `use`/`symbol` references within the file, flat fills and strokes, simple transforms, and simple `clipPath` children (flattened by Boolean intersection, reported as `import.clip-flattened`).
+
+**Limits:**
+
+| Limit | Value |
+| --- | --- |
+| File size | 2 MB |
+| Elements | 5,000 |
+| Path data per attribute | 200,000 characters |
+| Nesting depth | 32 |
+| Coordinate magnitude | 1,000,000 |
+| `use` depth / expanded nodes | 8 / 2,000 |
+| Parse time | 2 s (worker is terminated on overrun) |
+
+**Rejected with a message that names the construct and a fix:** scripts and `on*` handlers, `foreignObject`, embedded or linked images, external references and `javascript:`/`data:` URLs, DOCTYPE and entities, style sheets and `class`, text, gradients and patterns, filters, masks, animation, links, markers, `<title>`/`<desc>`/`<metadata>`, and stroked, `objectBoundingBox`, nested or non-shape clip paths. Over-limit input fails with an `import.*` code such as `import.source-limit`. A rejected file changes nothing. In a multi-file import each failure is listed and the others still import (the summary reads "Imported N of M files").
+
+**Canvas fitting.** If the SVG's viewBox is not already your grid, art is scaled uniformly to the largest size that fits the grid, centred, with stroke widths scaled too. If painted art (including stroke) would still cross the safe area, the scale is reduced to keep it inside. You see `import.canvas-fitted` (info; a warning when the safe-area reduction applied). The original SVG is stored untouched. An icon whose canvas does not match the set grid (older projects, edited viewBox) shows a "Canvas mismatch" note; re-import to fit it.
+
+## Style and Make Consistent
+
+The **set style** (style, stroke weight, set padding, corner radius) lives in the project's design system and is edited in the inspector.
+
+**Make consistent** (sidebar button; label shows the number of selected icons, else it covers the whole set) applies the set's stroke, corner and paint policies to many icons:
+
+1. Select icons in the overview (optional), click **Make consistent**.
+2. A **dry-run preview** shows per-icon before/after values (width, cap, join, miter limit) and canonical SVG thumbnails. Icons with variants or component instances are identified.
+3. Apply from the current preview. The batch is one journalled command and one undo step. A stale preview cannot be applied.
+
+## Validation and fixes
+
+Rules (each has a severity you can override per set and per icon):
+
+| Rule | Checks |
+| --- | --- |
+| `rule.stroke-width-mismatch` | Stroke width equals the set value |
+| `rule.stroke-cap-mismatch`, `rule.stroke-join-mismatch`, `rule.stroke-miter-limit-mismatch` | Stroke cap, join and miter limit |
+| `rule.safe-area` | Visible content inside the safe area (stroke expansion not included) |
+| `rule.grid-alignment` | Anchor points and edges on the grid (uses the icon's own canvas when it mismatches the set) |
+| `rule.corner-radius-mismatch` | Rounded rectangles use the set corner radius |
+| `rule.default-paint-token` | Fills and strokes use the set default colour token |
+| `rule.naming-pattern`, `rule.duplicate-name` | Names and aliases follow the set naming pattern; every name and alias is unique |
+| `rule.open-path-fill` | Filled open paths |
+
+Open the **Validation** dock tab (Expert, Alt+Shift+V). Selecting a finding jumps to its layer. **Fix** applies the mechanical fix for stroke findings on directly editable nodes as one undoable command; findings without a safe automatic fix say why. Fixes are recomputed from the current state, so stale or altered diagnostics are rejected. The same checks run in the [CLI](CLI_AND_MCP.md#validate).
+
+## Components and variants
+
+Expert mode, **Components** and **Variants** dock tabs.
+
+- **Components**: *Create from selection* makes a reusable component. *Add parameter* declares number or boolean parameters (with defaults and ranges); *Bind* ties a parameter to a node's stroke width, radius or visibility. *Insert instance* places an instance; *Apply arguments* sets its values. Rename, edit details or *Remove component* (destructive, confirmed).
+- **Variants**: *Add variant* creates a named variant with style, size and state dimensions and node overrides. *Reset to base* clears overrides. Variants export as their own files, sprite symbols and font glyphs (`icon-variant`).
+
+## Boolean and Outline stroke
+
+Expert inspector buttons (also in the palette):
+
+- **Boolean** Union, Subtract, Intersect, Exclude: select two or more unlocked top-level layers that are closed, unstroked shapes. If a layer is stroked or open, run Outline stroke or close the path first. The result is one undoable command; an invalid result is not applied.
+- **Outline stroke** converts selected stroked, undashed layers into filled geometry using the Rust/WASM outliner (curve-preserving; dashed strokes are not supported yet and say so).
+
+## SVG source editor
+
+**SVG** dock tab (Expert, also via the palette). Edit the icon's SVG text directly. After 300 ms idle the text is parsed by the same importer as files; problems appear as findings with line and column links. Nothing can be applied while there are errors. **Apply to icon** commits one undoable change; **Revert to icon** reloads the current icon (needed if the icon changed elsewhere). `data-if-id` attributes keep layer identity across edits and are never exported. Source is limited to 256 KiB.
+
+## Recipes and AI proposals
+
+**Recipe** dock tab. A recipe is a declarative JSON document: a canvas, named parameters (number with min/max, or boolean), nodes (`rect`, `document`, `circle`, `ellipse`, `line`, `polyline`, `regularPolygon`, `arc`, `medicalCross`, `component`) that may reference `$parameters`, and paint. Nothing in it executes.
+
+- Edit the JSON; validity and a live preview show as you type. Change parameters with the generated fields; only geometry using them regenerates.
+- **Create icon from recipe** makes a new icon; **Update this icon** re-evaluates a recipe-made icon; **Revert edits** discards changes.
+- **AI proposal**: paste proposal text (JSON only, up to 64 KiB) and choose **Review proposal**. The text is schema-checked and evaluated before any preview exists. You see a diff of changes (a proposal that modifies an icon must keep its canvas size and may use only components the project has). **Apply proposal** applies it as an `ai-proposal` command (one undo step); **Discard proposal** drops it.
+- **Ask a provider** appears only when the app is opened with the flag `?ai=1` (or `localStorage` key `iconforge:flag:ai` = `1`) *and* a host page has registered providers on `globalThis.iconforgeProposalProviders`. IconForge bundles no provider, endpoint or key. Your request (up to 1,000 characters) is shown before anything is sent.
+
+## Font Lab
+
+**Font** dock tab (Expert). Turns the icon set into a font; each icon and each variant is a glyph.
+
+- **Font settings**: family name, CSS class prefix, units per em (1000, 1024 or 2048), first private-use codepoint (hex, default E000), ligatures, merge layers, and the flavours to build (OTF, TTF, WOFF2). Save font settings stores them in an export profile.
+- **Glyphs** table: glyph name, codepoint (blank = auto), ligature text, advance width, left bearing, per-row save. **Assign codepoints** persists the auto-assigned values. Conflicts (duplicates, non-private-use values, bad names) are flagged exactly as the compiler would reject them.
+- **Diagnostics** list font problems. **Build preview font** compiles in a worker and shows each source icon next to its font glyph with test text rendered in the built font. **Run verification** compares rasterised glyphs against the SVG source at 48 px (gate: IoU at least 0.98).
+
+## Export
+
+**Export…** (header, or Ctrl/Cmd+K then "Export icons…") opens a wizard. Pick a target:
+
+| Target | Output (ZIP unless noted) |
+| --- | --- |
+| SVG files | One clean SVG per icon |
+| SVG sprite | `sprite.svg` with sorted `<symbol>` entries and a usage page |
+| Project file | The editable project as `.iconproj` (size shown is an upper bound) |
+| PNG images | Transparent bitmaps at chosen sizes (16, 24, 32, 48, 64, 96, 128, 192, 256, 512; default 16, 32, 48, 64, 128, 256); theme and padding 0 to 40 percent |
+| ICO | Multi-size ICO per icon (16, 24, 32, 48, 64, 128, 256; default 16, 32, 48, 256) |
+| Icon font | OTF/TTF/WOFF2, CSS and demo page; settings come from Font Lab |
+
+Advanced options include SVG precision (0 to 3 decimals; default 3) and sprite ID prefix (default `if-`). The wizard lists every file with sizes, warnings (such as unknown licences) and a licence summary. `LICENSES.txt`, `ATTRIBUTIONS.md` and `manifest.json` are included. If compilation fails, nothing is offered for download, so you never get a partial package. If the raster engine cannot load, PNG and ICO are disabled with a reason; editing and other exports still work. Browser output is byte-identical to the [CLI's](CLI_AND_MCP.md#compile-alias-export).
+
+The sidebar also has quick **Export SVG** and **Download sprite** buttons for the active icon and the set.
+
+## Saving and recovery
+
+- Every committed command is saved to the browser journal automatically. The header chip shows exactly one of: **Saved to file**, **Saved in browser only**, **Saving…**, **Read-only (open in another tab)**, plus the failure states **Save failed** and **Recovery needed**.
+- **Save to file** (Ctrl/Cmd+S) writes a `.iconproj`. Browsers with a native file picker reuse the chosen file for the session; others download. A reminder appears after 30 minutes of browser-only changes. Because browser storage can be cleared, save a file for anything that matters. If persistent storage is denied you see a warning with a Save to file button.
+- **Open a saved .iconproj** restores a project (also into a fresh browser profile). Older files are migrated; files from a newer major or unsupported version open read-only.
+- **Another tab** opens read-only; **Take over editing** moves the writer lock.
+- **Crash recovery**: after an unclean exit the next load shows "Recovered N changes" with an inspectable list; Dismiss when done. A damaged journal tail offers **Recover valid edits**. A damaged checkpoint opens a read-only reconstruction; **Download recovery data** saves the raw stored row as JSON and **Recover as copy** creates a separate editable project (new history).
+- Project files are limited to 16 MiB of project JSON and are checked on open against size, ratio and path rules (zip-bomb and path-traversal protections).
+
+## Offline and install
+
+IconForge is a PWA. After the first load it works offline, and your browser can install it (manifest name "IconForge"). When a new version is ready you see "A new version of IconForge is ready" with **Reload now** or **Later**; if you have unsaved browser-only work, save a file first. Offline needs a secure context (HTTPS or `localhost`).
+
+## Keyboard shortcuts
+
+Open the **command palette** with **Ctrl/Cmd+K** or the **Commands** button. Type to search, Arrow Up/Down to move, Enter to run, Escape to close. Commands that cannot run now stay listed with the reason.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl/Cmd+K | Command palette |
+| Ctrl/Cmd+S | Save project to file |
+| Ctrl/Cmd+Z | Undo |
+| Ctrl/Cmd+Shift+Z | Redo |
+| Ctrl/Cmd+G | Group selection |
+| Ctrl/Cmd+Shift+G | Ungroup selection |
+| Alt+Shift+E | Toggle Expert mode (Option on macOS) |
+| Alt+Shift+V | Open Validation dock |
+| Arrow keys on a focused layer | Move one unit |
+| Delete / Backspace on a focused layer | Remove layer |
+| Shift-click | Add to selection |
+
+Palette-only commands include adding each shape, Align/Distribute, Flip, Boolean operations, Outline stroke, grid and size preview toggles, Make consistent, Export, and "Go to icon <name>".

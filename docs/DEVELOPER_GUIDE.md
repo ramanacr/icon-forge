@@ -1,0 +1,170 @@
+# Developer Guide
+
+Design authority: [`icon-platform-engineering/`](../icon-platform-engineering/) (PRD, specs, ADRs, security, UX). Do not rewrite it to match the code; progress and decisions are recorded in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [BLOCKERS.md](BLOCKERS.md) and [adr/](adr/README.md).
+
+## Setup
+
+Prerequisites: Node 24 (`engines` is `>=24 <25`) and pnpm 11.19.0 (`packageManager`). Rust 1.99.0 with the `wasm32-unknown-unknown` target, `rustfmt`, `wasm-pack` 0.15.0 and `wasm-bindgen-cli` 0.2.105 are needed only to rebuild the outline WASM.
+
+```bash
+export PATH=/opt/node24/bin:$PATH      # if Node 24 lives there
+pnpm install --frozen-lockfile
+pnpm --filter @iconforge/web start     # ng serve web --host 127.0.0.1 (port 4200)
+pnpm --filter @iconforge/web build     # ng build web -> dist/web/browser
+pnpm --filter @iconforge/cli build     # apps/cli/dist/iconforge.mjs
+```
+
+Browsers for Playwright: `pnpm exec playwright install --with-deps chromium firefox webkit` (Playwright is pinned to 1.55.1). If you keep a separate browser cache, set `PLAYWRIGHT_BROWSERS_PATH`; `ICONFORGE_CHROMIUM_EXECUTABLE` points Chromium projects at another build (a fallback only; a newer Chromium can cause false raster failures).
+
+## Root scripts
+
+| Script | What it does |
+| --- | --- |
+| `pnpm test` | `vitest run` (unit, property, fuzz, conformance, timezone) |
+| `pnpm test:parity` | `playwright test --grep-invert @perf` on Chromium, Firefox, WebKit |
+| `pnpm test:perf` | `playwright test --grep @perf --workers=1` (budget timings) |
+| `pnpm test:devserver` | Starts `ng serve` and checks the app loads (no Vite error overlay) |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm lint:boundaries` | Builds the Nx graph, then ESLint over `packages/**` and `apps/**` (module boundaries, deterministic-math rule) |
+| `pnpm schema:generate` / `schema:check` | Regenerate / verify generated JSON Schemas and validators |
+| `pnpm budget:web` | Compressed-size budgets over the built app (`scripts/check-web-budgets.mjs`) |
+| `pnpm licenses:prod` / `licenses:all` | Licence gate for the production tree / the full tree |
+| `pnpm sbom:prod` | CycloneDX SBOM of production dependencies to `iconforge.cdx.json` |
+
+Package scripts: `@iconforge/web` has `build` and `start`; `@iconforge/cli` has `build`. Nx (`pnpm nx`) provides project tags and the graph used by the boundary lint.
+
+## Architecture
+
+### Layers and boundaries
+
+Simplified dependency picture (the authoritative rules are the `depConstraints` in `eslint.config.mjs`):
+
+```text
+apps/web (Angular) ─┐                         apps/cli (CLI + MCP) ─┐
+                    ├─ application ─ commands ─ project-model       ├─ automation ─ application
+editor-core ────────┘        │            └── geometry, rules      └─ compiler-core, import-svg, ...
+persistence (IndexedDB, .iconproj)   compiler-core ─ export-svg / export-raster / export-ico / export-font
+```
+
+- `project-model`: schema types, canonical JSON, quantization (0.001), migrations, deterministic trigonometry. Depends on nothing.
+- `commands`: the typed command catalogue (`src/project.ts`, type `CommandEnvelopeV1`), reversible patches and validation.
+- `application`: `ProjectDispatcher` (journal, undo/redo, transactions, confirmation policy) and the pure query layer (`@iconforge/application/queries`, a separate entry so the UI bundle does not pull the command schema).
+- `rules`: validation rules and fix proposals. `geometry` is the engine interface; `geometry-paper` is the Paper.js adapter (lazy chunk, used in workers). `outline`/`outline-wasm` wrap the Rust stroker.
+- `import-svg`: hardened importer (XML reader, allowlisted AST, canonicaliser, canvas fitting, worker entry points). `recipes`: recipe schema, evaluator and proposal gateway.
+- `compiler-core` composes the exporters (`export-svg`, `export-raster` with resvg WASM, `export-ico`, `export-font`) into profile builds with manifests and ZIP packaging. `automation` implements the tool session shared by CLI, MCP and WebMCP, plus SARIF.
+- `persistence`: Dexie repository, Web Lock single-writer, `.iconproj` archive encode/open with zip-bomb and path checks.
+- Allowed dependencies are declared per `layer:*` tag in `eslint.config.mjs` and tags in each `project.json`; `pnpm lint:boundaries` fails on a forbidden import.
+
+### Command and journal model
+
+Every state change is a `CommandEnvelopeV1` (`commandVersion`, `commandId`, `projectId`, `type`, `payload`, `expectedRevision`, `issuedAt`, `actor`, optional `dryRun` and `confirmsDryRun`). The dispatcher validates, applies a pure patch, bumps the revision and journals a checksummed entry (IndexedDB in the browser; the CLI saves the archive). Undo/redo replays inverse patches. Multi-command transactions journal one entry per command (later ones `joinsPrevious`) and form one undo step. Actors `cli`, `mcp`, `webmcp` and `ai-proposal` need a confirmed dry run (within 10 minutes, same payload and revision) for batch/destructive commands. The UI, CLI, MCP and recipes all go through this path; the UI never mutates the document directly.
+
+### Determinism rules
+
+Output must be byte-identical across Node, Chromium, Firefox and WebKit and across time zones.
+
+- Numbers are quantized to 0.001 on the way into the model; canonical JSON has a fixed key order.
+- No transcendental `Math` (`sin`, `cos`, `tan`, `atan2`, `pow`, `exp`, `log`, `cbrt`, `hypot`, ...) in `compiler-*`, `rules`, `export-*` or `recipes`: ESLint `no-restricted-properties` fails the build. Use `project-model`'s `deterministic-math` (IEEE `+ - * /` and `Math.sqrt` only). Recipes also ban `eval`, `new Function` and implied eval; they are declarative.
+- ZIP output uses fixed timestamps (a TZ-sensitivity bug was fixed); `tests/portability/timezone.test.ts` re-runs the archive and compiler golden suites under `Asia/Kolkata`, `America/Los_Angeles` and `Pacific/Auckland`.
+- Golden fixtures live in `tests/fixtures/compiler` and `tests/raster`; raster and font output are compared against pinned hashes.
+- Pinned WASM (`OUTLINE_WASM_SHA256`, `WOFF2_WASM_SHA256`, resvg) is hash-checked before use.
+
+### Workers
+
+Heavy or untrusted work runs off the main thread, created through the `Worker` shim in `@iconforge/trusted-worker` (policy `iconforge-preview`): `compiler.worker` (exports, raster, font), `outline.worker`, `boolean.worker`, `batch-preview.worker`, `validate-set.worker`, and the import worker (one-shot, 2 s timeout). The service worker URL is minted through the same policy.
+
+### CSP and Trusted Types
+
+Headers are defined once in `deploy/web/headers.mjs`: `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `require-trusted-types-for 'script'`, `trusted-types angular angular#bundler iconforge-preview` (no `default` policy), plus COOP/CORP same-origin, nosniff, no-referrer, a restrictive Permissions-Policy and HSTS. `tests/deploy/headers.test.ts` checks equality with the normative block in `icon-platform-engineering/security/SECURITY_AND_LICENSING.md`. `tests/security/sinks.test.ts` forbids `innerHTML`, `eval`, `DOMParser`, string timers, remote origins and similar sinks anywhere in product code. Imported SVG is never inserted into the live DOM.
+
+## Testing
+
+- **Vitest** (`pnpm test`): colocated `*.test.ts` plus `tests/**/*.test.ts` (fixtures, licences, security fuzz, timezone, deploy headers). A global setup builds the CLI bundle once per run (`ICONFORGE_TEST_BUNDLE`). Run one file: `pnpm exec vitest run packages/rules`.
+- **Playwright** (`*.pw.ts` under `tests/`): `pnpm test:parity` runs every spec on Chromium, Firefox and WebKit with the production build (build the CLI and web app first; the config builds a missing or stale CLI bundle itself). Service workers are blocked except in `tests/pwa`. One project: `pnpm exec playwright test tests/web --project=firefox`. Specs include editor flows, a11y sweeps with axe-core (WCAG 2.2 AA), import corpus, font and raster goldens, durability, archive safety, PWA/offline, and WebMCP.
+- **Performance** (`@perf` tests, `tests/performance`): budgets from `BROWSER_AND_PERFORMANCE_BUDGETS` (for example cold shell 2.5 s, command apply+undo 50 ms, validate 500 icons 2 s, compile 100 icons 2 s, outline 15 ms, font of 200 icons 3 s) are gated at value plus 10 percent in Chromium only; Firefox and WebKit run them as smoke checks. Run with one worker and nothing else running; they never share a runner with the functional suite. `coverage.test.ts` fails if a budget row loses its check.
+- **Dev-server smoke** (`pnpm test:devserver`): `ng serve` must load with no Vite error overlay.
+- **Rust**: `cargo test --locked --manifest-path packages/outline-wasm/Cargo.toml` and `cargo fmt ... --check`.
+- Web size budgets: `pnpm budget:web` (after building). Gzip limits include: initial JS shell 500 KiB, CSS 60 KiB, editor lazy JS 350 KiB, compiler worker 100 KiB, Paper.js adapter 120 KiB, outline worker plus WASM 250 KiB, font compiler plus WOFF2 WASM 700 KiB, resvg WASM 1536 KiB, SVG source editor 40 KiB, command palette 24 KiB, WebMCP adapter 30 KiB, service worker 30 KiB.
+
+## CI
+
+`.github/workflows/ci.yml` runs on push, pull request and as a reusable workflow (called by the release workflow).
+
+| Job | What it checks |
+| --- | --- |
+| `foundations` | `licenses:prod`, `licenses:all`, SBOM, `pnpm audit`, OSV scan, secret scan of the tree and history, `schema:check`, nginx.conf generated from the single source, `typecheck`, `lint:boundaries` plus a probe proving forbidden imports and `Math.pow` fail, CLI build, `pnpm test` |
+| `parity` | Browsers installed, CLI and web built, `budget:web`, Playwright without `@perf` on three engines |
+| `devserver` | `pnpm test:devserver` |
+| `perf` | `@perf` tests, enforced on Chromium, smoke on Firefox and WebKit |
+| `outline` | Rust fmt and tests, rebuild of the WASM with `build-wasm.sh`, committed `pkg/` must equal the rebuild |
+| `web-container` | Docker build, read-only/non-root/cap-dropped run, header, manifest and offline checks against the container on all engines, Trivy scan (CRITICAL/HIGH) |
+
+`parity`, `devserver`, `perf` and `web-container` need `foundations`. All jobs must be green before merging.
+
+## WASM rebuild
+
+`packages/outline-wasm` holds the Rust stroker; its built `pkg/` is committed and must be reproducible.
+
+```bash
+rustup toolchain install 1.99.0 --profile minimal --target wasm32-unknown-unknown -c rustfmt
+cargo install wasm-pack --version 0.15.0 --locked
+cargo install wasm-bindgen-cli --version 0.2.105 --locked    # build from source: the prebuilt CLI writes a different producers section
+cargo test --locked --manifest-path packages/outline-wasm/Cargo.toml
+packages/outline-wasm/build-wasm.sh                          # wasm-pack build --target web --release --out-dir pkg
+```
+
+The script remaps machine-specific paths for reproducibility. Commit the updated `pkg/`, then update `OUTLINE_WASM_SHA256` in `packages/outline/src/index.ts`. CI fails if the committed `pkg/` differs from the rebuild.
+
+## Schema generation
+
+JSON Schemas and standalone validators are generated from TypeScript types (`ts-json-schema-generator` plus `ajv`):
+
+| Source | Generator |
+| --- | --- |
+| Project model | `packages/project-model/generate-schema.mjs` |
+| Command envelope | `packages/commands/generate-schema.mjs` |
+| Automation tool inputs | `packages/automation/generate-validators.mjs` |
+| Recipes | `packages/recipes/generate-schema.mjs` |
+
+After changing a type, run `pnpm schema:generate` and commit the results; `pnpm schema:check` (CI) fails on drift.
+
+## Licence policy
+
+`scripts/license-policy.json` is the single source. Allowed: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0. `pnpm licenses:prod` checks shipped dependencies (the only exception is the unmodified resvg WASM, MPL-2.0). `pnpm licenses:all` checks the full tree against a reasoned dev-tool exception list (see [adr/WU-38-dev-tree-licences.md](adr/WU-38-dev-tree-licences.md)); a new package under another licence fails CI until listed with a reason. Bundled starter icons are first-party MIT (`apps/web/src/STARTER_ASSETS.md`; regenerate with `node scripts/generate-starter-library.mjs`).
+
+## Extending
+
+**Add a rule.** In `packages/rules/src/index.ts` define a `RuleDefinition` (`code` starting `rule.`, `defaultSeverity`, `description`, `check(project, icon)` returning findings, optionally a fix proposal that yields a `node.update`) and add it to `RULES`. Rules must be pure and deterministic (no transcendental `Math`). Add tests in `index.test.ts`; the CLI, MCP, set overview and Validation dock pick it up through `RULE_CODES`. A fix that applies through `rule.applyFix` must be recomputed from current state.
+
+**Add a command.** Add the payload type and union member in `packages/commands/src/project.ts` (`CommandEnvelopeV1`), implement the reversible handler (`node-ops.ts`, `path-edit.ts`, `recipe-ops.ts` or a new module), add validation, run `pnpm schema:generate`, and test apply, undo, redo and journal replay. Decide whether it needs the confirmation policy (batch/destructive commands for non-UI actors, in `packages/application`). Expose it in the UI through a workspace method and, if useful, a palette entry in `apps/web/src/palette-registry.ts`.
+
+**Add an export profile or target.** Define the profile type in `project-model` (and its schema), write the compiler in `packages/compiler-core/src/<target>-profile.ts` returning a `ProfileBuild` (artifacts plus manifest, sorted, deterministic), dispatch it in `compile.ts` (or the async font path), add golden fixtures under `tests/fixtures/compiler`, a CLI test, and a card in `apps/web/src/export-cards.ts` / wizard. Check byte parity between Node and the browser in `tests/parity`.
+
+**Add an MCP tool.** Add a definition to `TOOLS` in `packages/automation/src/tools.ts` (static description, JSON Schema, annotations, `mutating` flag), implement it in `session.ts`, run `pnpm schema:generate`, and add tests. CLI MCP and WebMCP share it.
+
+## Deployment
+
+`deploy/web` builds the container and the header single source:
+
+- `headers.mjs`: CSP, security headers, cache policy (hashed assets `immutable`; `index.html`, service worker files and manifest `no-cache`), MIME types.
+- `generate-nginx.mjs`: renders `nginx.conf` from the headers. After changing `headers.mjs` run `node deploy/web/generate-nginx.mjs` and commit; CI runs it with `--check`.
+- `static-server.mjs` / `serve.mjs`: Node stand-in with the same headers: `node deploy/web/serve.mjs dist/web/browser 4200`.
+- `Dockerfile`: multi-stage, base images pinned by digest. Builds the app, runs the budgets, then serves with `nginxinc/nginx-unprivileged` (uid 101, port 8080, `/healthz`).
+
+```bash
+docker build -f deploy/web/Dockerfile -t iconforge-web .
+docker run --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 8080:8080 iconforge-web
+```
+
+Serve over HTTPS (or `localhost`): the service worker, offline mode and HSTS depend on it. The app makes no network requests beyond its own origin (`connect-src 'self'`); an AI provider would need its origin added to `connect-src`, and none ships.
+
+## Release workflow
+
+`.github/workflows/release.yml` runs on a SemVer tag `vX.Y.Z*`:
+
+1. `verify` re-runs the whole CI workflow.
+2. `cli` builds the CLI, assembles `dist/npm-cli` with `scripts/prepare-cli-package.mjs <version>`, and runs `npm publish --provenance` only when the repository variable `RELEASE_PUBLISH` is `true` (needs the `NPM_TOKEN` secret); otherwise a dry run.
+3. `image` builds the web image with SBOM and provenance attestations; with `RELEASE_PUBLISH=true` it pushes to GHCR and signs the digest with keyless cosign, otherwise it builds and runs the Trivy scan.
+4. `release` creates the GitHub release with generated notes.
+
+No credentials live in the repository. Release signing has not been exercised yet.

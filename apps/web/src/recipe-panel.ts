@@ -4,6 +4,7 @@ import type { IconV1, ProjectV1 } from '@iconforge/project-model';
 import { MAX_INSTRUCTION_CHARS, MAX_PROPOSAL_BYTES, ProposalError, RecipeError, assertRecipe, evaluateRecipe, proposalRequest, reviewProposal,
   type IconRecipeV1, type ProposalProvider, type ProposalReview } from '@iconforge/recipes';
 import type { PanelHost } from './component-panels.js';
+import { FocusReturn } from './focus-return.js';
 import { uuidV7, type RecipeConfirmation, type RecipeSpec } from './workspace.js';
 
 const SAMPLE: IconRecipeV1 = { version: 1, canvas: { width: 24, height: 24 }, style: 'outline',
@@ -98,7 +99,7 @@ const literal = (value: unknown): value is number => typeof value === 'number';
               (input)="proposalName.set($any($event.target).value)"></label>
           }
           <div class="panel-row">
-            <button type="button" (click)="review()" [disabled]="!proposalText().trim()">Review proposal</button>
+            <button type="button" (click)="review($event)" [disabled]="!proposalText().trim()">Review proposal</button>
             @if (pending()) { <button type="button" (click)="discard()">Discard proposal</button> }
           </div>
           @if (providers().length) {
@@ -254,8 +255,12 @@ export class RecipePanel {
     });
   }
 
+  /** Where focus returns when the preview closes: its Discard and Apply buttons are removed with it. */
+  private readonly previewFocus = new FocusReturn();
+
   /** Validate and preview a proposal; a rejected proposal never produces a preview. */
-  review(): void {
+  review(origin?: Event): void {
+    this.previewFocus.capture(origin);
     this.proposalProblem.set('');
     this.pending.set(null);
     const project = this.project();
@@ -292,12 +297,14 @@ export class RecipePanel {
     host.run(async workspace => {
       await workspace.confirmRecipeProposal(item.spec, confirmation);
       this.pending.set(null);
+      // Applying clears the proposal text, which disables Review; the text box is where the next proposal goes.
+      this.previewFocus.restore({ instead: () => document.getElementById('recipe-proposal') });
       this.proposalText.set('');
       this.edited.set(null);
     });
   }
 
-  discard(): void { this.pending.set(null); this.proposalProblem.set(''); }
+  discard(): void { this.pending.set(null); this.proposalProblem.set(''); this.previewFocus.restore(); }
 
   /** Ask a registered provider; its reply is only ever text handed to `review`. */
   async ask(): Promise<void> {

@@ -19,6 +19,7 @@ import type { DockTabName } from './palette-registry.js';
 import type { RuleDiagnostic } from '@iconforge/rules';
 import { configuredProviders } from './ai-providers.js';
 import { describeImportError } from '@iconforge/import-svg/messages';
+import { FocusReturn } from './focus-return.js';
 
 @Component({
   selector: 'iconforge-root',
@@ -29,7 +30,7 @@ import { describeImportError } from '@iconforge/import-svg/messages';
         <span class="project-name">{{ projectName() }}</span>
         @if (hasProject()) {
           <button type="button" class="mode-switch" role="switch" [attr.aria-checked]="expert()" (click)="toggleExpert()">Expert mode</button>
-          <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" (click)="openPalette()">Commands</button>
+          <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" (click)="openPalette($event)">Commands</button>
         }
         @if (hasProject()) { <button type="button" (click)="openHome()" [disabled]="busy()">Projects</button> }
         <span class="status" role="status">{{ status() }}</span>
@@ -55,7 +56,7 @@ import { describeImportError } from '@iconforge/import-svg/messages';
         <label class="open-file">Open project file
           <input #openProjectInput type="file" accept=".iconproj,application/zip" (click)="onOpenProjectClick($event)" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
         </label>
- <button type="button" (click)="openExportWizard()" [disabled]="!hasProject() || busy() || previewOnly()">Export…</button>
+ <button type="button" (click)="openExportWizard($event)" [disabled]="!hasProject() || busy() || previewOnly()">Export…</button>
         <button type="button" (click)="runExport()" [disabled]="!hasIcon() || previewOnly()">Export SVG</button>
         <button type="button" (click)="runDownloadSprite()" [disabled]="!canExportSprite() || busy() || previewOnly()">Download sprite</button>
         <button type="button" (click)="runSaveProject()" [disabled]="!canEdit()">Save project</button>
@@ -1285,14 +1286,16 @@ export class App implements OnInit, OnDestroy {
     void this.run(() => this.workspace.setCornerRadius(Number(radius)));
   }
   /** Command palette (lazy): Ctrl or Cmd+K, or the Commands button. Commands run through the same methods as the buttons. */
-  async openPalette(): Promise<void> {
+  async openPalette(origin?: Event): Promise<void> {
     if (!this.hasProject() || !this.paletteHost) return;
+    // Recorded before the lazy chunk loads, while the event still knows its control (WebKit does not focus clicked buttons).
+    const invoker = FocusReturn.invokerOf(origin);
     try {
       if (!this.palette) {
         const { CommandPalette } = await import('./command-palette.js');
         this.palette = this.paletteHost.createComponent(CommandPalette);
       }
-      this.palette.instance.open(this);
+      this.palette.instance.open(this, invoker);
     } catch (error) { this.error.set(this.message(error)); }
   }
 
@@ -1395,8 +1398,16 @@ export class App implements OnInit, OnDestroy {
   runMoveRight(): void { void this.run(() => this.workspace.moveRight()); }
   runUndo(): void { void this.run(() => this.workspace.undo()); }
   runRedo(): void { void this.run(() => this.workspace.redo()); }
-  openExportWizard(): void { this.exportOpen.set(true); this.refreshExportPlan(); }
-  closeExportWizard(): void { this.exportPlanSeq++; this.exportPlanning.set(false); this.exportOpen.set(false); this.exportPlan.set(null); }
+  private readonly exportFocus = new FocusReturn();
+  openExportWizard(origin?: Event): void {
+    if (!this.exportOpen()) this.exportFocus.capture(origin);
+    this.exportOpen.set(true);
+    this.refreshExportPlan();
+  }
+  closeExportWizard(): void {
+    // One task later: on Escape the dialog is still modal (the page inert) when `cancel` fires.
+    this.exportFocus.restore({ defer: true });
+    this.exportPlanSeq++; this.exportPlanning.set(false); this.exportOpen.set(false); this.exportPlan.set(null); }
   chooseExportTarget(target: ExportTarget): void { this.exportTarget.set(target); this.refreshExportPlan(); }
   setExportPrecision(event: Event): void {
     if (!(event.target instanceof HTMLSelectElement)) return;

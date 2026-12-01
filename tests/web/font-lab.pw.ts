@@ -153,3 +153,21 @@ test('WU-32 auto-assigns and persists codepoints on first font export', async ({
   await expect.poll(() => storedRow(page)).toContain('"codepoint":57344');
   expect(await storedRow(page)).toContain('"target":"font"');
 });
+
+test('WU-32 the Build and Verify buttons keep focus through their busy state, even when the click never focused them', async ({ page }) => {
+  await newIcon(page);
+  await page.getByRole('button', { name: 'Add ellipse', exact: true }).click();
+  await expect(page.locator('svg ellipse[data-node-id]')).toHaveCount(1);
+  const lab = await openFontLab(page);
+  const build = lab.getByRole('button', { name: 'Build preview font' });
+  const unfocus = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await unfocus();
+  await build.dispatchEvent('click');
+  await expect(lab.locator('[data-font-status]')).toContainText('Built 1 glyph', { timeout: 30_000 });
+  await expect(build).toBeFocused();
+  await unfocus();
+  const verify = lab.getByRole('button', { name: 'Run verification' });
+  await verify.dispatchEvent('click');
+  await expect(lab.locator('[data-font-status]')).toContainText('Verification passed', { timeout: 30_000 });
+  await expect(verify).toBeFocused();
+});

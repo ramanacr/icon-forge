@@ -241,3 +241,53 @@ test('WU-29 variants: add, edit geometry as overrides, reset, export parity and 
   await expect(panel.getByText('This icon has no variants.')).toBeVisible();
   await expect(rect).toHaveAttribute('width', baseWidth);
 });
+
+test('dialogs return focus to the control that opened them even when the click never focused it (WebKit)', async ({ page }) => {
+  await newIcon(page);
+  const commands = page.getByRole('button', { name: 'Commands' });
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  // A synthetic click opens the palette without focusing the button first, like a click in Safari does (which also
+  // leaves nothing focused, since a click outside any focusable control blurs the previous focus).
+  const unfocus = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await unfocus();
+  await commands.dispatchEvent('click');
+  await expect(palette).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement === document.querySelector('button[aria-haspopup="dialog"]'))).toBe(false);
+  await palette.getByRole('combobox', { name: 'Search commands' }).press('Escape');
+  await expect(palette).toBeHidden();
+  await expect(commands).toBeFocused();
+
+  // Choosing a command closes the palette and focus still lands on the opener.
+  await unfocus();
+  await commands.dispatchEvent('click');
+  const search = palette.getByRole('combobox', { name: 'Search commands' });
+  await search.fill('add ell');
+  await search.press('Enter');
+  await expect(page.locator('svg ellipse[data-node-id]')).toHaveCount(1);
+  await expect(commands).toBeFocused();
+
+  // The export dialog does the same, through Escape and through its Close button.
+  const exportButton = page.getByRole('button', { name: 'Export…' });
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await unfocus();
+  await exportButton.dispatchEvent('click');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(exportButton).toBeFocused();
+  await unfocus();
+  await exportButton.dispatchEvent('click');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(exportButton).toBeFocused();
+
+  // A command that opens the export dialog hands focus back to the Commands button that ran it.
+  await unfocus();
+  await commands.dispatchEvent('click');
+  await search.fill('export icons');
+  await search.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(commands).toBeFocused();
+});

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, input, signal } from '@angular/core';
+import { Component, Injector, OnDestroy, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import { serializeIconSvg } from '@iconforge/export-svg';
 import type { IconV1, ProjectV1 } from '@iconforge/project-model';
 import { compileInWorker } from './compiler-client.js';
@@ -7,6 +7,7 @@ import { DEFAULT_ADVANCED, formatBytes, scopeForExport } from './export-wizard.j
 import { FONT_FORMATS, IOU_GATE, UNITS_PER_EM_CHOICES, VERIFY_SIZE, defaultTestText, fontDiagnostics, fontOptionsOf, fontRows, glyphTargets,
   glyphReferenceSvg, hexOf, maskIou, parseCodepoint, pendingCodepoints, type FontFormat, type FontOptions, type FontRow, type IconFont } from './font-lab-model.js';
 import type { PanelHost } from './component-panels.js';
+import { FocusReturn } from './focus-return.js';
 
 const SEVERITY_MARK = { error: '✕', warning: '▲', info: 'ℹ' } as const;
 const SEVERITY_LABEL = { error: 'Error', warning: 'Warning', info: 'Info' } as const;
@@ -119,8 +120,8 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
 
       <h3>Preview and verification</h3>
       <div class="panel-row">
-        <button type="button" data-build-preview (click)="buildPreview()" [disabled]="building() || !project()?.icons?.length">{{ building() ? 'Building…' : 'Build preview font' }}</button>
-        <button type="button" data-verify (click)="verify()" [disabled]="!preview() || verifying()">{{ verifying() ? 'Verifying…' : 'Run verification' }}</button>
+        <button type="button" data-build-preview (click)="buildPreview($event)" [disabled]="building() || !project()?.icons?.length">{{ building() ? 'Building…' : 'Build preview font' }}</button>
+        <button type="button" data-verify (click)="verify($event)" [disabled]="!preview() || verifying()">{{ verifying() ? 'Verifying…' : 'Run verification' }}</button>
       </div>
       <p class="hint" role="status" aria-live="polite" data-font-status>{{ status() }}</p>
       @if (preview(); as built) {
@@ -178,6 +179,7 @@ export class FontLab implements OnDestroy {
   readonly preview = signal<Preview | null>(null);
   readonly results = signal<VerifyRow[]>([]);
   readonly testText = signal<string | null>(null);
+  private readonly injector = inject(Injector);
   private face: FontFace | null = null;
   private sequence = 0;
 
@@ -255,9 +257,10 @@ export class FontLab implements OnDestroy {
   }
 
   /** Compiles the project's font in the compiler worker and loads the bytes with FontFace: what you see is what the file contains. */
-  async buildPreview(): Promise<void> {
+  async buildPreview(origin?: Event): Promise<void> {
     const project = this.project();
     if (!project || this.building()) return;
+    this.busyFocus.capture(origin);
     this.building.set(true);
     this.results.set([]);
     this.status.set('Building the font…');
@@ -292,14 +295,22 @@ export class FontLab implements OnDestroy {
     } catch (error) {
       const details = (error as { details?: string[] }).details;
       this.status.set(`The font could not be built: ${details?.length ? details.slice(0, 3).join('; ') : error instanceof Error ? error.message : String(error)}`);
-    } finally { if (token === this.sequence) this.building.set(false); }
+    } finally { if (token === this.sequence) { this.building.set(false); this.settleFocus(); } }
+  }
+
+  /** The button that started a build or verification is disabled while it runs, which drops focus in some browsers. */
+  private readonly busyFocus = new FocusReturn();
+  private settleFocus(): void {
+    // After the button is enabled again (next render), and only if focus was lost.
+    afterNextRender(() => this.busyFocus.restore({ onlyIfLost: true }), { injector: this.injector });
   }
 
   /** Harness: per glyph, ink present, ligature shaping, and raster IoU of the font glyph against the SVG at 48 px (8x supersampled). */
-  async verify(): Promise<void> {
+  async verify(origin?: Event): Promise<void> {
     const built = this.preview();
     const project = this.project();
     if (!built || !project || this.verifying()) return;
+    this.busyFocus.capture(origin);
     this.verifying.set(true);
     this.status.set('Verifying glyphs…');
     try {
@@ -359,6 +370,6 @@ export class FontLab implements OnDestroy {
         : `Verification passed: ${rows.length} ${rows.length === 1 ? 'glyph' : 'glyphs'}, lowest IoU ${lowest.toFixed(4)} (gate ${IOU_GATE}).`);
     } catch (error) {
       this.status.set(`Verification could not run: ${error instanceof Error ? error.message : String(error)}`);
-    } finally { this.verifying.set(false); }
+    } finally { this.verifying.set(false); this.settleFocus(); }
   }
 }

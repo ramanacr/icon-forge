@@ -197,3 +197,23 @@ test('WU-41 provider interface: a registered mock provider receives exactly the 
   await expect(page.locator('svg ellipse[data-node-id], svg path[data-node-id]')).toHaveCount(1);
   expect(await storedRow(page)).toContain('"kind":"ai-proposal"');
 });
+
+test('WU-41 closing the proposal preview returns focus to the Review proposal button, even when the click never focused it', async ({ page }) => {
+  await newProject(page);
+  const panel = await openRecipe(page);
+  const proposal = panel.getByLabel('Proposal text');
+  const review = panel.getByRole('button', { name: 'Review proposal' });
+  await proposal.fill(JSON.stringify({ kind: 'iconforge.recipe-proposal', version: 1, recipe: recipe(5) }));
+  await review.dispatchEvent('click');
+  const preview = panel.locator('[data-proposal-review]');
+  await expect(preview).toBeVisible();
+  await panel.getByRole('button', { name: 'Discard proposal' }).dispatchEvent('click');
+  await expect(preview).toHaveCount(0);
+  await expect(review).toBeFocused();
+  await review.dispatchEvent('click');
+  await expect(preview).toBeVisible();
+  await preview.getByRole('button', { name: 'Apply proposal' }).dispatchEvent('click');
+  await expect(preview).toHaveCount(0);
+  // Applying empties the proposal text, which disables Review: focus goes to the text box instead of being lost.
+  await expect(proposal).toBeFocused();
+});

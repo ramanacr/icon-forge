@@ -1,4 +1,5 @@
 import { Component, ElementRef, ViewChild, computed, output, signal } from '@angular/core';
+import { FocusReturn } from './focus-return.js';
 import { paletteCommands, searchCommands, type PaletteCommand, type PaletteHost } from './palette-registry.js';
 
 /**
@@ -42,7 +43,11 @@ export class CommandPalette {
   readonly results = computed(() => searchCommands(this.all(), this.query()));
   readonly summary = computed(() => `${this.results().length} ${this.results().length === 1 ? 'command' : 'commands'}`);
 
-  open(host: PaletteHost): void {
+  private readonly focusReturn = new FocusReturn();
+
+  /** `origin` is the control (or event) that opened the palette; focus returns to it on close. */
+  open(host: PaletteHost, origin?: Event | HTMLElement | null): void {
+    if (!this.dialog.nativeElement.open) this.focusReturn.capture(origin);
     this.all.set(paletteCommands(host));
     this.query.set('');
     this.active.set(0);
@@ -52,8 +57,12 @@ export class CommandPalette {
     this.field.nativeElement.focus();
   }
 
-  close(): void { if (this.dialog.nativeElement.open) this.dialog.nativeElement.close(); }
-  onClose(): void { this.closed.emit(); }
+  close(): void {
+    if (this.dialog.nativeElement.open) this.dialog.nativeElement.close();
+    // Synchronous, so a command that runs next may still move focus on; WebKit has no native target to restore to.
+    this.focusReturn.restore();
+  }
+  onClose(): void { this.focusReturn.restore(); this.closed.emit(); }
   onBackdrop(event: MouseEvent): void { if (event.target === this.dialog.nativeElement) this.close(); }
 
   onInput(event: Event): void {

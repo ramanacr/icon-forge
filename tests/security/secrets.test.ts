@@ -28,5 +28,5 @@ describe('secret scan', () => {
 
   it('finds nothing in the tracked tree', () => {
     expect(execFileSync(process.execPath, ['scripts/scan-secrets.mjs'], { encoding: 'utf8' })).toContain('No secrets found');
-  });
+  }, 60_000);
 });

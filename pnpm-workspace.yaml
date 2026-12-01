@@ -30,3 +30,22 @@ overrides:
   brace-expansion@>=4 <5.0.12: 5.1.2
 minimumReleaseAgeExclude:
   - brace-expansion@5.1.2
+# Angular's dev server (ng serve) roots Vite at <repo>/.angular/vite-root/web, which resolves bare imports by walking up to
+# <repo>/node_modules. pnpm's isolated layout keeps the web app's runtime deps only in apps/web/node_modules, so the dev server
+# could not find them. Hoist exactly those deps (the production build resolves from the importing file and is unaffected).
+publicHoistPattern:
+  - '@angular/common'
+  - '@angular/compiler'
+  - '@angular/core'
+  - '@angular/platform-browser'
+  - '@angular/service-worker'
+  - rxjs
+  - tslib
+  - '@noble/hashes'
+  - '@resvg/resvg-wasm'
+  - color-name
+  - dexie
+  - opentype.js
+  - paper
+  - saxes
+  - svgpath

@@ -73,6 +73,23 @@ jobs:
       # Budget (@perf) tests are timing measurements: they never share a runner with the functional suite.
       - run: pnpm exec playwright test --grep-invert @perf
 
+  devserver:
+    needs: foundations
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      # `ng serve` must load the app with no Vite error overlay (pnpm isolated-layout resolution regression guard).
+      - run: pnpm test:devserver
+
   perf:
     needs: foundations
     runs-on: ubuntu-24.04

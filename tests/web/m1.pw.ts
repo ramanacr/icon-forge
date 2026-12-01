@@ -1,10 +1,10 @@
-import { createServer, type Server } from 'node:http';
+import type { Server } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { contentSecurityPolicy } from '../../deploy/web/headers.mjs';
+import { startStaticServer } from '../helpers/static-server.js';
 import { BUDGET, gate } from '../performance/budgets.js';
 import { unzipSync } from 'fflate';
 import { ProjectDispatcher } from '@iconforge/application';
@@ -23,22 +23,7 @@ let server: Server;
 let baseUrl: string;
 
 test.beforeAll(async () => {
-  server = createServer(async (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://localhost');
-    const target = resolve(root, `.${url.pathname === '/' ? '/index.html' : url.pathname}`);
-    if (!target.startsWith(`${root}/`)) { response.writeHead(404).end(); return; }
-    try {
-      const content = await readFile(target);
-      const type = extname(target) === '.wasm' ? 'application/wasm' : extname(target) === '.js' ? 'text/javascript' : extname(target) === '.css' ? 'text/css' : 'text/html';
-      response.writeHead(200, { 'content-type': type,
-        'content-security-policy': contentSecurityPolicy({ upgradeInsecureRequests: false }) });
-      response.end(content);
-    } catch { response.writeHead(404).end(); }
-  });
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('No test server address');
-  baseUrl = `http://127.0.0.1:${address.port}`;
+  ({ server, baseUrl } = await startStaticServer(root));
 });
 
 test.afterAll(async () => {

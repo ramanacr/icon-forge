@@ -87,6 +87,8 @@ test('WU-09 golden SVG and sprite builds match the pinned Node hashes in the bro
 });
 
 test('WU-09 iconforge compile --check accepts browser-produced builds of every golden project', async ({ page }) => {
+  // Spawns the CLI twice per golden profile; Windows process start-up exceeds the 30 s default.
+  test.setTimeout(180_000);
   const builds = await browserBuilds(page);
   const work = await mkdtemp(join(tmpdir(), 'iconforge-golden-cli-'));
   try {

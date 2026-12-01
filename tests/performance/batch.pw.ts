@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import { defaultDesignSystem, type ProjectCommand } from '@iconforge/commands';
 import type { ProjectV1 } from '@iconforge/project-model';
 import { BUDGET } from './budgets.js';
+import { resolveWithin } from '../../deploy/web/static-server.mjs';
 
 const root = resolve('dist/web/browser');
 const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
@@ -23,8 +24,8 @@ test.beforeAll(async () => {
   if (!validateWorkerFile) throw new Error('Set validation worker is missing from the production build');
   server = createServer(async (request, response) => {
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
-    const path = resolve(root, `.${pathname === '/' ? '/index.html' : pathname}`);
-    if (!path.startsWith(`${root}/`)) { response.writeHead(404).end(); return; }
+    const path = resolveWithin(root, pathname);
+    if (!path) { response.writeHead(404).end(); return; }
     try {
       const body = await readFile(path);
       response.writeHead(200, { 'content-type': extname(path) === '.js' ? 'text/javascript' : 'text/html',

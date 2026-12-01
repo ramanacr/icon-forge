@@ -1,8 +1,8 @@
-import { createServer, type Server } from 'node:http';
+import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { contentSecurityPolicy } from '../../deploy/web/headers.mjs';
+import { startStaticServer } from '../helpers/static-server.js';
 import { ProjectDispatcher } from '@iconforge/application';
 import { AutomationSession, toCallToolResult } from '@iconforge/automation';
 import type { SavedProject } from '@iconforge/persistence';
@@ -18,22 +18,8 @@ let baseUrl: string;
 const requested: string[] = [];
 
 test.beforeAll(async () => {
-  server = createServer(async (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://localhost');
-    requested.push(url.pathname);
-    const target = resolve(root, `.${url.pathname === '/' ? '/index.html' : url.pathname}`);
-    if (!target.startsWith(`${root}/`)) { response.writeHead(404).end(); return; }
-    try {
-      const content = await readFile(target);
-      const type = extname(target) === '.wasm' ? 'application/wasm' : extname(target) === '.js' ? 'text/javascript' : extname(target) === '.css' ? 'text/css' : 'text/html';
-      response.writeHead(200, { 'content-type': type, 'content-security-policy': contentSecurityPolicy({ upgradeInsecureRequests: false }) });
-      response.end(content);
-    } catch { response.writeHead(404).end(); }
-  });
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('No test server address');
-  baseUrl = `http://127.0.0.1:${address.port}`;
+  ({ server, baseUrl } = await startStaticServer(root));
+  server.on('request', request => { requested.push(new URL(request.url ?? '/', 'http://localhost').pathname); });
 });
 test.afterAll(async () => { await new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }); });
 

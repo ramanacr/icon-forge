@@ -3,6 +3,7 @@ import type { IconV1, ProvenanceRecordV1 } from '@iconforge/project-model';
 import { parseSvgAst } from './safe-ast.js';
 import type { SvgElement } from './xml-reader.js';
 import { canonicalizeSvgAst, type CanonicalSvgImport } from './canonicalize.js';
+import type { CanvasFit } from './fit-canvas.js';
 
 export interface NodeSvgImport extends CanonicalSvgImport { provenance: ProvenanceRecordV1; originalSvg: Uint8Array }
 
@@ -24,7 +25,7 @@ export function referencesClip(node: SvgElement): boolean {
   return (node.attributes['clip-path'] ?? 'none').trim() !== 'none' || node.children.some(referencesClip);
 }
 
-export interface NodeImportOptions { iconId: string; provenanceId: string; name: string; nextNodeId?: () => string }
+export interface NodeImportOptions { iconId: string; provenanceId: string; name: string; nextNodeId?: () => string; fit?: CanvasFit }
 
 function finish(originalSvg: Uint8Array, canonical: CanonicalSvgImport, options: NodeImportOptions): NodeSvgImport {
   const icon: IconV1 = canonical.icon;

@@ -75,3 +75,32 @@ test('a finding with no Fix button says why, and a locked layer keeps its points
   await expect(reasons).toHaveText(['The layer is locked; unlock it to snap its points.']);
   expect(await axeViolations(page)).toEqual([]);
 });
+
+test('an imported 500 x 500 icon is fitted to the 24 x 24 canvas with a diagnostic, and a mismatched canvas is called out', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await importSvg(page, 'huge.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><rect x="100" y="100" width="300" height="300" fill="currentColor"/></svg>');
+  await expect(page.getByText('Scaled from 500 × 500 to the 24 × 24 canvas (×0.048) and centred; stroke widths scaled with it')).toBeVisible();
+  const canvas = page.locator('svg:has(rect[data-node-id])').first();
+  await expect(canvas).toHaveAttribute('viewBox', '0 0 24 24');
+  await expect(page.locator('svg rect[data-node-id]')).toHaveAttribute('width', '14.4');
+  await expect(page.locator('[data-canvas-mismatch]')).toHaveCount(0);
+  // The fit is part of the import command: one undo removes the whole icon.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'huge', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(page.locator('svg rect[data-node-id]')).toHaveAttribute('width', '14.4');
+  await page.reload();
+  await expect(page.locator('svg rect[data-node-id]')).toHaveAttribute('width', '14.4');
+
+  // An icon whose canvas differs from the set grid (here through the SVG source) says so.
+  await page.getByRole('switch', { name: 'Expert mode' }).click();
+  await page.getByRole('tab', { name: 'SVG' }).click();
+  const source = page.getByRole('textbox', { name: 'SVG source' });
+  await source.fill((await source.inputValue()).replace('viewBox="0 0 24 24"', 'viewBox="0 0 48 48"'));
+  await page.getByRole('button', { name: 'Apply to icon' }).click();
+  const note = page.locator('[data-canvas-mismatch]');
+  await expect(note).toContainText('Canvas mismatch: this icon is 48 × 48 but the set grid is 24 × 24');
+  expect(await axeViolations(page)).toEqual([]);
+});

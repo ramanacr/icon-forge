@@ -136,6 +136,9 @@ describe('rule registry', () => {
       iconId: id(2), nodeId: id(11), edits: [{ op: 'replaceSegment', subpath: 0, segment: 0, with: { k: 'L', to: [5.5, 4] } }] } });
     const moved = withNodes({ ...path, transform: [1, 0, 0, 1, 0.2, 0] });
     expect(only(GRID_ALIGNMENT_RULE, moved.project, moved.icon)[0]).toMatchObject({ segmentIndex: 0 });
+    const wide = { ...icon, viewBox: [0, 0, 500, 500] as [number, number, number, number] };
+    expect(only(GRID_ALIGNMENT_RULE, { ...current, icons: [wide] }, wide)[0]!.message)
+      .toBe("1 point is off the 0.5-unit grid, first at (5.3, 4), in this icon's own 500 \u00d7 500 canvas");
     const rotated = withNodes({ ...path, transform: [0, 1, -1, 0, 0, 0] });
     expect(only(GRID_ALIGNMENT_RULE, rotated.project, rotated.icon)).toEqual([]);
   });

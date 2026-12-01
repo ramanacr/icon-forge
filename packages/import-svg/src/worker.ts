@@ -2,6 +2,7 @@ import { parseSvgAst } from './safe-ast.js';
 import { canonicalizeSvgAst } from './canonicalize.js';
 import type { ImportLimits, SvgElement } from './xml-reader.js';
 import { ImportError } from './errors.js';
+import type { CanvasFit } from './fit-canvas.js';
 
 function uuidV7(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -20,11 +21,23 @@ function referencesClip(node: SvgElement): boolean {
   return (node.attributes['clip-path'] ?? 'none').trim() !== 'none' || node.children.some(referencesClip);
 }
 
+/** The project canvas for an import, or undefined; a malformed value is rejected rather than ignored. */
+function canvasFit(value: unknown): CanvasFit | undefined {
+  if (value === undefined) return undefined;
+  const fit = value as Partial<CanvasFit> | null;
+  const area = fit?.safeArea;
+  const positive = (number: unknown): number is number => typeof number === 'number' && Number.isFinite(number) && number > 0 && number <= 1e4;
+  const margin = (number: unknown): number is number => typeof number === 'number' && Number.isFinite(number) && number >= 0 && number <= 1e4;
+  if (!fit || !positive(fit.width) || !positive(fit.height) || !area || !margin(area.top) || !margin(area.right)
+    || !margin(area.bottom) || !margin(area.left)) throw new TypeError('import.source-invalid');
+  return { width: fit.width, height: fit.height, safeArea: { top: area.top, right: area.right, bottom: area.bottom, left: area.left } };
+}
+
 /** Live SVG editor source limit: the journalled `source.replaceIcon` text is capped (see commands `MAX_SOURCE_BYTES`). */
 const MAX_EDITOR_SOURCE = 256 * 1024;
 
 self.addEventListener('message', async (event: MessageEvent<{ kind?: string; source?: unknown;
-  limits?: Partial<ImportLimits>; bytes?: unknown; iconId?: string; provenanceId?: string; name?: string; hintIds?: unknown }>) => {
+  limits?: Partial<ImportLimits>; bytes?: unknown; iconId?: string; provenanceId?: string; name?: string; hintIds?: unknown; fit?: unknown }>) => {
   const start = performance.now();
   try {
     if (event.data?.kind === 'source') {
@@ -55,13 +68,15 @@ self.addEventListener('message', async (event: MessageEvent<{ kind?: string; sou
       if (!(event.data.bytes instanceof Uint8Array) || event.data.bytes.length > 2 * 1024 * 1024
         || typeof event.data.iconId !== 'string' || typeof event.data.provenanceId !== 'string'
         || typeof event.data.name !== 'string') throw new TypeError('import.source-invalid');
+      const fit = canvasFit(event.data.fit);
       const source = new TextDecoder('utf-8', { fatal: true }).decode(event.data.bytes);
       const ast = parseSvgAst(source);
       // The Paper.js Boolean engine (S-02) is a lazy chunk, fetched only when the SVG references a clip path.
       const geometry = referencesClip(ast)
         ? new (await import('@iconforge/geometry-paper')).PaperGeometryEngine() : undefined;
       const canonical = canonicalizeSvgAst(ast, { iconId: event.data.iconId,
-        provenanceId: event.data.provenanceId, name: event.data.name, nextNodeId: uuidV7, geometry });
+        provenanceId: event.data.provenanceId, name: event.data.name, nextNodeId: uuidV7, geometry,
+        ...(fit ? { fit } : {}) });
       const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(event.data.bytes));
       const originalSha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
       self.postMessage({ ok: true, result: { ...canonical, provenance: {

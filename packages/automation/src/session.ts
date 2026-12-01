@@ -21,7 +21,9 @@ export interface AutomationHost {
   actor: 'cli' | 'mcp' | 'webmcp';
   newId(): string;
   now(): number;
-  prepareImport?(bytes: Uint8Array, options: { iconId: string; provenanceId: string; name: string }): Promise<PreparedImport>;
+  /** `fit` is the project canvas the imported art is scaled and centred onto (set grid and safe area). */
+  prepareImport?(bytes: Uint8Array, options: { iconId: string; provenanceId: string; name: string;
+    fit: { width: number; height: number; safeArea: { top: number; right: number; bottom: number; left: number } } }): Promise<PreparedImport>;
   /** Read an SVG inside the host's approved directory; the host enforces the sandbox. */
   readSvg?(path: string): Promise<Uint8Array>;
   /** Compile any target; defaults to the compiler-core query (svg and sprite). */
@@ -256,7 +258,9 @@ export class AutomationSession {
     }
     if (bytes.length > MAX_SVG_BYTES) throw new ToolError('import.source-limit', 'SVG exceeds 2 MB');
     const name = uniqueName(this.project, slugify(base ?? 'imported-icon'));
-    const prepared = await this.host.prepareImport(bytes, { iconId: this.host.newId(), provenanceId: this.host.newId(), name });
+    const { grid, safeArea } = this.project.designSystem;
+    const prepared = await this.host.prepareImport(bytes, { iconId: this.host.newId(), provenanceId: this.host.newId(), name,
+      fit: { width: grid.width, height: grid.height, safeArea: { ...safeArea } } });
     const provenance: ProvenanceRecordV1 = { ...prepared.provenance,
       ...(typeof input.license === 'string' ? { license: input.license } : {}),
       ...(typeof input.source === 'string' ? { source: input.source } : {}),

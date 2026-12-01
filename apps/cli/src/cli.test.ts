@@ -181,6 +181,18 @@ describe('import, export and migrate', () => {
     expect((await reopen(file)).project.icons).toHaveLength(3);
   });
 
+  it('fits an imported icon to the project canvas in the same command and says so', async () => {
+    const { root, file } = await setup();
+    const big = join(root, 'big.svg');
+    await writeFile(big, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><rect x="100" y="100" width="300" height="300" fill="currentColor"/></svg>');
+    const imported = await run(['import', file, '--svg', big, '--name', 'big', '--json']);
+    expect(imported.code).toBe(0);
+    expect(JSON.stringify(imported.json)).toContain('import.canvas-fitted');
+    const icon = (await reopen(file)).project.icons.find(item => item.name === 'big')!;
+    expect(icon.viewBox).toEqual([0, 0, 24, 24]);
+    expect(icon.nodes[0]).toMatchObject({ x: 4.8, width: 14.4 });
+  });
+
   it('explains an unsupported element by name, with a hint and position, never echoing values', async () => {
     const { root, file } = await setup();
     const gradient = join(root, 'gradient.svg');

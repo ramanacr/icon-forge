@@ -351,6 +351,7 @@ import { describeImportError } from '@iconforge/import-svg/messages';
           </label>
           <button type="button" (click)="runRenameIcon(iconName.value)" [disabled]="!canEdit() || !hasIcon()">Apply icon name</button>
           <p class="hint">Names become SVG filenames and sprite IDs.</p>
+          @if (canvasNote()) { <p class="hint" data-canvas-mismatch>{{ canvasNote() }}</p> }
           <div class="icon-accessibility-fields">
             <label>Icon use
               <select #iconUse [value]="accessibilityKind()" (change)="setAccessibilityKind($event)"
@@ -623,6 +624,8 @@ export class App implements OnInit, OnDestroy {
   readonly batchPreview = signal<BatchStylePreview | null>(null);
   readonly ruleDiagnostics = signal<(RuleDiagnostic & { fixable: boolean; fixReason?: string })[]>([]);
   readonly gridHint = signal('24 × 24');
+  /** Set when the open icon's canvas is not the set grid (older projects, SVG source edits); empty otherwise. */
+  readonly canvasNote = signal('');
   readonly canEditStroke = signal(false);
   readonly previewOnly = signal(this.phoneMedia.matches);
   readonly readOnly = signal(false);
@@ -824,6 +827,10 @@ export class App implements OnInit, OnDestroy {
     this.setCornerRadius.set(project?.designSystem.cornerRadius ?? 2);
     this.gridHint.set(icon ? `${icon.viewBox[2]} × ${icon.viewBox[3]}` : project
       ? `${project.designSystem.grid.width} × ${project.designSystem.grid.height}` : '24 × 24');
+    this.canvasNote.set(project && icon && (icon.viewBox[0] !== 0 || icon.viewBox[1] !== 0
+      || icon.viewBox[2] !== project.designSystem.grid.width || icon.viewBox[3] !== project.designSystem.grid.height)
+      ? `Canvas mismatch: this icon is ${icon.viewBox[2]} × ${icon.viewBox[3]} but the set grid is ${project.designSystem.grid.width} × ${project.designSystem.grid.height}, so grid and safe-area checks use the icon's own units. Import the SVG again to fit it to the set.`
+      : '');
     this.canEditStroke.set(caps.weight.enabled);
     this.refreshExpert();
     this.hasIcon.set(Boolean(icon));

@@ -1,6 +1,7 @@
 import type { ImportLimits, SvgElement } from './xml-reader.js';
 import type { IconV1, ProvenanceRecordV1 } from '@iconforge/project-model';
 import type { CanonicalSvgImport } from './canonicalize.js';
+import type { CanvasFit } from './fit-canvas.js';
 
 import { ImportError, type ImportDetail } from './errors.js';
 import { Worker } from '@iconforge/trusted-worker';
@@ -68,11 +69,12 @@ export interface PreparedSvgImport extends CanonicalSvgImport {
 
 /** Keep caller-owned bytes intact so appendImport can atomically persist them with the command. */
 export async function prepareSvgImportInWorker(originalSvg: Uint8Array,
-  options: { iconId: string; provenanceId: string; name: string; timeoutMs?: number }): Promise<PreparedSvgImport> {
+  options: { iconId: string; provenanceId: string; name: string; timeoutMs?: number; fit?: CanvasFit }): Promise<PreparedSvgImport> {
   if (!(originalSvg instanceof Uint8Array)) throw new TypeError('import.source-invalid');
   if (originalSvg.length > 2 * 1024 * 1024) throw new TypeError('import.source-limit');
   const result = await runWorker<{ icon: IconV1; provenance: ProvenanceRecordV1; diagnostics: CanonicalSvgImport['diagnostics'] }>(
     { kind: 'prepare', bytes: new Uint8Array(originalSvg),
-      iconId: options.iconId, provenanceId: options.provenanceId, name: options.name }, options.timeoutMs);
+      iconId: options.iconId, provenanceId: options.provenanceId, name: options.name,
+      ...(options.fit ? { fit: options.fit } : {}) }, options.timeoutMs);
   return { ...result, originalSvg: new Uint8Array(originalSvg) };
 }

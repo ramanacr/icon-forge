@@ -717,8 +717,10 @@ export class BrowserWorkspace {
       const tail = `-${suffix++}`;
       name = `${baseName.slice(0, 64 - tail.length)}${tail}`;
     }
+    const { grid, safeArea } = project.designSystem;
+    // The art is fitted to the project canvas in the same import command, with a diagnostic (UX: Import existing set).
     const prepared = await prepareSvgImportInWorker(originalSvg, {
-      iconId: uuidV7(), provenanceId: uuidV7(), name,
+      iconId: uuidV7(), provenanceId: uuidV7(), name, fit: { width: grid.width, height: grid.height, safeArea: { ...safeArea } },
     });
     await this.persist({ ...this.base(project.id), type: 'icon.importSvg',
       payload: { icon: prepared.icon, provenance: { ...prepared.provenance, source: requestedName, ...provenance },

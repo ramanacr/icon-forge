@@ -8,6 +8,7 @@ import { namedError } from './errors.js';
 import { IDENTITY, multiply, paintedExtent, viewBoxMatrix } from './viewport.js';
 import { fillPath, intersectAll, invert, transformPath, unionAll, type ClipRegion } from './clip.js';
 import type { IGeometryEngine } from '@iconforge/geometry';
+import { fitToCanvas, type CanvasFit } from './fit-canvas.js';
 
 export interface CanonicalizeOptions {
   iconId: UUID;
@@ -23,6 +24,11 @@ export interface CanonicalizeOptions {
   hintIds?: ReadonlySet<UUID> | undefined;
   /** Boolean engine for `clipPath` flattening; without one, any clip is rejected. */
   geometry?: IGeometryEngine | undefined;
+  /**
+   * Project canvas: when the source viewBox is not already this canvas the art is scaled uniformly, centred (and kept
+   * inside the safe area) in the same import, with an `import.canvas-fitted` diagnostic. Omitted: the source viewBox is kept.
+   */
+  fit?: CanvasFit | undefined;
 }
 
 export interface CanonicalSvgImport {
@@ -478,8 +484,20 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     diagnostics.push({ code: 'import.clip-flattened', severity: 'warning',
       message: 'Clip paths were flattened into the clipped shapes by Boolean intersection' });
   }
+  let finalViewBox = viewBox as IconV1['viewBox'];
+  let finalNodes = nodes;
+  const fitted = options.fit ? fitToCanvas(finalViewBox, nodes, options.fit) : null;
+  if (fitted) {
+    const [width, height] = fitted.from;
+    const factor = Number(fitted.scale.toPrecision(3));
+    finalViewBox = fitted.viewBox;
+    finalNodes = fitted.nodes;
+    diagnostics.push({ code: 'import.canvas-fitted', severity: fitted.insideSafeArea ? 'warning' : 'info',
+      message: `Scaled from ${width} \u00d7 ${height} to the ${options.fit!.width} \u00d7 ${options.fit!.height} canvas (\u00d7${factor})`
+        + `${fitted.insideSafeArea ? ', reduced to stay inside the safe area' : ''} and centred; stroke widths scaled with it` });
+  }
   return { icon: { id: options.iconId, name: options.name, aliases: [], tags: [],
-    viewBox: viewBox as IconV1['viewBox'], nodes, variants: [],
+    viewBox: finalViewBox, nodes: finalNodes, variants: [],
     accessibility: { kind: 'decorative' }, provenanceIds: [options.provenanceId] },
   diagnostics };
 }

@@ -393,9 +393,13 @@ const gridAlignmentRule: RuleDefinition = {
       const first = off[0]!;
       const [fx, fy] = first.point;
       const plan = gridFix(icon, node, nodeId, matrix);
+      const [, , width, height] = icon.viewBox;
+      const { grid } = project.designSystem;
+      // Coordinates are in the icon's own units; say so when its canvas is not the set grid.
+      const units = width === grid.width && height === grid.height ? '' : `, in this icon's own ${width} \u00d7 ${height} canvas`;
       findings.push({ code: GRID_ALIGNMENT_RULE, nodeId,
         ...(anchors.indexed ? { segmentIndex: first.index } : {}),
-        message: `${off.length} ${off.length === 1 ? 'point is' : 'points are'} off the ${GRID_STEP}-unit grid, first at (${quantize(fx)}, ${quantize(fy)})`,
+        message: `${off.length} ${off.length === 1 ? 'point is' : 'points are'} off the ${GRID_STEP}-unit grid, first at (${quantize(fx)}, ${quantize(fy)})${units}`,
         remediation: `Move the point to (${snap(fx)}, ${snap(fy)}) or the nearest grid line.`,
         fix: 'fix' in plan ? plan.fix : null, ...('reason' in plan ? { fixReason: plan.reason } : {}) });
     });

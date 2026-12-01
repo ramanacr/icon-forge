@@ -1,5 +1,5 @@
 import { instantiateComponentNodes, quantize, quantizeMatrix, type DesignSystemV1, type IconV1, type MatrixV1,
-  type PaintV1, type ProjectV1, type SceneNodeV1, type Severity, type StrokeV1 } from '@iconforge/project-model';
+  type PaintV1, type ProjectV1, type SceneNodeV1, type SegmentV1, type Severity, type StrokeV1 } from '@iconforge/project-model';
 import { nodeGeometryBounds } from '@iconforge/geometry';
 
 export const STROKE_WIDTH_RULE = 'rule.stroke-width-mismatch';
@@ -33,15 +33,32 @@ export interface RuleDiagnostic {
   remediation: string;
 }
 
+/** Exact primitive geometry for a `setGeometry` fix; structurally the commands package's `NodeGeometryV1`. */
+export type RuleFixGeometry =
+  | { type: 'rect'; x: number; y: number; width: number; height: number }
+  | { type: 'ellipse'; cx: number; cy: number; rx: number; ry: number }
+  | { type: 'line'; x1: number; y1: number; x2: number; y2: number }
+  | { type: 'polyline'; points: number[] };
+
+/** Anchor edits for a `path.editSegments` fix; a structural subset of the commands package's `PathSegmentEditV1`. */
+export type RuleFixPathEdit =
+  | { op: 'setStart'; subpath: number; at: [number, number] }
+  | { op: 'replaceSegment'; subpath: number; segment: number; with: SegmentV1 };
+
 export type RuleFixProposal =
   | { type: 'node.update'; payload: { iconId: string; nodeId: string;
     ops: [{ op: 'setStroke'; stroke: StrokeV1 }] | [{ op: 'setFill'; fill: PaintV1 }]
-    | [{ op: 'setCornerRadius'; radius: number }] } }
+    | [{ op: 'setCornerRadius'; radius: number }] | [{ op: 'setGeometry'; geometry: RuleFixGeometry }] } }
+  | { type: 'path.editSegments'; payload: { iconId: string; nodeId: string; edits: RuleFixPathEdit[] } }
   | { type: 'selection.transform'; payload: { iconId: string; nodeIds: [string]; matrix: MatrixV1 } }
   | { type: 'icon.rename'; payload: { iconId: string; name: string } };
 
 type Active = Exclude<Severity, 'off'>;
-type Finding = Omit<RuleDiagnostic, 'severity' | 'iconId'> & { fix?: RuleFixProposal | null };
+type Finding = Omit<RuleDiagnostic, 'severity' | 'iconId'> & {
+  fix?: RuleFixProposal | null;
+  /** One line saying why there is no automatic fix, for findings whose reason is not the generic one. */
+  fixReason?: string;
+};
 type Leaf = Exclude<SceneNodeV1, { type: 'group' | 'instance' }>;
 
 export interface RuleDefinition {
@@ -52,7 +69,12 @@ export interface RuleDefinition {
   check(project: ProjectV1, icon: IconV1): Finding[];
 }
 
-export interface RuleResult { diagnostic: RuleDiagnostic; fix: RuleFixProposal | null }
+export interface RuleResult {
+  diagnostic: RuleDiagnostic;
+  fix: RuleFixProposal | null;
+  /** Present exactly when `fix` is null: one visible line that says why there is no Fix button. */
+  fixReason?: string;
+}
 
 interface LeafVisit {
   node: Leaf;
@@ -247,6 +269,114 @@ function leafAnchors(node: Leaf, matrix: MatrixV1): { points: [number, number][]
   return { indexed: true, points };
 }
 
+const LOCKED_REASON = 'The layer is locked; unlock it to snap its points.';
+const PATH_FIX_LIMIT = 4096;
+
+type GridPlan = { fix: RuleFixProposal } | { reason: string };
+
+/**
+ * Snap every off-grid anchor of a leaf to the grid as one command, in the leaf's own coordinates. The node's accumulated
+ * transform is axis-aligned here (`leafAnchors` skips anything else), so each axis maps independently. A path anchor
+ * carries its Bezier handles along, so the curve keeps its shape. Locked layers, collapsing shapes and snaps that a
+ * transform scale cannot reproduce exactly produce a reason instead of a fix.
+ */
+function gridFix(icon: IconV1, node: Leaf, nodeId: string, matrix: MatrixV1): GridPlan {
+  if (!editableNode(icon, nodeId)) return { reason: LOCKED_REASON };
+  const [a, , , d, e, f] = matrix;
+  if (Math.abs(a) < 1e-6 || Math.abs(d) < 1e-6) return { reason: 'The layer is scaled to nothing, so its points cannot be snapped.' };
+  /** The local coordinate whose world position is the nearest grid line. */
+  const fitX = (local: number): number => quantize((snap(a * local + e) - e) / a);
+  const fitY = (local: number): number => quantize((snap(d * local + f) - f) / d);
+  const onGrid = (x: number, y: number): boolean => !offGrid(a * x + e) && !offGrid(d * y + f);
+  const inexact = { reason: 'The layer\'s scale cannot place these points exactly on the grid; move them by hand.' };
+  const collapse = { reason: 'Snapping would collapse this shape; move its points by hand.' };
+  const update = (geometry: RuleFixGeometry): GridPlan => ({ fix: { type: 'node.update',
+    payload: { iconId: icon.id, nodeId, ops: [{ op: 'setGeometry', geometry }] } } });
+  if (node.type === 'rect') {
+    const x = fitX(node.x);
+    const y = fitY(node.y);
+    const width = quantize(fitX(node.x + node.width) - x);
+    const height = quantize(fitY(node.y + node.height) - y);
+    if (width <= 0 || height <= 0) return collapse;
+    if (!onGrid(x, y) || !onGrid(x + width, y + height)) return inexact;
+    if (node.rx > width / 2 || node.ry > height / 2) {
+      return { reason: 'Snapping would shrink the rectangle below its corner radius; adjust it by hand.' };
+    }
+    return update({ type: 'rect', x, y, width, height });
+  }
+  if (node.type === 'ellipse') {
+    const left = fitX(node.cx - node.rx);
+    let right = fitX(node.cx + node.rx);
+    const top = fitY(node.cy - node.ry);
+    let bottom = fitY(node.cy + node.ry);
+    // A circle stays a circle: snap its left and top edges and its diameter, instead of each edge independently.
+    if (node.rx === node.ry && Math.abs(Math.abs(a) - Math.abs(d)) < EPSILON) {
+      const diameter = snap(2 * node.rx * Math.abs(a)) / Math.abs(a);
+      right = quantize(left + diameter);
+      bottom = quantize(top + diameter);
+    }
+    const rx = quantize((right - left) / 2);
+    const ry = quantize((bottom - top) / 2);
+    if (rx <= 0 || ry <= 0) return collapse;
+    if (!onGrid(left, top) || !onGrid(right, bottom)) return inexact;
+    return update({ type: 'ellipse', cx: quantize((left + right) / 2), cy: quantize((top + bottom) / 2), rx, ry });
+  }
+  if (node.type === 'line') {
+    const next = { x1: fitX(node.x1), y1: fitY(node.y1), x2: fitX(node.x2), y2: fitY(node.y2) };
+    if (next.x1 === next.x2 && next.y1 === next.y2) return collapse;
+    if (!onGrid(next.x1, next.y1) || !onGrid(next.x2, next.y2)) return inexact;
+    return update({ type: 'line', ...next });
+  }
+  if (node.type === 'polyline') {
+    const points: number[] = [];
+    for (let index = 0; index + 1 < node.points.length; index += 2) {
+      const x = fitX(node.points[index]!);
+      const y = fitY(node.points[index + 1]!);
+      if (!onGrid(x, y)) return inexact;
+      points.push(x, y);
+    }
+    return update({ type: 'polyline', points });
+  }
+  const edits: RuleFixPathEdit[] = [];
+  for (const [subpathIndex, subpath] of node.path.entries()) {
+    const moveTo = (point: [number, number]): [number, number] => [fitX(point[0]), fitY(point[1])];
+    const start = moveTo(subpath.start);
+    if (!onGrid(start[0], start[1])) return inexact;
+    if (start[0] !== subpath.start[0] || start[1] !== subpath.start[1]) {
+      edits.push({ op: 'setStart', subpath: subpathIndex, at: start });
+    }
+    let previous = subpath.start;
+    let previousNext = start;
+    for (const [segmentIndex, segment] of subpath.segments.entries()) {
+      const to = moveTo(segment.to);
+      if (!onGrid(to[0], to[1])) return inexact;
+      const shiftFrom = (point: [number, number], origin: [number, number], moved: [number, number]): [number, number] =>
+        [quantize(point[0] + moved[0] - origin[0]), quantize(point[1] + moved[1] - origin[1])];
+      let next: SegmentV1;
+      if (segment.k === 'L') next = { k: 'L', to };
+      else if (segment.k === 'Q') {
+        const mid: [number, number] = [(previousNext[0] - previous[0] + to[0] - segment.to[0]) / 2,
+          (previousNext[1] - previous[1] + to[1] - segment.to[1]) / 2];
+        next = { k: 'Q', c: [quantize(segment.c[0] + mid[0]), quantize(segment.c[1] + mid[1])], to };
+      } else {
+        next = { k: 'C', c1: shiftFrom(segment.c1, previous, previousNext), c2: shiftFrom(segment.c2, segment.to, to), to };
+      }
+      if (canonicalSegment(next) !== canonicalSegment(segment)) {
+        edits.push({ op: 'replaceSegment', subpath: subpathIndex, segment: segmentIndex, with: next });
+      }
+      previous = segment.to;
+      previousNext = to;
+    }
+  }
+  if (!edits.length) return inexact;
+  if (edits.length > PATH_FIX_LIMIT) return { reason: 'Too many points to snap in one step; move them by hand.' };
+  return { fix: { type: 'path.editSegments', payload: { iconId: icon.id, nodeId, edits } } };
+}
+
+function canonicalSegment(segment: SegmentV1): string {
+  return JSON.stringify(segment);
+}
+
 const gridAlignmentRule: RuleDefinition = {
   code: GRID_ALIGNMENT_RULE,
   defaultSeverity: 'info',
@@ -262,10 +392,12 @@ const gridAlignmentRule: RuleDefinition = {
       if (!off.length) return;
       const first = off[0]!;
       const [fx, fy] = first.point;
+      const plan = gridFix(icon, node, nodeId, matrix);
       findings.push({ code: GRID_ALIGNMENT_RULE, nodeId,
         ...(anchors.indexed ? { segmentIndex: first.index } : {}),
         message: `${off.length} ${off.length === 1 ? 'point is' : 'points are'} off the ${GRID_STEP}-unit grid, first at (${quantize(fx)}, ${quantize(fy)})`,
-        remediation: `Move the point to (${snap(fx)}, ${snap(fy)}) or the nearest grid line.`, fix: null });
+        remediation: `Move the point to (${snap(fx)}, ${snap(fy)}) or the nearest grid line.`,
+        fix: 'fix' in plan ? plan.fix : null, ...('reason' in plan ? { fixReason: plan.reason } : {}) });
     });
     return findings;
   },
@@ -445,13 +577,35 @@ export function effectiveSeverity(project: ProjectV1, icon: IconV1, rule: RuleDe
   return icon.ruleOverrides?.[rule.code] ?? project.designSystem.severities[rule.code] ?? rule.defaultSeverity;
 }
 
+function lockedNode(icon: IconV1, nodeId: string): boolean {
+  const find = (nodes: SceneNodeV1[], lockedParent: boolean): boolean | null => {
+    for (const node of nodes) {
+      if (node.id === nodeId) return lockedParent || node.locked;
+      if (node.type === 'group') {
+        const found = find(node.children, lockedParent || node.locked);
+        if (found !== null) return found;
+      }
+    }
+    return null;
+  };
+  return find(icon.nodes, false) === true;
+}
+
+/** Why a finding has no Fix button when its rule gave no specific reason: a locked layer, else a manual change. */
+function genericFixReason(icon: IconV1, nodeId: string | undefined): string {
+  return nodeId !== undefined && lockedNode(icon, nodeId)
+    ? 'The layer is locked; unlock it to apply a fix.'
+    : 'No automatic fix for this one; make the change by hand.';
+}
+
 /** Diagnostics with their current fix proposals, in registry order then scene order (deterministic). */
 export function evaluateIconRules(project: ProjectV1, icon: IconV1): RuleResult[] {
   return RULES.flatMap(rule => {
     const severity = effectiveSeverity(project, icon, rule);
     if (severity === 'off') return [];
-    return rule.check(project, icon).map(({ fix, ...finding }): RuleResult => ({
-      diagnostic: { ...finding, severity, iconId: icon.id }, fix: fix ?? null }));
+    return rule.check(project, icon).map(({ fix, fixReason, ...finding }): RuleResult => ({
+      diagnostic: { ...finding, severity, iconId: icon.id }, fix: fix ?? null,
+      ...(fix ? {} : { fixReason: fixReason ?? genericFixReason(icon, finding.nodeId) }) }));
   });
 }
 

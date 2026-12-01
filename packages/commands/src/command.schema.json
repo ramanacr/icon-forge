@@ -4783,6 +4783,26 @@
             "y2"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "polyline"
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "points"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -4963,325 +4983,77 @@
       "description": "Batch normalization capabilities (SC §7). Each copies a set policy onto scene nodes: `setStrokePolicy` the stroke width/cap/join/miter limit of painted strokes, `setCornerPolicy` the corner radius of rectangles (clamped to fit), `setPaintPolicy` the default paint token for painted fills and strokes."
     },
     "RuleFixCommand": {
-      "anyOf": [
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "type": {
-              "type": "string",
-              "const": "node.update"
-            },
-            "payload": {
-              "type": "object",
-              "properties": {
-                "iconId": {
-                  "type": "string"
-                },
-                "nodeId": {
-                  "type": "string"
-                },
-                "ops": {
-                  "anyOf": [
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "op": {
-                            "type": "string",
-                            "const": "setStroke"
-                          },
-                          "stroke": {
-                            "$ref": "#/$defs/StrokeV1"
-                          }
-                        },
-                        "required": [
-                          "op",
-                          "stroke"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "minItems": 1,
-                      "maxItems": 1
-                    },
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "op": {
-                            "type": "string",
-                            "const": "setFill"
-                          },
-                          "fill": {
-                            "$ref": "#/$defs/PaintV1"
-                          }
-                        },
-                        "required": [
-                          "op",
-                          "fill"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "minItems": 1,
-                      "maxItems": 1
-                    },
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "op": {
-                            "type": "string",
-                            "const": "setCornerRadius"
-                          },
-                          "radius": {
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "op",
-                          "radius"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "minItems": 1,
-                      "maxItems": 1
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "iconId",
-                "nodeId",
-                "ops"
-              ],
-              "additionalProperties": false
-            },
-            "commandVersion": {
-              "type": "string",
-              "const": "1.0"
-            },
-            "commandId": {
-              "$ref": "#/$defs/UUID"
-            },
-            "projectId": {
-              "$ref": "#/$defs/UUID"
-            },
-            "expectedRevision": {
-              "type": "number"
-            },
-            "dryRun": {
-              "type": "boolean"
-            },
-            "confirmsDryRun": {
-              "$ref": "#/$defs/UUID"
-            },
-            "issuedAt": {
-              "type": "string"
-            },
-            "actor": {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "user",
-                    "cli",
-                    "mcp",
-                    "webmcp",
-                    "ai-proposal"
-                  ]
-                },
-                "id": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "actor",
-            "commandId",
-            "commandVersion",
-            "issuedAt",
-            "payload",
-            "projectId",
-            "type"
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "node.update",
+            "path.editSegments",
+            "selection.transform",
+            "icon.rename"
           ]
         },
-        {
+        "payload": {
           "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "type": {
-              "type": "string",
-              "const": "selection.transform"
-            },
-            "payload": {
-              "type": "object",
-              "properties": {
-                "iconId": {
-                  "type": "string"
-                },
-                "nodeIds": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1,
-                  "maxItems": 1
-                },
-                "matrix": {
-                  "$ref": "#/$defs/MatrixV1"
-                }
-              },
-              "required": [
-                "iconId",
-                "nodeIds",
-                "matrix"
-              ],
-              "additionalProperties": false
-            },
-            "commandVersion": {
-              "type": "string",
-              "const": "1.0"
-            },
-            "commandId": {
-              "$ref": "#/$defs/UUID"
-            },
-            "projectId": {
-              "$ref": "#/$defs/UUID"
-            },
-            "expectedRevision": {
-              "type": "number"
-            },
-            "dryRun": {
-              "type": "boolean"
-            },
-            "confirmsDryRun": {
-              "$ref": "#/$defs/UUID"
-            },
-            "issuedAt": {
-              "type": "string"
-            },
-            "actor": {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "user",
-                    "cli",
-                    "mcp",
-                    "webmcp",
-                    "ai-proposal"
-                  ]
-                },
-                "id": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "actor",
-            "commandId",
-            "commandVersion",
-            "issuedAt",
-            "payload",
-            "projectId",
-            "type"
-          ]
+          "additionalProperties": {}
         },
-        {
+        "commandVersion": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "commandId": {
+          "$ref": "#/$defs/UUID"
+        },
+        "projectId": {
+          "$ref": "#/$defs/UUID"
+        },
+        "expectedRevision": {
+          "type": "number"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "confirmsDryRun": {
+          "$ref": "#/$defs/UUID"
+        },
+        "issuedAt": {
+          "type": "string"
+        },
+        "actor": {
           "type": "object",
-          "additionalProperties": false,
           "properties": {
-            "type": {
+            "kind": {
               "type": "string",
-              "const": "icon.rename"
+              "enum": [
+                "user",
+                "cli",
+                "mcp",
+                "webmcp",
+                "ai-proposal"
+              ]
             },
-            "payload": {
-              "type": "object",
-              "properties": {
-                "iconId": {
-                  "type": "string"
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "iconId",
-                "name"
-              ],
-              "additionalProperties": false
-            },
-            "commandVersion": {
-              "type": "string",
-              "const": "1.0"
-            },
-            "commandId": {
-              "$ref": "#/$defs/UUID"
-            },
-            "projectId": {
-              "$ref": "#/$defs/UUID"
-            },
-            "expectedRevision": {
-              "type": "number"
-            },
-            "dryRun": {
-              "type": "boolean"
-            },
-            "confirmsDryRun": {
-              "$ref": "#/$defs/UUID"
-            },
-            "issuedAt": {
+            "id": {
               "type": "string"
-            },
-            "actor": {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "user",
-                    "cli",
-                    "mcp",
-                    "webmcp",
-                    "ai-proposal"
-                  ]
-                },
-                "id": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind"
-              ],
-              "additionalProperties": false
             }
           },
           "required": [
-            "actor",
-            "commandId",
-            "commandVersion",
-            "issuedAt",
-            "payload",
-            "projectId",
-            "type"
-          ]
+            "kind"
+          ],
+          "additionalProperties": false
         }
-      ]
+      },
+      "required": [
+        "actor",
+        "commandId",
+        "commandVersion",
+        "issuedAt",
+        "payload",
+        "projectId",
+        "type"
+      ],
+      "description": "A rule fix as carried by `rule.applyFix`. The wire schema checks the envelope and the fix kind; the payload is not schema-expanded because the handler recomputes the proposal for the current diagnostic and revision and requires the submitted `type` and `payload` to match it exactly (canonical JSON), which is strictly stronger than a shape check. The typed shapes live in `RuleFixProposal`."
     },
     "ExportProfileV1": {
       "anyOf": [

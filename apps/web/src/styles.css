@@ -283,3 +283,5 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .recipe-shots figure { margin: 0; display: grid; justify-items: center; gap: 2px; font-size: 12px; }
 .recipe-shots img { background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
 .recipe-changes { margin: 0; padding-left: var(--space-4); }
+.rule-diagnostics .fix-reason { display: block; }
+.rule-row .fix-reason { max-width: 30ch; }

@@ -124,7 +124,7 @@ describe('rule registry', () => {
     expect(isRuleCode('rule.nope')).toBe(false);
   });
 
-  it('flags off-grid anchors with the first offending anchor index and remediation, without a fix', () => {
+  it('flags off-grid anchors with the first offending anchor index and remediation, and proposes a snap', () => {
     const path: SceneNodeV1 = { id: id(11), type: 'path', visible: true, locked: false, fillRule: 'nonzero',
       path: [{ start: [2, 2], closed: false, segments: [{ k: 'L', to: [5.3, 4] }, { k: 'L', to: [9, 9] }] }], stroke };
     const { project: current, icon } = withNodes(path);
@@ -132,7 +132,8 @@ describe('rule registry', () => {
     expect(only(GRID_ALIGNMENT_RULE)).toEqual([{ code: GRID_ALIGNMENT_RULE, severity: 'info', iconId: id(2),
       nodeId: id(11), segmentIndex: 1, message: '1 point is off the 0.5-unit grid, first at (5.3, 4)',
       remediation: 'Move the point to (5.5, 4) or the nearest grid line.' }]);
-    expect(proposeRuleFix(current, only(GRID_ALIGNMENT_RULE)[0]!)).toBeNull();
+    expect(proposeRuleFix(current, only(GRID_ALIGNMENT_RULE)[0]!)).toEqual({ type: 'path.editSegments', payload: {
+      iconId: id(2), nodeId: id(11), edits: [{ op: 'replaceSegment', subpath: 0, segment: 0, with: { k: 'L', to: [5.5, 4] } }] } });
     const moved = withNodes({ ...path, transform: [1, 0, 0, 1, 0.2, 0] });
     expect(only(GRID_ALIGNMENT_RULE, moved.project, moved.icon)[0]).toMatchObject({ segmentIndex: 0 });
     const rotated = withNodes({ ...path, transform: [0, 1, -1, 0, 0, 0] });

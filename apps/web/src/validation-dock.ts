@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import type { RuleDiagnostic } from '@iconforge/rules';
 
-export type DockDiagnostic = RuleDiagnostic & { fixable: boolean };
+export type DockDiagnostic = RuleDiagnostic & { fixable: boolean; fixReason?: string };
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 const SEVERITY_LABEL = { error: 'Error', warning: 'Warning', info: 'Info' } as const;
 const SEVERITY_MARK = { error: '✕', warning: '▲', info: 'ℹ' } as const;
@@ -34,8 +34,10 @@ export function diagnosticSummary(items: readonly Pick<RuleDiagnostic, 'severity
               <span class="rule-actions">
                 <button type="button" [attr.aria-label]="'Select layer for ' + item.code" [disabled]="!item.nodeId"
                   (click)="select.emit(item)">{{ item.nodeId ? 'Select layer' : 'Whole icon' }}</button>
-                <button type="button" [attr.aria-label]="'Fix ' + item.code" [disabled]="!editable() || !item.fixable"
-                  (click)="fix.emit(item)">Fix</button>
+                @if (item.fixable) {
+                  <button type="button" [attr.aria-label]="'Fix ' + item.code" [disabled]="!editable()"
+                    (click)="fix.emit(item)">Fix</button>
+                } @else { <span class="fix-reason hint" data-fix-reason>{{ item.fixReason ?? 'No automatic fix for this one.' }}</span> }
               </span>
             </li>
           }

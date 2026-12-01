@@ -229,7 +229,7 @@ Handler contract: `(project: ProjectV1, cmd: CommandEnvelope) → { project, pat
 | `variant.add` / `variant.update` / `variant.remove` | | |
 | `component.add` / `component.update` / `component.remove` / `component.instantiate` | instantiate: `{ iconId, parentId?, index, nodeId, componentId, arguments, transform? }` | Instantiate inserts one instance node; unknown components or argument names are rejected. |
 | `set.applyStyle` | `{ iconIds, changes: StyleChange[] }` | The batch command. Expected to be run with `dryRun: true` first by every UI. |
-| `rule.applyFix` | `{ diagnostic }` | Executes a current diagnostic's typed fix (`node.update` for stroke, corner radius or paint token; `selection.transform` for safe area; `icon.rename` for naming) after revalidating its proposed payload and revision; stale or altered fixes are rejected. |
+| `rule.applyFix` | `{ diagnostic }` | Executes a current diagnostic's typed fix (`node.update` for stroke, corner radius, paint token or exact primitive geometry; `path.editSegments` and `node.update` `setGeometry` for grid alignment; `selection.transform` for safe area; `icon.rename` for naming) after revalidating its proposed payload and revision; stale or altered fixes are rejected. |
 | `exportProfile.upsert` / `exportProfile.remove` | | |
 | `history.undo` / `history.redo` | `{}` | Operate on transactions, not individual patches. |
 

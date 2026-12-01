@@ -19,7 +19,13 @@ interface EnvelopeBase {
   actor: { kind: 'user' | 'cli' | 'mcp' | 'webmcp' | 'ai-proposal'; id?: string };
 }
 
-export type RuleFixCommand = EnvelopeBase & RuleFixProposal;
+/**
+ * A rule fix as carried by `rule.applyFix`. The wire schema checks the envelope and the fix kind; the payload is not
+ * schema-expanded because the handler recomputes the proposal for the current diagnostic and revision and requires the
+ * submitted `type` and `payload` to match it exactly (canonical JSON), which is strictly stronger than a shape check.
+ * The typed shapes live in `RuleFixProposal`.
+ */
+export type RuleFixCommand = EnvelopeBase & { type: RuleFixProposal['type']; payload: Record<string, unknown> };
 
 export type ProjectCommand = EnvelopeBase & (
   | { type: 'project.create'; payload: { id: UUID; name: string; designSystem?: DesignSystemV1 } }
@@ -90,8 +96,12 @@ export type NodeUpdateOp =
 export type NodeGeometryV1 =
   | { type: 'rect'; x: number; y: number; width: number; height: number }
   | { type: 'ellipse'; cx: number; cy: number; rx: number; ry: number }
-  | { type: 'line'; x1: number; y1: number; x2: number; y2: number };
+  | { type: 'line'; x1: number; y1: number; x2: number; y2: number }
+  /** Flat x, y pairs; at least two points. Used by the grid-alignment fix. */
+  | { type: 'polyline'; points: number[] };
 
+/** Same bound as a polyline imported or drawn through the editor (path edits are bounded by 4096 operations). */
+const MAX_POLYLINE_VALUES = 8192;
 const GEOMETRY_KEYS = { rect: ['x', 'y', 'width', 'height'], ellipse: ['cx', 'cy', 'rx', 'ry'],
   line: ['x1', 'y1', 'x2', 'y2'] } as const;
 const POSITIVE_KEYS = new Set(['width', 'height', 'rx', 'ry']);
@@ -510,10 +520,19 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
           after.locked = op.value;
         } else if (op.op === 'setGeometry') {
           const geometry = op.geometry as unknown as Record<string, unknown>;
-          if (before.type !== 'rect' && before.type !== 'ellipse' && before.type !== 'line') {
+          if (before.type !== 'rect' && before.type !== 'ellipse' && before.type !== 'line' && before.type !== 'polyline') {
             throw new TypeError('node.update.geometry.unsupported');
           }
           if (geometry.type !== before.type) throw new TypeError('node.update.geometry.type-mismatch');
+          if (before.type === 'polyline') {
+            const points = geometry.points;
+            if (!Array.isArray(points) || points.length < 4 || points.length % 2 !== 0 || points.length > MAX_POLYLINE_VALUES
+              || points.some(value => typeof value !== 'number' || !Number.isFinite(value) || quantize(value) !== value)) {
+              throw new TypeError('node.update.geometry.invalid');
+            }
+            after.points = [...points];
+            continue;
+          }
           for (const key of GEOMETRY_KEYS[before.type]) {
             const value = geometry[key];
             if (typeof value !== 'number' || !Number.isFinite(value) || quantize(value) !== value

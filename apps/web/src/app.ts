@@ -368,8 +368,10 @@ import { describeImportError } from '@iconforge/import-svg/messages';
             <ul class="rule-diagnostics">
               @for (item of ruleDiagnostics(); track item.code + item.nodeId + item.message) {
                 <li>{{ item.message }}<span class="remediation"> {{ item.remediation }}</span>
-                  <button type="button" [attr.aria-label]="'Fix ' + item.code"
-                    [disabled]="!canEdit() || !item.fixable" (click)="runApplyRuleFix(item)">Fix</button>
+                  @if (item.fixable) {
+                    <button type="button" [attr.aria-label]="'Fix ' + item.code"
+                      [disabled]="!canEdit()" (click)="runApplyRuleFix(item)">Fix</button>
+                  } @else { <span class="fix-reason hint" data-fix-reason>{{ item.fixReason }}</span> }
                 </li>
               }
             </ul>
@@ -619,7 +621,7 @@ export class App implements OnInit, OnDestroy {
   readonly setCornerRadius = signal(2);
   private readonly appRef = inject(ApplicationRef);
   readonly batchPreview = signal<BatchStylePreview | null>(null);
-  readonly ruleDiagnostics = signal<(RuleDiagnostic & { fixable: boolean })[]>([]);
+  readonly ruleDiagnostics = signal<(RuleDiagnostic & { fixable: boolean; fixReason?: string })[]>([]);
   readonly gridHint = signal('24 × 24');
   readonly canEditStroke = signal(false);
   readonly previewOnly = signal(this.phoneMedia.matches);

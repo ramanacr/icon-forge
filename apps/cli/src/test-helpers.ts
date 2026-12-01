@@ -48,11 +48,15 @@ export async function run(args: string[]): Promise<{ code: number; stdout: strin
   } finally { log.mockRestore(); error.mockRestore(); }
 }
 
-let bundle: string | undefined;
-/** Build the single-file CLI once per test file into a temp directory. */
+/**
+ * The single-file CLI, built once per Vitest run by tests/global-setup.ts. Falls back to a private build when a test
+ * file runs outside that setup.
+ */
 export async function buildBundle(): Promise<{ path: string; cleanup: () => Promise<void> }> {
+  const shared = process.env['ICONFORGE_TEST_BUNDLE'];
+  if (shared) return { path: shared, cleanup: async () => {} };
   const root = await mkdtemp(join(tmpdir(), 'iconforge-bundle-'));
-  bundle = join(root, 'iconforge.mjs');
-  execFileSync(process.execPath, ['apps/cli/build.mjs', bundle], { cwd: process.cwd() });
-  return { path: bundle, cleanup: () => rm(root, { recursive: true, force: true }) };
+  const path = join(root, 'iconforge.mjs');
+  execFileSync(process.execPath, ['apps/cli/build.mjs', path], { cwd: process.cwd() });
+  return { path, cleanup: () => rm(root, { recursive: true, force: true }) };
 }

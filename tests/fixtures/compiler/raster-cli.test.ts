@@ -1,3 +1,4 @@
+import { buildBundle } from '../../../apps/cli/src/test-helpers.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,8 +17,7 @@ describe('CLI raster compile', () => {
   it('compiles PNG and ICO profiles with the bytes of the in-process compiler, from source and from the bundle', async () => {
     const root = await mkdtemp(join(tmpdir(), 'iconforge-raster-cli-'));
     directories.push(root);
-    const built = join(root, 'iconforge.mjs');
-    execFileSync(process.execPath, ['apps/cli/build.mjs', built], { cwd: process.cwd() });
+    const built = (await buildBundle()).path;
     const rasterizer = await nodeRasterizer();
     const golden = RASTER_GOLDEN_CASES['non-square-variants']!;
     const input = join(root, 'project.iconproj');
@@ -37,5 +37,5 @@ describe('CLI raster compile', () => {
         expect(await readFile(join(bundled, path))).toEqual(Buffer.from(expected.artifacts[path]!));
       }
     }
-  });
+  }, 60_000);
 });

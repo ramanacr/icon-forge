@@ -7,6 +7,7 @@ import type { ProjectV1 } from '@iconforge/project-model';
 import { encodeProjectArchive } from '@iconforge/persistence';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { runCli } from './main.js';
+import { buildBundle } from './test-helpers.js';
 
 const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
 const project: ProjectV1 = {
@@ -46,12 +47,12 @@ describe('CLI compile', () => {
     expect(await runCli(command)).toBe(2);
     expect(await readFile(join(out, 'box.svg'), 'utf8')).toBe('changed');
     error.mockRestore();
-    execFileSync(process.execPath, ['apps/cli/build.mjs', join(root, 'iconforge.mjs')], { cwd: process.cwd() });
-    const output = execFileSync(process.execPath, [join(root, 'iconforge.mjs'), 'compile', input,
+    const built = (await buildBundle()).path;
+    const output = execFileSync(process.execPath, [built, 'compile', input,
       '--profile', 'web-svg', '--out', join(root, 'node-output')], { cwd: process.cwd() });
     expect(output).toHaveLength(0);
     expect(await readFile(join(root, 'node-output', 'box.svg'))).toEqual(Buffer.from(expected.artifacts['box.svg']!));
-  });
+  }, 60_000);
 
   it('classifies malformed project archives as invalid input', async () => {
     const root = await mkdtemp(join(tmpdir(), 'iconforge-cli-'));
@@ -78,10 +79,9 @@ describe('CLI compile', () => {
       expect(await readFile(join(out, path))).toEqual(Buffer.from(bytes));
     }
     expect(await runCli([...command, '--check'])).toBe(0);
-    const built = join(root, 'iconforge.mjs');
-    execFileSync(process.execPath, ['apps/cli/build.mjs', built], { cwd: process.cwd() });
+    const built = (await buildBundle()).path;
     execFileSync(process.execPath, [built, 'compile', input, '--profile', 'web-sprite',
       '--out', join(root, 'built-output')], { cwd: process.cwd() });
     expect(await readFile(join(root, 'built-output', 'sprite.svg'))).toEqual(Buffer.from(expected.artifacts['sprite.svg']!));
-  });
+  }, 60_000);
 });

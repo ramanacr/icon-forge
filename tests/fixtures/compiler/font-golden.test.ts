@@ -1,3 +1,4 @@
+import { buildBundle } from '../../../apps/cli/src/test-helpers.js';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -39,7 +40,7 @@ describe('font profile compiler (WU-31)', () => {
     }
     if (process.env.UPDATE_GOLDENS === '1') await writeFile(hashesPath, `${JSON.stringify(out, null, 2)}\n`);
     expect(out).toEqual(JSON.parse(await readFile(hashesPath, 'utf8')));
-  });
+  }, 60_000);
 
   it('emits fonts, CSS, demo, licences and a glyph manifest that an independent reader agrees with', async () => {
     const { project } = FONT_GOLDEN_CASES['unicode-names-ordering']!;
@@ -121,8 +122,7 @@ describe('font profile compiler (WU-31)', () => {
   it('CLI compiles and checks font profiles with the in-process bytes, from source and from the bundle', async () => {
     const root = await mkdtemp(join(tmpdir(), 'iconforge-font-cli-'));
     directories.push(root);
-    const built = join(root, 'iconforge.mjs');
-    execFileSync(process.execPath, ['apps/cli/build.mjs', built], { cwd: process.cwd() });
+    const built = (await buildBundle()).path;
     const golden = FONT_GOLDEN_CASES.filled!;
     const input = join(root, 'project.iconproj');
     await writeFile(input, await encodeProjectArchive(golden.project));

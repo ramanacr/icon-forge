@@ -236,7 +236,7 @@ describe('atomic .iconproj writes', () => {
     expect((await reopen(file)).project.name).toBe('Via bundle');
     const failed = spawnSync(process.execPath, [bundle.path, 'validate', join(root, 'missing.iconproj')]);
     expect(failed.status).toBe(2);
-  });
+  }, 60_000);
 });
 
 describe('path sandbox', () => {

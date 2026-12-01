@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { encodeProjectArchive, openProjectArchive } from '@iconforge/persistence';
@@ -96,7 +96,7 @@ describe('MCP server over stdio', () => {
     const { call, root, onDisk } = await connect();
     await mkdir(join(root, 'art'));
     await writeFile(join(root, 'art', 'box.svg'), SVG);
-    await writeFile(join(root, '..', `${root.split('/').pop()}-outside.svg`), SVG);
+    await writeFile(join(root, '..', `${basename(root)}-outside.svg`), SVG);
     const imported = await call('import_svg', { path: 'art/box.svg', license: 'MIT' });
     expect(imported.data).toMatchObject({ status: 'applied' });
     const stored = await onDisk();
@@ -107,7 +107,7 @@ describe('MCP server over stdio', () => {
     const clipped = await call('import_svg', { path: 'art/clip.svg' });
     expect(clipped.data).toMatchObject({ status: 'applied' });
     expect(JSON.stringify(clipped.data)).toContain('import.clip-flattened');
-    for (const path of ['../' + root.split('/').pop() + '-outside.svg', '/etc/hostname', 'art/../../x.svg']) {
+    for (const path of ['../' + basename(root) + '-outside.svg', '/etc/hostname', 'art/../../x.svg']) {
       expect((await call('import_svg', { path })).data.error.code, path).toMatch(/^(sandbox|cli)\./);
     }
     expect((await call('import_svg', { path: 'project.iconproj' })).data.error.code).toBe('sandbox.extension');

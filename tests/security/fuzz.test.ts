@@ -193,5 +193,5 @@ describe('MCP/CLI path sandbox contains every agent-supplied path', () => {
         expect(resolved.startsWith(outside)).toBe(false);
       } catch (error) { expect(error).toBeInstanceOf(CliError); }
     }), { ...params, numRuns: Math.max(runs, 300) });
-  });
+  }, 60_000);
 });

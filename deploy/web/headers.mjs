@@ -73,8 +73,17 @@ export function cacheControlFor(pathname) {
   return HASHED_ASSET.test(pathname) ? CACHE_IMMUTABLE : CACHE_REVALIDATE;
 }
 
-/** Complete header set for a static file response. */
+/**
+ * Complete header set for a static file response.
+ * @param {string} pathname
+ * @param {string} contentType
+ * @param {{ upgradeInsecureRequests?: boolean, crossOriginOpenerPolicy?: boolean }} [options] test servers only:
+ *   `crossOriginOpenerPolicy: false` omits COOP, which stalls Firefox navigations of a second page in one browser context.
+ */
 export function headersFor(pathname, contentType, options = {}) {
-  return { ...SECURITY_HEADERS, 'Content-Security-Policy': contentSecurityPolicy(options), 'Content-Type': contentType,
+  const { crossOriginOpenerPolicy = true } = options;
+  const headers = { ...SECURITY_HEADERS, 'Content-Security-Policy': contentSecurityPolicy(options), 'Content-Type': contentType,
     'Cache-Control': cacheControlFor(pathname) };
+  if (!crossOriginOpenerPolicy) delete headers['Cross-Origin-Opener-Policy'];
+  return headers;
 }

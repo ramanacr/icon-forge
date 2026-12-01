@@ -17,7 +17,7 @@ export function resolveWithin(root, decodedPathname) {
 
 /**
  * @param {string} root build output directory (dist/web/browser)
- * @param {{ upgradeInsecureRequests?: boolean }} [options] plain-HTTP loopback servers cannot honour upgrade-insecure-requests
+ * @param {{ upgradeInsecureRequests?: boolean, crossOriginOpenerPolicy?: boolean }} [options] plain-HTTP loopback servers cannot honour upgrade-insecure-requests
  */
 export function createStaticServer(root, options = {}) {
   const base = resolve(root);

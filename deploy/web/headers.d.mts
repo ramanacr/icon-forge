@@ -7,4 +7,4 @@ export const HASHED_ASSET: RegExp;
 export const REVALIDATED_PATHS: ReadonlySet<string>;
 export const MIME: Readonly<Record<string, string>>;
 export function cacheControlFor(pathname: string): string;
-export function headersFor(pathname: string, contentType: string, options?: { upgradeInsecureRequests?: boolean }): Record<string, string>;
+export function headersFor(pathname: string, contentType: string, options?: { upgradeInsecureRequests?: boolean; crossOriginOpenerPolicy?: boolean }): Record<string, string>;

@@ -16,3 +16,4 @@ Phase 0 exit (`RM`): S-01…S-06 are accepted in this container. Two environment
 ## Other decisions
 
 - [WU-38 development dependency licences](WU-38-dev-tree-licences.md) resolves B-07: strict allowlist for shipped code, reasoned exception list plus a full-tree CI gate for dev tools.
+- [ADR-028 gradient flattening on import](ADR-028-import-gradient-flattening.md): gradients become one deterministic flat colour (linear-light, offset-weighted) and render-neutral attributes are dropped, each reported; mask/filter and all security rejections stay; `--strict` / `strict: true` keeps the old rejection.

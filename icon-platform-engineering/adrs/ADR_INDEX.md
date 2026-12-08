@@ -86,3 +86,6 @@ Accepted (v4). `DOMParser` is unavailable in workers and exposes browser DTD han
 
 ## ADR-026 — Single command envelope and registry
 Accepted (v4). `specs/SCHEMAS.md` §6–7 is the only definition; it supersedes the draft envelope in v3 `AUTOMATION_CONTRACT.md`. Adds `dryRun`, `actor`, `issuedAt`, idempotent `commandId`, `status`, `patchSummary`.
+
+## ADR-028 — Gradients are converted to a flat colour on import, and reported
+Accepted (2026-12-08; amends ADR-011). A local `fill`/`stroke` `url(#id)` to a `linearGradient`/`radialGradient` becomes the offset-span-weighted, alpha-premultiplied average of its stops in linear-light sRGB, quantized to 8-bit (deterministic, no transcendental math); render-neutral attributes (explicit allowlist) are dropped. Every conversion is listed in the import result and shown on every import surface; the icon carries a dismissible info finding (`rule.import-converted`) and the original stays in `originals/`. Mask and filter stay rejected (they change shape); security rejections are unchanged. CLI `--strict` / MCP `strict: true` keep rejecting. Note: [`docs/adr/ADR-028-import-gradient-flattening.md`](../../docs/adr/ADR-028-import-gradient-flattening.md).

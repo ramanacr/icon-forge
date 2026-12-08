@@ -157,6 +157,7 @@ type ProvenanceRecordV1 = {
   id: UUID; source?: string; author?: string;
   license?: string;            // SPDX expression or "UNKNOWN"; never guessed
   attribution?: string; originalSha256?: string; importedAt?: string; modified: boolean;
+  conversions?: string[]; // ADR-028: lossy import conversions, e.g. "import.converted.gradient-to-flat"
 };
 ```
 
@@ -214,7 +215,7 @@ Handler contract: `(project: ProjectV1, cmd: CommandEnvelope) → { project, pat
 | `icon.add` | `{ icon: IconV1 }` | Created from blank, primitive or library. |
 | `icon.importSvg` | `{ icon: IconV1, provenance: ProvenanceRecordV1, diagnostics: ImportDiagnosticV1[] }` | The import worker validates source, assigns stable IDs and converts it to a canonical icon before dispatch. The icon references exactly this provenance record, whose `originalSha256` is the lowercase SHA-256 of the original SVG bytes. `ImportDiagnosticV1` is `{ code: string, severity: "info"\|"warning", message: string }`. The command handler inserts the icon and provenance in one reversible transaction and returns the diagnostics. The original bytes are stored at `originals/<sha256>.svg` in the same durable IndexedDB transaction as the journal entry and included in project backups. Raw source and ID seeds do not enter the command journal. |
 | `icon.remove` / `icon.rename` / `icon.duplicate` | `{ iconId }` / `{ iconId, name }` / `{ iconId, newIconId, idMap }` | |
-| `icon.updateMetadata` | `{ iconId, patch }` | Tags, aliases, accessibility, font mapping. |
+| `icon.updateMetadata` | `{ iconId, patch }` | Tags, aliases, accessibility, font mapping, per-icon `ruleOverrides` (an `off` override dismisses a finding, e.g. `rule.import-converted`, ADR-028). |
 | `node.add` / `node.remove` | `{ iconId, parentId?, index, node }` / `{ iconId, nodeIds }` | |
 | `node.update` | `{ iconId, nodeId, ops: NodeUpdateOp[] }` | Typed field ops; no generic merge. |
 | `node.reorder` | `{ iconId, nodeId, parentId?, index }` | Move a node to a destination sibling array; `index` is measured after removal. The destination parent must be a group outside the moved subtree. |

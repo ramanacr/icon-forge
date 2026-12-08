@@ -41,6 +41,11 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
  * Font Lab dock (UX_FLOWS "Font Lab"; WU-32): font profile, the glyph mapping table with conflict diagnostics, the glyph
  * preview rendered by the browser from the compiled font next to the source icon, and the verification harness
  * (codepoint, ligature and raster checks). Every edit is one journalled command through the host.
+ *
+ * Accessible names must not depend on a binding: this panel is created inside a deferred block, and Angular fills
+ * interpolated text in the next change-detection pass, so a button whose whole label is an interpolation is empty for a
+ * frame (long enough for a screen reader or axe to see a nameless button, notably in WebKit). Each button therefore carries
+ * its label as static template text and only toggles or fills a part of it.
  */
 @Component({
   selector: 'iconforge-font-lab',
@@ -74,7 +79,7 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
       <h3>Glyphs</h3>
       <div class="panel-row">
         <label>Search glyphs <input type="search" autocomplete="off" [value]="search()" (input)="search.set($any($event.target).value)"></label>
-        <button type="button" data-assign (click)="assign()" [disabled]="!editable() || !pendingCount()">Assign codepoints ({{ pendingCount() }})</button>
+        <button type="button" data-assign (click)="assign()" [disabled]="!editable() || !pendingCount()">Assign codepoints (<span>{{ pendingCount() }}</span>)</button>
       </div>
       <p class="hint">Codepoints are assigned once, saved with the icon and never renumbered when icons are added. Variants get a fixed codepoint at build time only (the project format stores font metadata per icon).</p>
       <div class="font-table-wrap" tabindex="0" role="region" aria-label="Glyph table">
@@ -120,8 +125,8 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
 
       <h3>Preview and verification</h3>
       <div class="panel-row">
-        <button type="button" data-build-preview (click)="buildPreview($event)" [disabled]="building() || !project()?.icons?.length">{{ building() ? 'Building…' : 'Build preview font' }}</button>
-        <button type="button" data-verify (click)="verify($event)" [disabled]="!preview() || verifying()">{{ verifying() ? 'Verifying…' : 'Run verification' }}</button>
+        <button type="button" data-build-preview (click)="buildPreview($event)" [disabled]="building() || !project()?.icons?.length"><span [hidden]="building()">Build preview font</span><span hidden [hidden]="!building()">Building…</span></button>
+        <button type="button" data-verify (click)="verify($event)" [disabled]="!preview() || verifying()"><span [hidden]="verifying()">Run verification</span><span hidden [hidden]="!verifying()">Verifying…</span></button>
       </div>
       <p class="hint" role="status" aria-live="polite" data-font-status>{{ status() }}</p>
       @if (preview(); as built) {

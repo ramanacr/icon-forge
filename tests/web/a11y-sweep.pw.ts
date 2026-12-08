@@ -23,11 +23,6 @@ interface Finding { state: string; rule: string; targets: string[] }
 
 async function scan(page: Page, state: string, found: Finding[], states: string[]): Promise<void> {
   states.push(state);
-  // Lazy panels fill their interpolated labels a frame after they appear; let text settle so axe sees the final DOM.
-  // A button that never gets a name still fails the scan below.
-  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('button')].filter(button =>
-    !button.textContent?.trim() && !button.getAttribute('aria-label') && !button.getAttribute('aria-labelledby') && !button.title).length),
-  { timeout: 5_000 }).toBe(0).catch(() => undefined);
   if (process.env.A11Y_TRACE) console.info(`axe: ${state}`);
   const violations = await page.evaluate(async tags => {
     const axe = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } }).axe;

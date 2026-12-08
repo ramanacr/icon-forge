@@ -128,6 +128,16 @@ JSON Schemas and standalone validators are generated from TypeScript types (`ts-
 
 After changing a type, run `pnpm schema:generate` and commit the results; `pnpm schema:check` (CI) fails on drift.
 
+## UI kit and icons
+
+The top bar and the export dialog use StarNG (`@star-ng/ui`, exact pin; decision and rollout plan in [adr/ADR-029-star-ng-ui-kit-trial.md](adr/ADR-029-star-ng-ui-kit-trial.md)). Import controls from their own entry points (`@star-ng/ui/button`, `/dialog`), never from the package root, and list a control in the component's `imports`. Styles are `apps/web/src/star-ui.scss`, which `@use`s only the partials of the controls in use, not `star-ng.css` (about 54 KiB gzip); add the partial there when you adopt a control. `@angular/router`, transloco and `@phosphor-icons/web` are deliberately not installed; a control that needs one (menu, tabs, breadcrumb) must be checked against the bundle first.
+
+- **Cascade.** `styles.css` declares `@layer iconforge-base, starng;`. The global `button` element rules are in `iconforge-base`, the library is in `starng`, and everything else is unlayered and therefore wins over both.
+- **Tokens.** Never set a `--star-*` value to a literal. The mapping block at the end of `styles.css` points them at the semantic tokens, so a new token goes in `:root` and in `:root[data-theme='dark']` once and both libraries follow. Dark is opt-in through `data-theme="dark"`; no toggle is shipped.
+- **Icons.** Icons are Phosphor SVGs inlined at build time, not the font. Add a name to `ICON_NAMES` in `scripts/generate-icons.mjs`, run `node scripts/generate-icons.mjs` (needs the dev dependency `@phosphor-icons/core`), commit `apps/web/src/icons.generated.ts`, and use `<if-icon name="export" />`. In a star button, project it with `<ng-template starIcon="icon"><if-icon name="export" /></ng-template>`. The output is static template markup, so it needs no CSP or Trusted Types allowance; `tests/web/icons.test.ts` fails when the generated file is stale or contains anything other than static shapes. `star-dialog` hard-codes Phosphor font classes for its header icons, so do not use its `icon`, `draggable`, `maximizable` inputs or the built-in close button without a replacement (see the ADR).
+- **Focus return.** `<star-button (pressed)="open($event)">` hands the native click event to the handler, so `FocusReturn.invokerOf` records the inner button as before. A `star-dialog` is a native modal `<dialog>`; bind `(visibleChange)` to the same close handler and keep the deferred `restore`.
+- **Dev server.** `pnpm-workspace.yaml` `publicHoistPattern` lists `@star-ng/ui`, `@angular/cdk` and `@angular/forms`, like the other runtime dependencies, so `ng serve` resolves them.
+
 ## Licence policy
 
 `scripts/license-policy.json` is the single source. Allowed: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0. `pnpm licenses:prod` checks shipped dependencies (the only exception is the unmodified resvg WASM, MPL-2.0). `pnpm licenses:all` checks the full tree against a reasoned dev-tool exception list (see [adr/WU-38-dev-tree-licences.md](adr/WU-38-dev-tree-licences.md)); a new package under another licence fails CI until listed with a reason. Bundled starter icons are first-party MIT (`apps/web/src/STARTER_ASSETS.md`; regenerate with `node scripts/generate-starter-library.mjs`).

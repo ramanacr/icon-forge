@@ -20,7 +20,7 @@
               { "glob": "iconforge_outline_wasm_bg.wasm", "input": "packages/outline-wasm/pkg", "output": "/assets/outline" },
               { "glob": "encoder.wasm", "input": "packages/export-font/node_modules/woff2-encode-wasm/dist", "output": "/assets/woff2" }
             ],
-            "styles": ["apps/web/src/styles.css"],
+            "styles": ["apps/web/src/styles.css", "apps/web/src/star-ui.scss"],
             "optimization": { "styles": { "inlineCritical": false } },
             "outputPath": "dist/web"
           },

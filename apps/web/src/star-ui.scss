@@ -1,0 +1,8 @@
+// StarNG UI kit trial (docs/adr/ADR-029-star-ng-ui-kit-trial.md): only the partials of the controls in use, not the 430 KB star-ng.css
+// bundle. Tokens and base rules are the shared foundation; button and dialog are the two controls the toolbar and the export wizard use.
+// Everything lands in the `starng` cascade layer (declared after `iconforge-base` in styles.css), so the semantic tokens that
+// styles.css maps onto `--star-*` (unlayered) always win over the library defaults.
+@use '@star-ng/ui/styles/tokens';
+@use '@star-ng/ui/styles/base';
+@use '@star-ng/ui/styles/controls/button';
+@use '@star-ng/ui/styles/controls/dialog';

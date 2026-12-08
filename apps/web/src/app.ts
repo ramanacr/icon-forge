@@ -20,6 +20,10 @@ import type { RuleDiagnostic } from '@iconforge/rules';
 import { configuredProviders } from './ai-providers.js';
 import { describeImportError } from '@iconforge/import-svg/messages';
 import { FocusReturn } from './focus-return.js';
+import { StarButton } from '@star-ng/ui/button';
+import { StarIconTemplate } from '@star-ng/ui/core';
+import { StarDialog } from '@star-ng/ui/dialog';
+import { IconForgeIcon } from './icons.generated.js';
 
 @Component({
   selector: 'iconforge-root',
@@ -29,39 +33,39 @@ import { FocusReturn } from './focus-return.js';
         <strong class="brand">IconForge</strong>
         <span class="project-name">{{ projectName() }}</span>
         @if (hasProject()) {
-          <button type="button" class="mode-switch" role="switch" [attr.aria-checked]="expert()" (click)="toggleExpert()">Expert mode</button>
-          <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" (click)="openPalette($event)">Commands</button>
+          <button type="button" class="mode-switch" role="switch" [attr.aria-checked]="expert()" (click)="toggleExpert()"><if-icon name="sliders-horizontal" />Expert mode</button>
+          <star-button variant="secondary" [pt]="{ nativeButton: { attrs: { 'aria-haspopup': 'dialog', 'aria-keyshortcuts': 'Control+K Meta+K' } } }" (pressed)="openPalette($event)"><ng-template starIcon="icon"><if-icon name="command" /></ng-template>Commands</star-button>
         }
-        @if (hasProject()) { <button type="button" (click)="openHome()" [disabled]="busy()">Projects</button> }
+        @if (hasProject()) { <star-button variant="secondary" (pressed)="openHome()" [disabled]="busy()"><ng-template starIcon="icon"><if-icon name="folder-open" /></ng-template>Projects</star-button> }
         <span class="status" role="status">{{ status() }}</span>
         @if (notice()) { <span class="notice" role="status">{{ notice() }}</span> }
         @if (storageWarning()) {
           <span class="storage-warning" role="status">Browser storage may be cleared</span>
-          <button type="button" (click)="runSaveProject()" [disabled]="!canEdit()">Save to file</button>
+          <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save to file</star-button>
         }
         @if (fileReminder()) { <span class="file-reminder" role="status">Save a project file to back up recent changes</span> }
         @if (readOnly()) {
-          <button type="button" (click)="runTakeOver()" [disabled]="busy() || previewOnly()">Take over editing</button>
+          <star-button variant="secondary" (pressed)="runTakeOver()" [disabled]="busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Take over editing</star-button>
         }
         @if (needsRecovery()) {
-          <button type="button" (click)="runRecover()" [disabled]="busy() || readOnly() || previewOnly()">{{ checkpointRecovery() ? 'Recover as copy' : 'Recover valid edits' }}</button>
-          <button type="button" (click)="runDownloadRecoveryData()" [disabled]="busy() || previewOnly()">Download recovery data</button>
+          <star-button variant="secondary" (pressed)="runRecover()" [disabled]="busy() || readOnly() || previewOnly()"><ng-template starIcon="icon"><if-icon name="arrow-counter-clockwise" /></ng-template>{{ checkpointRecovery() ? 'Recover as copy' : 'Recover valid edits' }}</star-button>
+          <star-button variant="secondary" (pressed)="runDownloadRecoveryData()" [disabled]="busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download recovery data</star-button>
         }
         <label class="grid-preset">Grid preset
           <select #gridPreset [disabled]="busy() || previewOnly()">
             <option value="16">16 × 16</option><option value="24" selected>24 × 24</option><option value="32">32 × 32</option>
           </select>
         </label>
-        <button type="button" (click)="runCreate(gridPreset.value)" [disabled]="busy() || previewOnly()">Create project</button>
+        <star-button variant="secondary" (pressed)="runCreate(gridPreset.value)" [disabled]="busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Create project</star-button>
         <label class="open-file">Open project file
           <input #openProjectInput type="file" accept=".iconproj,application/zip" (click)="onOpenProjectClick($event)" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
         </label>
- <button type="button" (click)="openExportWizard($event)" [disabled]="!hasProject() || busy() || previewOnly()">Export…</button>
-        <button type="button" (click)="runExport()" [disabled]="!hasIcon() || previewOnly()">Export SVG</button>
-        <button type="button" (click)="runDownloadSprite()" [disabled]="!canExportSprite() || busy() || previewOnly()">Download sprite</button>
-        <button type="button" (click)="runSaveProject()" [disabled]="!canEdit()">Save project</button>
-        <button type="button" (click)="runSaveProjectAs()" [disabled]="!canEdit()">Save as…</button>
-        <button type="button" (click)="runDownloadProject()" [disabled]="!hasProject() || busy() || previewOnly()">Download project</button>
+        <star-button variant="primary" (pressed)="openExportWizard($event)" [disabled]="!hasProject() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
+        <star-button variant="secondary" (pressed)="runExport()" [disabled]="!hasIcon() || previewOnly()"><ng-template starIcon="icon"><if-icon name="file-svg" /></ng-template>Export SVG</star-button>
+        <star-button variant="secondary" (pressed)="runDownloadSprite()" [disabled]="!canExportSprite() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="stack" /></ng-template>Download sprite</star-button>
+        <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save project</star-button>
+        <star-button variant="secondary" (pressed)="runSaveProjectAs()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk-back" /></ng-template>Save as…</star-button>
+        <star-button variant="secondary" (pressed)="runDownloadProject()" [disabled]="!hasProject() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download project</star-button>
       </header>
       @if (previewOnly()) { <p class="mobile-preview" role="status">Mobile preview only</p> }
       @if (updateReady()) {
@@ -468,14 +472,15 @@ import { FocusReturn } from './focus-return.js';
       </div>
 
       @if (exportOpen()) {
-        <dialog #exportDialog class="export-dialog" aria-labelledby="export-title" (close)="closeExportWizard()" (cancel)="closeExportWizard()">
-          <h2 id="export-title">Export</h2>
+        <star-dialog class="export-dialog-host" header="Export" position="top" [pt]="{ frame: { class: 'export-dialog' } }" [visible]="exportOpen()"
+          (visibleChange)="$event || closeExportWizard()">
           <fieldset class="export-targets">
             <legend>Choose what to export</legend>
             @for (card of exportTargets(); track card.target) {
               <label class="export-card" [class.disabled]="card.unavailable">
                 <input type="radio" name="export-target" [value]="card.target" [checked]="exportTarget() === card.target"
                   [disabled]="!!card.unavailable" (change)="chooseExportTarget(card.target)"
+                  [attr.data-autofocus]="exportTarget() === card.target ? '' : null"
                   [attr.aria-describedby]="'export-note-' + card.target">
                 <strong>{{ card.label }}</strong>
                 <span id="export-note-{{ card.target }}">{{ card.unavailable ?? card.blurb }}</span>
@@ -534,15 +539,16 @@ import { FocusReturn } from './focus-return.js';
               <p class="export-licence">Licences: {{ licenceSummary(plan) }}</p>
             }
           }
-          <div class="export-actions">
-            <button type="button" (click)="runExportWizard()" [disabled]="busy() || exportPlanning() || !exportPlan() || !!exportPlan()?.error">Download</button>
-            <button type="button" (click)="closeExportWizard()">Close</button>
+          <div starDialogFooter class="star-dialog__footer">
+            <star-button variant="primary" (pressed)="runExportWizard()" [disabled]="busy() || exportPlanning() || !exportPlan() || !!exportPlan()?.error"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download</star-button>
+            <star-button variant="secondary" (pressed)="closeExportWizard()"><ng-template starIcon="icon"><if-icon name="x" /></ng-template>Close</star-button>
           </div>
-        </dialog>
+        </star-dialog>
       }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <ng-container #paletteHost />
     </main>`,
+  imports: [StarButton, StarDialog, StarIconTemplate, IconForgeIcon],
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('canvas') canvas?: ElementRef<HTMLElement>;
@@ -554,9 +560,6 @@ export class App implements OnInit, OnDestroy {
   private palette: ComponentRef<CommandPalette> | null = null;
   private registry: typeof import('./palette-registry.js') | null = null;
   private webMcp: { unregister(): void } | null = null;
-  @ViewChild('exportDialog') set exportDialogRef(ref: ElementRef<HTMLDialogElement> | undefined) {
-    if (ref && !ref.nativeElement.open) ref.nativeElement.showModal();
-  }
   readonly rasterFailed = signal(false);
   readonly exportTargets = computed(() => exportCards(this.rasterFailed()));
   readonly exportPlanning = signal(false);

@@ -26,6 +26,7 @@
     "@angular/cli": "22.3.0",
     "@angular/compiler-cli": "22.3.0",
     "@nx/eslint-plugin": "23.2.1",
+    "@phosphor-icons/core": "2.1.1",
     "@playwright/test": "1.55.1",
     "@types/node": "^24.19.0",
     "@typescript-eslint/parser": "8.46.4",

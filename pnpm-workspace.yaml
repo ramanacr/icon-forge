@@ -30,17 +30,28 @@ overrides:
   brace-expansion@>=4 <5.0.12: 5.1.2
   # Patched minimatch (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w); 3.x is outside the affected range.
   'minimatch@>=7 <11.0.10': 11.0.10
+# Trial (docs/adr/ADR-029-star-ng-ui-kit-trial.md): @star-ng/ui declares @angular/router as a required peer, but only the router-aware
+# controls (menu, tabs, breadcrumb, sidebar, bottom-nav, list) import it. IconForge uses the button and dialog entry points only, so the
+# peer is marked optional here: pnpm then does not auto-install a router (and its SBOM entry) that no shipped chunk imports.
+packageExtensions:
+  '@star-ng/ui':
+    peerDependenciesMeta:
+      '@angular/router':
+        optional: true
 minimumReleaseAgeExclude:
   - brace-expansion@5.1.2
 # Angular's dev server (ng serve) roots Vite at <repo>/.angular/vite-root/web, which resolves bare imports by walking up to
 # <repo>/node_modules. pnpm's isolated layout keeps the web app's runtime deps only in apps/web/node_modules, so the dev server
 # could not find them. Hoist exactly those deps (the production build resolves from the importing file and is unaffected).
 publicHoistPattern:
+  - '@angular/cdk'
   - '@angular/common'
   - '@angular/compiler'
   - '@angular/core'
+  - '@angular/forms'
   - '@angular/platform-browser'
   - '@angular/service-worker'
+  - '@star-ng/ui'
   - rxjs
   - tslib
   - '@noble/hashes'

@@ -258,6 +258,25 @@ describe('project dispatcher', () => {
     expect(ProjectDispatcher.replay(null, dispatcher.journal).project).toEqual(dispatcher.project);
   });
 
+  it('undoes and redoes a rule-override dismissal (ADR-028)', () => {
+    const dispatcher = new ProjectDispatcher();
+    dispatcher.dispatch(create);
+    const icon: IconV1 = { id: '0198e09b-a810-7000-8000-000000000060', name: 'logo', aliases: [], tags: [],
+      viewBox: [0, 0, 24, 24], nodes: [], variants: [], accessibility: { kind: 'decorative' }, provenanceIds: [] };
+    dispatcher.dispatch({ ...base, commandId: '0198e09b-a810-7000-8000-000000000061', type: 'icon.add', payload: { icon } });
+    dispatcher.dispatch({ ...base, commandId: '0198e09b-a810-7000-8000-000000000062', type: 'icon.updateMetadata',
+      payload: { iconId: icon.id, patch: { ruleOverrides: { 'rule.import-converted': 'off' } } } });
+    dispatcher.dispatch({ ...base, commandId: '0198e09b-a810-7000-8000-000000000063', type: 'icon.updateMetadata',
+      payload: { iconId: icon.id, patch: { ruleOverrides: { 'rule.import-converted': 'off', 'rule.grid-alignment': 'warning' } } } });
+    dispatcher.dispatch({ ...base, commandId: '0198e09b-a810-7000-8000-000000000064', type: 'history.undo', payload: {} });
+    expect(dispatcher.project?.icons[0]?.ruleOverrides).toEqual({ 'rule.import-converted': 'off' });
+    dispatcher.dispatch({ ...base, commandId: '0198e09b-a810-7000-8000-000000000065', type: 'history.undo', payload: {} });
+    expect(dispatcher.project?.icons[0]).toEqual(icon);
+    dispatcher.dispatch({ ...base, commandId: '0198e09b-a810-7000-8000-000000000066', type: 'history.redo', payload: {} });
+    expect(dispatcher.project?.icons[0]?.ruleOverrides).toEqual({ 'rule.import-converted': 'off' });
+    expect(ProjectDispatcher.replay(null, dispatcher.journal).project).toEqual(dispatcher.project);
+  });
+
   it('undoes and replays export profile replacement', () => {
     const dispatcher = new ProjectDispatcher();
     dispatcher.dispatch(create);

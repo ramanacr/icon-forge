@@ -113,7 +113,7 @@ const POSITIVE_KEYS = new Set(['width', 'height', 'rx', 'ry']);
  */
 export type StyleChange = { op: 'setStrokePolicy' } | { op: 'setCornerPolicy' } | { op: 'setPaintPolicy' };
 
-export type IconMetadataPatch = Partial<Pick<IconV1, 'aliases' | 'tags' | 'accessibility'>> & {
+export type IconMetadataPatch = Partial<Pick<IconV1, 'aliases' | 'tags' | 'accessibility' | 'ruleOverrides'>> & {
   /** Explicit null removes the optional font mapping. */
   font?: IconV1['font'] | null;
 };
@@ -861,6 +861,20 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
         icons[index] = { ...icons[index]!, [field]: after } as IconV1;
         patches.push({ op: 'replace', path: [...path, field], before, after });
         inversePatches.push({ op: 'replace', path: [...path, field], before: after, after: before });
+      }
+      if (Object.hasOwn(patch, 'ruleOverrides')) {
+        // Per-icon rule severities; `off` dismisses a finding on this icon (for example rule.import-converted).
+        const after = structuredClone(patch.ruleOverrides);
+        if (!after || Object.keys(after).some(code => !isRuleCode(code))) throw new TypeError('rule.code.unknown');
+        const before = icons[index]!.ruleOverrides;
+        icons[index] = { ...icons[index]!, ruleOverrides: after };
+        if (before === undefined) {
+          patches.push({ op: 'insert', path: [...path, 'ruleOverrides'], value: after });
+          inversePatches.push({ op: 'remove', path: [...path, 'ruleOverrides'], value: after });
+        } else {
+          patches.push({ op: 'replace', path: [...path, 'ruleOverrides'], before, after });
+          inversePatches.push({ op: 'replace', path: [...path, 'ruleOverrides'], before: after, after: before });
+        }
       }
       if (Object.hasOwn(patch, 'font')) {
         if (patch.font === undefined) throw new TypeError('icon.font.invalid');

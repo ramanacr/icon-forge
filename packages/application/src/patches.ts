@@ -43,22 +43,22 @@ export function applyPatches(project: ProjectV1 | null, patches: readonly Struct
       } else if (patch.path.length === 3 && patch.path[2] === 'viewBox' && patch.op === 'replace') {
         if (index >= icons.length || canonicalJson(icons[index]!.viewBox) !== canonicalJson(patch.before)) throw new TypeError('patch.conflict');
         icons[index] = { ...icons[index]!, viewBox: structuredClone(patch.after as ProjectV1['icons'][number]['viewBox']) };
-      } else if (patch.path.length === 3 && ['aliases', 'tags', 'accessibility', 'font'].includes(patch.path[2]!)) {
+      } else if (patch.path.length === 3 && ['aliases', 'tags', 'accessibility', 'font', 'ruleOverrides'].includes(patch.path[2]!)) {
         if (index >= icons.length) throw new TypeError('patch.conflict');
-        const field = patch.path[2]! as 'aliases' | 'tags' | 'accessibility' | 'font';
+        const field = patch.path[2]! as 'aliases' | 'tags' | 'accessibility' | 'font' | 'ruleOverrides';
         const icon = icons[index]!;
         const present = Object.hasOwn(icon, field);
         const value = icon[field];
         if (patch.op === 'replace') {
           if (!present || canonicalJson(value) !== canonicalJson(patch.before)) throw new TypeError('patch.conflict');
           icons[index] = { ...icon, [field]: structuredClone(patch.after) };
-        } else if (patch.op === 'insert' && field === 'font') {
+        } else if (patch.op === 'insert' && (field === 'font' || field === 'ruleOverrides')) {
           if (present) throw new TypeError('patch.conflict');
-          icons[index] = { ...icon, font: structuredClone(patch.value as NonNullable<typeof icon.font>) };
-        } else if (patch.op === 'remove' && field === 'font') {
+          icons[index] = { ...icon, [field]: structuredClone(patch.value) };
+        } else if (patch.op === 'remove' && (field === 'font' || field === 'ruleOverrides')) {
           if (!present || canonicalJson(value) !== canonicalJson(patch.value)) throw new TypeError('patch.conflict');
-          const { font: _removed, ...withoutFont } = icon;
-          icons[index] = withoutFont;
+          const { [field]: _removed, ...without } = icon;
+          icons[index] = without;
         } else {
           throw new TypeError('patch.op.unsupported');
         }

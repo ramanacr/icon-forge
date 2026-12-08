@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectV1, SceneNodeV1 } from '@iconforge/project-model';
-import { CORNER_RADIUS_RULE, DEFAULT_PAINT_RULE, DUPLICATE_NAME_RULE, GRID_ALIGNMENT_RULE, NAMING_RULE,
+import { CORNER_RADIUS_RULE, DEFAULT_PAINT_RULE, DUPLICATE_NAME_RULE, GRID_ALIGNMENT_RULE, IMPORT_CONVERTED_RULE, NAMING_RULE,
   OPEN_PATH_FILL_RULE, RULES, SAFE_AREA_RULE, STROKE_CAP_RULE, STROKE_JOIN_RULE, STROKE_MITER_LIMIT_RULE,
   STROKE_WIDTH_RULE, proposeRuleFix,
   isRuleCode, validateIconRules } from './index.js';
@@ -118,7 +118,7 @@ describe('rule registry', () => {
   it('registers every V1 rule with a stable code and a description', () => {
     expect(RULES.map(rule => rule.code)).toEqual([STROKE_WIDTH_RULE, STROKE_CAP_RULE, STROKE_JOIN_RULE,
       STROKE_MITER_LIMIT_RULE, SAFE_AREA_RULE, GRID_ALIGNMENT_RULE, CORNER_RADIUS_RULE, DEFAULT_PAINT_RULE,
-      NAMING_RULE, DUPLICATE_NAME_RULE, OPEN_PATH_FILL_RULE]);
+      NAMING_RULE, DUPLICATE_NAME_RULE, OPEN_PATH_FILL_RULE, IMPORT_CONVERTED_RULE]);
     expect(RULES.every(rule => rule.description.length > 10)).toBe(true);
     expect(isRuleCode(GRID_ALIGNMENT_RULE)).toBe(true);
     expect(isRuleCode('rule.nope')).toBe(false);

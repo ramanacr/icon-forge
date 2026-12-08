@@ -123,4 +123,9 @@ export interface ProvenanceRecordV1 {
   originalSha256?: string;
   importedAt?: string;
   modified: boolean;
+  /**
+   * ADR-028: lossy conversions made when the original was imported (for example `import.converted.gradient-to-flat`).
+   * Drives the dismissible `rule.import-converted` finding; the original bytes stay in `originals/<sha256>.svg`.
+   */
+  conversions?: string[];
 }

@@ -13,6 +13,7 @@ export const DEFAULT_PAINT_RULE = 'rule.default-paint-token';
 export const NAMING_RULE = 'rule.naming-pattern';
 export const DUPLICATE_NAME_RULE = 'rule.duplicate-name';
 export const OPEN_PATH_FILL_RULE = 'rule.open-path-fill';
+export const IMPORT_CONVERTED_RULE = 'rule.import-converted';
 
 /** Geometry is expected on half-unit grid lines; the tolerance absorbs quantization noise only. */
 export const GRID_STEP = 0.5;
@@ -51,13 +52,17 @@ export type RuleFixProposal =
     | [{ op: 'setCornerRadius'; radius: number }] | [{ op: 'setGeometry'; geometry: RuleFixGeometry }] } }
   | { type: 'path.editSegments'; payload: { iconId: string; nodeId: string; edits: RuleFixPathEdit[] } }
   | { type: 'selection.transform'; payload: { iconId: string; nodeIds: [string]; matrix: MatrixV1 } }
-  | { type: 'icon.rename'; payload: { iconId: string; name: string } };
+  | { type: 'icon.rename'; payload: { iconId: string; name: string } }
+  /** Dismissal: the icon's rule override for the finding's own rule set to `off` (undoable like any edit). */
+  | { type: 'icon.updateMetadata'; payload: { iconId: string; patch: { ruleOverrides: Partial<Record<string, Severity>> } } };
 
 type Active = Exclude<Severity, 'off'>;
 type Finding = Omit<RuleDiagnostic, 'severity' | 'iconId'> & {
   fix?: RuleFixProposal | null;
   /** One line saying why there is no automatic fix, for findings whose reason is not the generic one. */
   fixReason?: string;
+  /** The fix only dismisses the finding on this icon (the UI labels it Dismiss, not Fix). */
+  dismiss?: true;
 };
 type Leaf = Exclude<SceneNodeV1, { type: 'group' | 'instance' }>;
 
@@ -74,6 +79,8 @@ export interface RuleResult {
   fix: RuleFixProposal | null;
   /** Present exactly when `fix` is null: one visible line that says why there is no Fix button. */
   fixReason?: string;
+  /** The fix is a dismissal (an `off` rule override on this icon), not a change to the drawing. */
+  dismiss?: true;
 }
 
 interface LeafVisit {
@@ -567,10 +574,31 @@ const duplicateNameRule: RuleDefinition = {
   },
 };
 
+const CONVERSION_NOTES: Record<string, string> = { 'import.converted.gradient-to-flat': 'converted from gradient' };
+
+/**
+ * ADR-028: an icon whose original SVG needed a lossy conversion on import (recorded on its provenance) carries an
+ * info finding until someone checks it and dismisses it; the original file stays in the project.
+ */
+const importConvertedRule: RuleDefinition = {
+  code: IMPORT_CONVERTED_RULE,
+  defaultSeverity: 'info',
+  description: 'Icons changed on import (for example a gradient replaced by a flat colour) are reviewed once.',
+  check(project, icon) {
+    const notes = [...new Set(project.provenance.filter(record => icon.provenanceIds.includes(record.id))
+      .flatMap(record => record.conversions ?? []).map(code => CONVERSION_NOTES[code]).filter((note): note is string => !!note))];
+    if (!notes.length) return [];
+    return [{ code: IMPORT_CONVERTED_RULE, message: `Imported icon ${notes.join(' and ')}`,
+      remediation: 'Check the colours, then dismiss this note. The original file is kept in the project.', dismiss: true,
+      fix: { type: 'icon.updateMetadata', payload: { iconId: icon.id,
+        patch: { ruleOverrides: { ...icon.ruleOverrides, [IMPORT_CONVERTED_RULE]: 'off' } } } } }];
+  },
+};
+
 export const RULES: readonly RuleDefinition[] = [strokeWidthRule,
   strokePropertyRule(STROKE_CAP_RULE, 'cap'), strokePropertyRule(STROKE_JOIN_RULE, 'join'),
   strokeMiterLimitRule, safeAreaRule, gridAlignmentRule, cornerRadiusRule, defaultPaintRule,
-  namingRule, duplicateNameRule, openPathFillRule];
+  namingRule, duplicateNameRule, openPathFillRule, importConvertedRule];
 
 export const RULE_CODES: readonly string[] = RULES.map(rule => rule.code);
 
@@ -607,9 +635,9 @@ export function evaluateIconRules(project: ProjectV1, icon: IconV1): RuleResult[
   return RULES.flatMap(rule => {
     const severity = effectiveSeverity(project, icon, rule);
     if (severity === 'off') return [];
-    return rule.check(project, icon).map(({ fix, fixReason, ...finding }): RuleResult => ({
+    return rule.check(project, icon).map(({ fix, fixReason, dismiss, ...finding }): RuleResult => ({
       diagnostic: { ...finding, severity, iconId: icon.id }, fix: fix ?? null,
-      ...(fix ? {} : { fixReason: fixReason ?? genericFixReason(icon, finding.nodeId) }) }));
+      ...(fix ? {} : { fixReason: fixReason ?? genericFixReason(icon, finding.nodeId) }), ...(fix && dismiss ? { dismiss } : {}) }));
   });
 }
 

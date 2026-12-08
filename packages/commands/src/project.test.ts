@@ -40,6 +40,30 @@ describe('project command handlers', () => {
     alteredOp.stroke.width = 4;
     expect(() => applyProjectCommand(added.project, altered)).toThrow('rule.fix.stale-or-unsupported');
   });
+  it('records a gradient conversion as a dismissible info finding; Dismiss sets an undoable off override (ADR-028)', () => {
+    const created = applyProjectCommand(null, { ...envelope, type: 'project.create', payload: { id, name: 'Medical' } });
+    const provenance = { id: '0198e09b-a810-7000-8000-0000000000f1', originalSha256: 'a'.repeat(64), license: 'UNKNOWN',
+      modified: false, conversions: ['import.converted.gradient-to-flat'] };
+    const imported = applyProjectCommand(created.project, assertCommandEnvelope({ ...envelope, type: 'icon.importSvg', payload: {
+      icon: { ...icon, provenanceIds: [provenance.id] }, provenance, diagnostics: [{ code: 'import.converted.gradient-to-flat',
+        severity: 'warning', message: 'Gradient replaced' }] } }) as Parameters<typeof applyProjectCommand>[1]);
+    expect(imported.result.diagnostics[0]).toMatchObject({ code: 'import.converted.gradient-to-flat' });
+    const [finding] = validateIconRules(imported.project, imported.project.icons[0]!).filter(item => item.code === 'rule.import-converted');
+    expect(finding).toMatchObject({ severity: 'info', message: 'Imported icon converted from gradient' });
+    const proposed = proposeRuleFix(imported.project, finding!)!;
+    expect(proposed).toEqual({ type: 'icon.updateMetadata', payload: { iconId: icon.id,
+      patch: { ruleOverrides: { 'rule.import-converted': 'off' } } } });
+    const command = { ...envelope, type: 'rule.applyFix' as const, payload: { diagnostic: { ...finding!,
+      fix: { ...envelope, expectedRevision: imported.project.revision, ...proposed } } } };
+    expect(assertCommandEnvelope(command)).toBe(command);
+    const dismissed = applyProjectCommand(imported.project, command);
+    expect(dismissed.project.icons[0]!.ruleOverrides).toEqual({ 'rule.import-converted': 'off' });
+    expect(validateIconRules(dismissed.project, dismissed.project.icons[0]!).some(item => item.code === 'rule.import-converted')).toBe(false);
+    expect(dismissed.inversePatches).toEqual([{ op: 'remove', path: ['icons', '0', 'ruleOverrides'],
+      value: { 'rule.import-converted': 'off' } }]);
+    expect(() => applyProjectCommand(imported.project, { ...envelope, type: 'icon.updateMetadata',
+      payload: { iconId: icon.id, patch: { ruleOverrides: { 'rule.nope': 'off' } } } })).toThrow('rule.code.unknown');
+  });
   it('applies distinct selection matrices as one reversible command', () => {
     const created = applyProjectCommand(null, { ...envelope, type: 'project.create', payload: { id, name: 'Medical' } });
     const ids = ['0198e09b-a810-7000-8000-0000000000e9', '0198e09b-a810-7000-8000-0000000000ea'];

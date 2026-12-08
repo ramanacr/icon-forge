@@ -1616,6 +1616,13 @@
         },
         "modified": {
           "type": "boolean"
+        },
+        "conversions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ADR-028: lossy conversions made when the original was imported (for example `import.converted.gradient-to-flat`). Drives the dismissible `rule.import-converted` finding; the original bytes stay in `originals/<sha256>.svg`."
         }
       },
       "required": [

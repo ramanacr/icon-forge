@@ -23,27 +23,25 @@ runs:
     # gstreamer pulled in by firefox/webkit). Fail each fetch quickly, retry it, and bound the whole step.
     - name: Install OS libraries (apt)
       shell: bash
-      timeout-minutes: 12
       env:
         BROWSERS: ${{ inputs.browsers }}
       run: |
         printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
         # shellcheck disable=SC2086
         for attempt in 1 2; do
-          timeout 360 pnpm exec playwright install-deps $BROWSERS && exit 0
+          timeout -k 10 360 pnpm exec playwright install-deps $BROWSERS && exit 0
           echo "::warning::playwright install-deps attempt $attempt failed or timed out"
         done
         exit 1
     - name: Download browser binaries
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
-      timeout-minutes: 12
       env:
         BROWSERS: ${{ inputs.browsers }}
       run: |
         # shellcheck disable=SC2086
         for attempt in 1 2; do
-          timeout 300 pnpm exec playwright install $BROWSERS && exit 0
+          timeout -k 10 300 pnpm exec playwright install $BROWSERS && exit 0
           echo "::warning::playwright install attempt $attempt failed or timed out"
         done
         exit 1

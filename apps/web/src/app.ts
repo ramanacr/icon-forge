@@ -22,7 +22,7 @@ import { describeImportError } from '@iconforge/import-svg/messages';
 import { FocusReturn } from './focus-return.js';
 import { StarButton } from '@star-ng/ui/button';
 import { StarIconTemplate } from '@star-ng/ui/core';
-import { StarDialog } from '@star-ng/ui/dialog';
+import { StarDialog, StarDialogHeaderActions } from '@star-ng/ui/dialog';
 import { IconForgeIcon } from './icons.generated.js';
 
 @Component({
@@ -474,6 +474,9 @@ import { IconForgeIcon } from './icons.generated.js';
       @if (exportOpen()) {
         <star-dialog class="export-dialog-host" header="Export" position="top" [pt]="{ frame: { class: 'export-dialog' } }" [visible]="exportOpen()"
           (visibleChange)="$event || closeExportWizard()">
+          <ng-template starDialogHeaderActions>
+            <star-button variant="ghost" [iconOnly]="true" ariaLabel="Close export dialog" (pressed)="closeExportWizard()"><ng-template starIcon="icon"><if-icon name="x" /></ng-template></star-button>
+          </ng-template>
           <fieldset class="export-targets">
             <legend>Choose what to export</legend>
             @for (card of exportTargets(); track card.target) {
@@ -541,14 +544,14 @@ import { IconForgeIcon } from './icons.generated.js';
           }
           <div starDialogFooter class="star-dialog__footer">
             <star-button variant="primary" (pressed)="runExportWizard()" [disabled]="busy() || exportPlanning() || !exportPlan() || !!exportPlan()?.error"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download</star-button>
-            <star-button variant="secondary" (pressed)="closeExportWizard()"><ng-template starIcon="icon"><if-icon name="x" /></ng-template>Close</star-button>
+            <star-button variant="secondary" (pressed)="closeExportWizard()">Close</star-button>
           </div>
         </star-dialog>
       }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <ng-container #paletteHost />
     </main>`,
-  imports: [StarButton, StarDialog, StarIconTemplate, IconForgeIcon],
+  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon],
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('canvas') canvas?: ElementRef<HTMLElement>;

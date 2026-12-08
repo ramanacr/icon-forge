@@ -9,7 +9,7 @@ Status: trial passed all gates, 2026-12-08. Scope: the top-bar buttons and the e
 
 ## Step 1 findings: peers and the icon font
 - **Phosphor font is not required.** Both peers `@jsverse/transloco` and `@phosphor-icons/web` are optional in star-ng's metadata. `star-button` takes any icon through `<ng-template starIcon="icon">`, which is how the SVGs are projected. The star CSS only styles `i.ph-*` elements; it never loads the font.
-- **Caveat: `star-dialog` hard-codes Phosphor classes** (`ph-bold ph-x` close, `ph-arrows-out-cardinal` move, `ph-corners-*` maximize, and the `icon` input is a class name) with no slot. The button's default loading spinner is `ph-spinner-gap` too. None of these render for the export dialog (no `icon`, `draggable`, `maximizable`, `loading`) except the close button, which `closable` forces on. It is hidden from first paint by CSS (`.export-dialog-host [data-star-part='closeButton']`); hiding it later would let `showModal()` focus it first. `closable` is kept because it is what makes Escape close the dialog. The footer Close button, which has an SVG, remains. Upstream request: an icon slot on the dialog.
+- **Caveat: `star-dialog` hard-codes Phosphor classes** (`ph-bold ph-x` close, `ph-arrows-out-cardinal` move, `ph-corners-*` maximize, and the `icon` input is a class name) with no slot. The button's default loading spinner is `ph-spinner-gap` too. None of these render for the export dialog (no `icon`, `draggable`, `maximizable`, `loading`) except the close button, which `closable` forces on. It is hidden from first paint by CSS (`.export-dialog-host [data-star-part='closeButton']`); hiding it later would let `showModal()` focus it first. `closable` is kept because it is what makes Escape close the dialog. Our own icon-only close button (an SVG, `aria-label="Close export dialog"`) goes in the header through `starDialogHeaderActions`, next to the label-only footer Close. Upstream request: an icon slot on the dialog.
 - **`@angular/router` and transloco are not needed at runtime.** Only menu, tabs, breadcrumb, sidebar, bottom-nav, list and the `transloco` entry import them. The build output contains none of `RouterLink`, transloco, `SignalFormControl`, `LiveAnnouncer`, `Clipboard` or `Directionality`. `pnpm-workspace.yaml` marks the router peer optional through `packageExtensions`, because pnpm otherwise auto-installs it (and puts it in the SBOM) for no shipped code.
 - Styles: `star-ng.css` is 431 KB raw, about 54 KiB gzip, which alone nearly fills the 60 KiB CSS budget. `apps/web/src/star-ui.scss` `@use`s only the tokens, base, button and dialog partials (the package ships them under the `sass` export).
 
@@ -34,10 +34,20 @@ No other budget row moved, so no code-splitting was needed and no budget was cha
 - Licences: `licenses:prod` (119 packages), `licenses:all` (631), `pnpm audit --prod` and `--audit-level=high` pass. star-ng, cdk and forms are MIT in the production tree; Phosphor core is MIT and dev only.
 
 ## Test-visible differences
-Toolbar buttons are `<star-button>` hosts around a native `<button>`, so roles and names are unchanged. The dialog is a `<star-dialog>` whose inner `<dialog>` carries `export-dialog` through `pt`. The Export… button is now the primary variant.
+Toolbar buttons are `<star-button>` hosts around a native `<button>`, so roles and names are unchanged. The export dialog now has two close buttons, so the one test that clicked `Close` uses `exact: true` (the header X is named `Close export dialog`). The dialog is a `<star-dialog>` whose inner `<dialog>` carries `export-dialog` through `pt`. The Export… button is now the primary variant.
+
+## Icon and label convention (approved with the trial; the rollout rule)
+- **Beginner toolbar and primary actions** (Save to file, Save as…, Download project, Export, Create project, and the rest of the top bar): icon plus visible label.
+- **Expert dense toolbars** (align, distribute, Boolean, node tools): icon only, a tooltip on hover and on keyboard focus, usable on touch (tap or long-press to show), an `aria-label` equal to the tooltip text, and the keyboard shortcut in the tooltip. Not in the trial scope, so not built. `@star-ng/ui/tooltip` covers hover, focus, Escape and `aria-describedby`, but has no touch or long-press path, and WebKit does not focus a tapped button, so that path must be added before the Expert toolbar moves.
+- **Universal actions** (close, undo, redo, delete): icon only with an `aria-label`. Applied: the dialog header close X.
+- **Dialog footers:** the primary action has icon plus label, secondary actions a label only. Applied: Download has the icon, Close does not.
+- Icons are decorative (`aria-hidden`) whenever a visible label exists, and the accessible name contains the visible label (WCAG 2.5.3). `if-icon` and the star icon slot are both `aria-hidden`; axe is clean.
+
+## Existing bug fixed in passing
+The PNG and ICO radios in the export dialog rendered as large circles: the target cards are grids, and the extra row height of the taller Icon font card stretched the radio of the shorter cards. The cards now use `align-content: start` and `justify-items: start`.
 
 ## Rollout recommendation, panel by panel
-1. **Editing toolbar (`.toolbar`, 25 buttons): go.** Same mechanical change; add roughly 15 icons to the generator list. Expect about +1 KiB JS.
+1. **Editing toolbar (`.toolbar`, 25 buttons): go, after the tooltip touch path exists.** Under the convention these become icon-only with tooltips and shortcuts; add roughly 15 icons to the generator list.
 2. **Inspector and sidebar action buttons: go** after the toolbar; mind the unlayered `.inspector button` and `.sidebar > button` rules, which still win over the library.
 3. **Command palette and other native dialogs (`<dialog>`): go with `star-dialog`**, but keep each dialog's focus-return capture and decide its motion; the `FocusReturn` helper still works with it.
 4. **Form fields (inputs, selects, number fields): hold.** Needs `@angular/forms` wiring or Signal Forms and has the largest visual change. Revisit after 1 to 3.

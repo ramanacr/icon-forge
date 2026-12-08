@@ -277,7 +277,7 @@ test('dialogs return focus to the control that opened them even when the click n
   await expect(exportButton).toBeFocused();
   await unfocus();
   await exportButton.dispatchEvent('click');
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(exportButton).toBeFocused();
 

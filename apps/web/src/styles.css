@@ -207,8 +207,9 @@ dialog.export-dialog .star-dialog__footer { padding: var(--space-3) var(--space-
 dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
 .export-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-2); border: 0; padding: 0; margin: 0 0 var(--space-4); }
 .export-targets legend { font-weight: 600; margin-bottom: var(--space-2); }
-.export-card { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); font-size: 13px; min-height: 44px; }
+.export-card { display: grid; align-content: start; justify-items: start; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); font-size: 13px; min-height: 44px; }
 .export-card:has(input:checked) { border-color: var(--selection-border); background: var(--selection-surface); }
+.export-card input[type="radio"] { align-self: start; margin: 0; }
 .export-card.disabled { color: var(--text-muted); }
 .export-advanced { margin: 0 0 var(--space-4); }
 .export-advanced label { display: grid; gap: var(--space-1); font-size: 13px; margin-bottom: var(--space-2); }

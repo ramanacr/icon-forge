@@ -22,6 +22,9 @@ const assets: Record<string, string> = {
   '/assets/outline/iconforge_outline_wasm_bg.wasm': 'packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm',
   '/assets/woff2/encoder.wasm': 'packages/export-font/node_modules/woff2-encode-wasm/dist/encoder.wasm',
 };
+// Font compiles run WASM encoders and FontFace decoding in one page; under the full parallel suite WebKit has been seen dropping the page
+// ("Target page, context or browser has been closed"), so this file runs its tests one after another and releases what each one allocates.
+test.describe.configure({ mode: 'serial' });
 let outputDir: string;
 let server: Server;
 let baseUrl: string;
@@ -50,23 +53,24 @@ test.afterAll(async () => {
 
 interface BrowserBuild { ok: boolean; error?: string; manifest?: string; artifacts?: Record<string, string> }
 
-/** Compile every golden font profile in one worker; artifacts come back as base64. */
-async function browserBuilds(page: Page): Promise<Record<string, Record<string, BrowserBuild>>> {
+/** Compile the golden font profiles (all, or only the named cases) in one worker; artifacts come back as base64. The worker is terminated afterwards. */
+async function browserBuilds(page: Page, only?: readonly string[]): Promise<Record<string, Record<string, BrowserBuild>>> {
   await page.goto(baseUrl);
-  const jobs = Object.entries(FONT_GOLDEN_CASES).flatMap(([name, golden]) => golden.profiles.map(profile => ({ name, profile, project: golden.project })));
+  const jobs = Object.entries(FONT_GOLDEN_CASES).filter(([name]) => !only || only.includes(name))
+    .flatMap(([name, golden]) => golden.profiles.map(profile => ({ name, profile, project: golden.project })));
   return page.evaluate(jobs => new Promise<Record<string, Record<string, BrowserBuild>>>((done, reject) => {
     const worker = new Worker('/worker.js', { type: 'module' });
     const b64 = (bytes: Uint8Array): string => { let text = ''; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text); };
     const out: Record<string, Record<string, BrowserBuild>> = {};
     let pending = jobs.length;
-    worker.onerror = event => reject(new Error(event.message));
+    worker.onerror = event => { worker.terminate(); reject(new Error(event.message)); };
     worker.onmessage = (event: MessageEvent) => {
       const reply = event.data as { id: number; ok: boolean; error?: string; artifacts?: Record<string, Uint8Array>; manifestBytes?: Uint8Array };
       const job = jobs[reply.id]!;
       (out[job.name] ??= {})[job.profile] = reply.ok
         ? { ok: true, manifest: b64(reply.manifestBytes!), artifacts: Object.fromEntries(Object.entries(reply.artifacts!).map(([path, bytes]) => [path, b64(bytes)])) }
         : { ok: false, error: reply.error! };
-      if (--pending === 0) done(out);
+      if (--pending === 0) { worker.terminate(); done(out); }
     };
     jobs.forEach((job, id) => worker.postMessage({ id, project: job.project, profileName: job.profile, wasmUrl: '/assets/resvg/index_bg.wasm' }));
   }), jobs);
@@ -104,7 +108,7 @@ test('WU-31 font golden builds from the compiler worker match the pinned Node ha
 
 test('WU-31 compiled WOFF2 loads under CSP with working codepoints and ligatures; duotone fails without mergeLayers', async ({ page }) => {
   test.setTimeout(120_000);
-  const builds = await browserBuilds(page);
+  const builds = await browserBuilds(page, ['unicode-names-ordering']);
   const woff2 = builds['unicode-names-ordering']!['web-font']!.artifacts!['fonts/icons.woff2']!;
   const result = await page.evaluate(async base64 => {
     const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
@@ -120,7 +124,10 @@ test('WU-31 compiled WOFF2 loads under CSP with working codepoints and ligatures
       for (let index = 3; index < data.length; index += 4) if (data[index]! > 127) count++;
       return count;
     };
-    return { codepoint: ink(''), ligature: ink('coffee'), advance: context.measureText('').width, ligatureAdvance: context.measureText('coffee').width };
+    const measured = { codepoint: ink(''), ligature: ink('coffee'), advance: context.measureText('').width, ligatureAdvance: context.measureText('coffee').width };
+    document.fonts.delete(face);
+    canvas.width = canvas.height = 0;
+    return measured;
   }, woff2);
   expect(result.codepoint).toBeGreaterThan(200);
   expect(Math.abs(result.ligature - result.codepoint)).toBeLessThanOrEqual(result.codepoint * 0.02);
@@ -132,7 +139,7 @@ test('WU-31 compiled WOFF2 loads under CSP with working codepoints and ligatures
   delete (duotone.exportProfiles[0]!.options as { mergeLayers?: boolean }).mergeLayers;
   const failed = await page.evaluate(project => new Promise<{ ok: boolean; error?: string; paths?: string[] }>(done => {
     const worker = new Worker('/worker.js', { type: 'module' });
-    worker.onmessage = event => done(event.data);
+    worker.onmessage = event => { worker.terminate(); done(event.data); };
     worker.postMessage({ id: 1, project, profileName: 'merged', wasmUrl: '/assets/resvg/index_bg.wasm' });
   }), duotone);
   expect(failed.ok).toBe(false);

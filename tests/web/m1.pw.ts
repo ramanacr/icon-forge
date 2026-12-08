@@ -301,7 +301,7 @@ test('M2 native Save reuses its handle after the first picker choice', async ({ 
 test('M2 cancelling the Save picker leaves the project and status intact', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showSaveFilePicker', { configurable: true,
-      value: async () => { throw new DOMException('Cancelled', 'AbortError'); } });
+      value: async () => { await new Promise(resolve => setTimeout(resolve, 500)); throw new DOMException('Cancelled', 'AbortError'); } });
   });
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();
@@ -351,7 +351,7 @@ test('M1 restores a downloaded project with its original SVG and rejects damaged
   await page.getByLabel('Open project file').setInputFiles({ name: 'restore.iconproj',
     mimeType: 'application/zip', buffer: sourceBytes });
   await expect(page.getByRole('button', { name: 'restored' })).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'Restored as a copy' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'the file opened as a copy' })).toBeVisible();
   downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download project' }).click();
   const restored = await decodeProjectArchive(await readFile((await (await downloadPromise).path())!));
@@ -456,7 +456,7 @@ test('WU-17 set overview virtualizes 500 icons and keeps live thumbnails under 3
   })) };
   await page.getByLabel('Open project file').setInputFiles({ name: 'five-hundred.iconproj',
     mimeType: 'application/zip', buffer: Buffer.from(await encodeProjectArchive(many)) });
-  await expect(page.locator('.status')).toHaveText(/Saved/);
+  await expect(page.locator('.status')).toHaveText(/Saved|Opened as a copy/);
   await page.getByRole('button', { name: 'Set overview' }).click();
   const overview = page.getByRole('region', { name: 'Set overview' });
   await expect(overview.getByRole('status').first()).toContainText('500 icons, 1 with warnings');

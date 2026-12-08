@@ -60,6 +60,7 @@ import { FocusReturn } from './focus-return.js';
         <button type="button" (click)="runExport()" [disabled]="!hasIcon() || previewOnly()">Export SVG</button>
         <button type="button" (click)="runDownloadSprite()" [disabled]="!canExportSprite() || busy() || previewOnly()">Download sprite</button>
         <button type="button" (click)="runSaveProject()" [disabled]="!canEdit()">Save project</button>
+        <button type="button" (click)="runSaveProjectAs()" [disabled]="!canEdit()">Save as…</button>
         <button type="button" (click)="runDownloadProject()" [disabled]="!hasProject() || busy() || previewOnly()">Download project</button>
       </header>
       @if (previewOnly()) { <p class="mobile-preview" role="status">Mobile preview only</p> }
@@ -1477,15 +1478,21 @@ export class App implements OnInit, OnDestroy {
   runDownloadProject(): void {
     void this.workspace.downloadProject().catch(error => this.error.set(this.message(error)));
   }
-  runSaveProject(): void {
+  runSaveProject(forcePicker = false): void {
     void this.run(async () => {
-      try { await this.workspace.saveProject(); }
+      try { await this.workspace.saveProject(forcePicker); }
       catch (error) {
+        if (error instanceof Error && error.name === 'PickerRefusedError') {
+          // Refusal (no user activation, or an instant reject): tell the user. A real Cancel stays silent.
+          this.workspace.notice = 'Your browser blocked the save dialog. Click Save to file again.';
+          return;
+        }
         if (error instanceof Error && error.name === 'AbortError') return;
         throw error;
       }
     }, 'File save failed');
   }
+  runSaveProjectAs(): void { this.runSaveProject(true); }
   runDownloadSprite(): void {
     void this.workspace.downloadSprite().catch(error => this.error.set(this.message(error)));
   }

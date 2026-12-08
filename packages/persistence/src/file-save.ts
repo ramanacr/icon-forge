@@ -73,10 +73,34 @@ function projectFilename(projectName: string): string {
   return `${projectName.replace(/[^A-Za-z0-9 _.-]/g, '_').slice(0, 120) || 'project'}.iconproj`;
 }
 
+/** The browser refused to show the save dialog (no user activation, blocked context); the user did not cancel. */
+export class PickerRefusedError extends Error {
+  override name = 'PickerRefusedError';
+}
+
+/**
+ * A person needs time to see a dialog and dismiss it, while a browser that refuses the picker rejects at once.
+ * Real Cancel is an AbortError that arrives later than this; SecurityError/NotAllowedError are always refusals.
+ */
+export const PICKER_CANCEL_MIN_MS = 300;
+
+export function classifyPickerError(error: unknown, elapsedMs: number): 'cancelled' | 'refused' | 'other' {
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'SecurityError' || name === 'NotAllowedError') return 'refused';
+  if (name === 'AbortError') return elapsedMs < PICKER_CANCEL_MIN_MS ? 'refused' : 'cancelled';
+  return 'other';
+}
+
 /** Start the native picker during the user's activation, before archive I/O. */
-export function pickProjectFileHandle(projectName: string): Promise<WritableProjectHandle | undefined> {
+export async function pickProjectFileHandle(projectName: string): Promise<WritableProjectHandle | undefined> {
   const picker = nativePicker();
-  return picker ? picker(projectFilename(projectName)) : Promise.resolve(undefined);
+  if (!picker) return undefined;
+  const started = Date.now();
+  try { return await picker(projectFilename(projectName)); }
+  catch (error) {
+    if (classifyPickerError(error, Date.now() - started) === 'refused') throw new PickerRefusedError('save-dialog-refused');
+    throw error;
+  }
 }
 
 async function browserDownload(filename: string, bytes: Uint8Array): Promise<void> {

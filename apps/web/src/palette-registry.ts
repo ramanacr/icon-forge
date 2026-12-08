@@ -18,7 +18,7 @@ export interface PaletteHost {
   readonly caps: Value<BeginnerCapabilities>;
   readonly booleanReason: Value<string | null>; readonly outlineReason: Value<string | null>;
   readonly icons: Value<{ id: string; name: string }[]>; readonly activeIconId: Value<string | null>;
-  runSaveProject(): void; openExportWizard(): void; toggleOverview(): void; runAddIcon(): void;
+  runSaveProject(): void; runSaveProjectAs(): void; openExportWizard(): void; toggleOverview(): void; runAddIcon(): void;
   runUndo(): void; runRedo(): void; runGroup(): void; runUngroup(): void; runDeleteSelection(): void;
   runAddRectangle(outline?: boolean): void; runAddRoundedRectangle(): void; runAddEllipse(outline?: boolean): void;
   runAddLine(): void; runAddPolygon(): void; runAddPolyline(): void; runAddPath(): void;
@@ -70,6 +70,7 @@ const BOOLEANS: ['union' | 'subtract' | 'intersect' | 'exclude', string][] = [['
 const ENTRIES: Entry[] = [
   { id: 'project.save', title: 'Save project', group: 'Project', keywords: 'write file download', shortcut: key('KeyS', { mod: true }),
     check: needEdit, run: host => host.runSaveProject() },
+  { id: 'project.save-as', title: 'Save as…', group: 'Project', keywords: 'write file new copy picker', check: needEdit, run: host => host.runSaveProjectAs() },
   { id: 'project.export', title: 'Export icons…', group: 'Project', keywords: 'svg sprite png ico font download compile', check: needProject, run: host => host.openExportWizard() },
   { id: 'project.overview', title: 'Toggle set overview', group: 'Project', keywords: 'grid all icons', check: needProject, run: host => host.toggleOverview() },
   { id: 'project.consistent', title: 'Make consistent…', group: 'Project', keywords: 'batch style normalize stroke radius paint', check: needEdit, run: host => host.runMakeConsistent() },

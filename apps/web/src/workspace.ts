@@ -83,6 +83,8 @@ export class BrowserWorkspace {
   private fileHandle: WritableProjectHandle | null = null;
   private fileSavedProjectId: string | null = null;
   private fileSavedRevision: number | null = null;
+  /** Project opened from a file as a copy; it has no file handle until the first Save to file. */
+  private unboundCopyId: string | null = null;
   private compaction: Promise<void> | null = null;
   private idleCompaction: ReturnType<typeof setTimeout> | null = null;
   private drag: TransformGesture | null = null;
@@ -103,6 +105,7 @@ export class BrowserWorkspace {
   onChanged: (() => void) | null = null;
 
   private savedStatus(): string {
+    if (this.project && this.project.id === this.unboundCopyId) return 'Opened as a copy, not saved to a file yet';
     return this.project?.id === this.fileSavedProjectId && this.project.revision === this.fileSavedRevision
       ? 'Saved to file' : 'Saved in browser only';
   }
@@ -1416,11 +1419,11 @@ export class BrowserWorkspace {
     await downloadProjectFile(project, await this.repository.loadOriginals(project.id));
   }
 
-  async saveProject(): Promise<void> {
+  async saveProject(forcePicker = false): Promise<void> {
     const project = this.project;
     if (!project) throw new TypeError('No project to save');
     if (!this.writable || this.recovery) throw new TypeError('Project is read only until recovery is complete');
-    const handle = (this.fileSavedProjectId === project.id ? this.fileHandle : null)
+    const handle = (!forcePicker && this.fileSavedProjectId === project.id ? this.fileHandle : null)
       ?? await pickProjectFileHandle(project.name);
     const attachments = await this.repository.loadOriginals(project.id);
     const saved = await saveProjectFile(project, handle
@@ -1430,6 +1433,8 @@ export class BrowserWorkspace {
       this.fileHandle = saved.method === 'file' ? saved.handle : null;
       this.fileSavedProjectId = project.id;
       this.fileSavedRevision = saved.revision;
+      this.unboundCopyId = null;
+      this.notice = '';
       this.saveStatus = this.savedStatus();
       this.onChanged?.();
     }
@@ -1520,19 +1525,26 @@ export class BrowserWorkspace {
     this.fileHandle = null;
     this.fileSavedProjectId = null;
     this.fileSavedRevision = null;
+    this.unboundCopyId = null;
     await this.repository.insertArchive(project, opened.attachments);
     await this.openLock(project.id);
     localStorage.setItem(POINTER, project.id);
     this.selection.clear();
     this.currentIconId = project.icons[0]?.id ?? null;
     this.loadRow((await this.repository.load(project.id))!);
-    // The journal now equals the file just opened, so the chip reads "Saved to file" until the next edit.
-    this.fileSavedProjectId = project.id;
-    this.fileSavedRevision = this.project?.revision ?? null;
-    // Bind the opened file so later saves write back to it; a copy (ID collision) must not overwrite the original.
-    this.fileHandle = collision ? null : handle;
-    this.saveStatus = this.savedStatus();
-    this.notice = collision ? 'Restored as a copy' : 'Restored from project file';
+    if (collision) {
+      // No file is bound, so the chip must not claim "Saved to file"; the next Save to file asks where to save.
+      this.unboundCopyId = project.id;
+      this.saveStatus = this.savedStatus();
+      this.notice = 'This project was already in this browser, so the file opened as a copy. Save to file will ask where to save.';
+    } else {
+      // The journal now equals the file just opened, so the chip reads "Saved to file" until the next edit.
+      this.fileSavedProjectId = project.id;
+      this.fileSavedRevision = this.project?.revision ?? null;
+      this.fileHandle = handle;
+      this.saveStatus = this.savedStatus();
+      this.notice = 'Restored from project file';
+    }
     this.recoveredChanges = null;
     this.storageDurability = null;
     void this.refreshStorageDurability(project.id, false);

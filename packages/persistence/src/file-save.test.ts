@@ -51,3 +51,15 @@ describe('project file save', () => {
     expect(() => encodeBuildArchive({ '../escape': manifest }, manifest)).toThrow('build-archive.path');
   });
 });
+
+describe('picker refusal classification', () => {
+  const named = (name: string) => Object.assign(new Error(name), { name });
+  it('treats security errors as refusals and slow aborts as user cancel', async () => {
+    const { classifyPickerError } = await import('./file-save.js');
+    expect(classifyPickerError(named('SecurityError'), 5000)).toBe('refused');
+    expect(classifyPickerError(named('NotAllowedError'), 5000)).toBe('refused');
+    expect(classifyPickerError(named('AbortError'), 20)).toBe('refused');
+    expect(classifyPickerError(named('AbortError'), 2000)).toBe('cancelled');
+    expect(classifyPickerError(named('TypeError'), 20)).toBe('other');
+  });
+});

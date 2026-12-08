@@ -176,7 +176,9 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .recovered button { min-height: 44px; }
 .recovered-list { flex-basis: 100%; margin: 0; padding-left: var(--space-5); font-size: 13px; max-height: 160px; overflow: auto; }
 
-.export-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
+/* Anchored to the top, not centred: the plan list arrives after the dialog opens and changes its height, and a centred modal would slide the
+   target radios (up to ~90 px) under the pointer mid-click, so a click could land on another card or miss the radio. */
+.export-dialog { width: min(640px, calc(100vw - 32px)); margin: max(16px, 6vh) auto auto; max-height: calc(100vh - max(16px, 6vh) - 16px); overflow: auto; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
 .export-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .export-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-2); border: 0; padding: 0; margin: 0 0 var(--space-4); }
 .export-targets legend { font-weight: 600; margin-bottom: var(--space-2); }

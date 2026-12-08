@@ -27,10 +27,15 @@ runs:
         BROWSERS: ${{ inputs.browsers }}
       run: |
         printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+        # Bypass the per-job assigned mirror (observed at ~40 kB/s): use the canonical archive instead.
+        printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1\n' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
         # shellcheck disable=SC2086
         for attempt in 1 2; do
-          timeout -k 10 360 pnpm exec playwright install-deps $BROWSERS && exit 0
+          timeout -k 10 420 pnpm exec playwright install-deps $BROWSERS && exit 0
           echo "::warning::playwright install-deps attempt $attempt failed or timed out"
+          # timeout(1) only stops pnpm; reap any orphaned apt/dpkg so the retry can take the lock.
+          sudo pkill -x apt-get || true; sudo pkill -x dpkg || true; sleep 5
+          sudo dpkg --configure -a || true
         done
         exit 1
     - name: Download browser binaries

@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 import { expect, test, type Page } from '@playwright/test';
 import { encodeProjectArchive } from '@iconforge/persistence';
 import type { IconV1, ProjectV1, SceneNodeV1 } from '@iconforge/project-model';
-import { createStaticServer } from '../../deploy/web/static-server.mjs';
+import { startStaticServer } from '../helpers/static-server.js';
 import { GOLDEN_CASES } from '../fixtures/compiler/golden.js';
 import { BUDGET, gate } from './budgets.js';
 
@@ -53,10 +53,10 @@ test.beforeAll(async () => {
   });
   await new Promise<void>(done => tools.listen(0, '127.0.0.1', done));
   toolsUrl = `http://127.0.0.1:${(tools.address() as AddressInfo).port}`;
-  const app = createStaticServer(dist, { upgradeInsecureRequests: false });
-  servers.push(app);
-  await new Promise<void>(done => app.listen(0, '127.0.0.1', done));
-  appUrl = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
+  // The shared helper drops COOP: with it, Firefox intermittently never commits a navigation in a fresh context (the cold-shell test opens five).
+  const app = await startStaticServer(dist);
+  servers.push(app.server);
+  appUrl = app.baseUrl;
 });
 
 test.afterAll(async () => {

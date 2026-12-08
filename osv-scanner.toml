@@ -1,12 +1,2 @@
-# WU-37: reviewed OSV findings. Both are moderate, reachable only from developer tooling (never shipped), and a fix needs a
-# major-version jump of a transitive dependency of nx / ts-json-schema-generator that those tools do not yet accept.
-# Re-check when either tool updates; the exemption expires so it cannot be forgotten.
-[[IgnoredVulns]]
-id = "GHSA-3g3m-2fjr-6pw4"
-ignoreUntil = 2027-03-01
-reason = "glob < 14.0.2 via ts-json-schema-generator (schema generation on repository-controlled globs, dev only)"
-
-[[IgnoredVulns]]
-id = "GHSA-g3hv-75wg-m249"
-ignoreUntil = 2027-03-01
-reason = "minimatch < 11.0.1 via @nx/devkit (lint tooling on repository-controlled patterns, dev only)"
+# OSV-Scanner configuration for the CI `foundations` job. No exemptions: the former glob and minimatch dev-tooling exceptions are gone
+# (patched floors in the pnpm-workspace.yaml overrides). Add an [[IgnoredVulns]] entry only with a reason and an `ignoreUntil` expiry.

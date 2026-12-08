@@ -28,6 +28,8 @@ overrides:
   follow-redirects: 1.16.3
   smol-toml: 1.9.1
   brace-expansion@>=4 <5.0.12: 5.1.2
+  # Patched minimatch (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w); 3.x is outside the affected range.
+  'minimatch@>=7 <11.0.10': 11.0.10
 minimumReleaseAgeExclude:
   - brace-expansion@5.1.2
 # Angular's dev server (ng serve) roots Vite at <repo>/.angular/vite-root/web, which resolves bare imports by walking up to

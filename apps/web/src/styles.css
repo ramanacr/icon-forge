@@ -51,7 +51,7 @@ button:focus-visible, input:focus-visible, .inspector:focus-visible { outline: 3
 /* The library focus ring is a 4px 18% halo (under 3:1 against the surface); the app's own 3px outline replaces it on star controls. */
 .star-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: none; }
 .shell { height: 100dvh; min-height: 600px; display: flex; flex-direction: column; }
-.topbar { min-height: 64px; display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; padding: 8px 22px; background: var(--surface); border-bottom: 1px solid var(--border-subtle); }
+.topbar { min-height: 64px; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; padding: 8px 22px; background: var(--surface); border-bottom: 1px solid var(--border-subtle); }
 .brand { font-size: 21px; letter-spacing: -.04em; color: var(--accent); }
 .project-name { font-weight: 600; }
 .grid-preset { display: flex; align-items: center; gap: var(--space-1); font-size: 13px; white-space: nowrap; }
@@ -384,12 +384,17 @@ dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
   /* Size scale of the toolbar buttons: the app's 14px UI text and a 36px bar (the 44px touch minimum is the pointer: coarse rule above). */
   --star-button-font-size-md: .875rem;
   --star-button-padding-block-md: .5rem;
-  --star-button-padding-inline-md: 1rem;
+  --star-button-padding-inline-md: .75rem;
 }
 /* On the dark accent the filled button text must be dark; the library switches --star-on-tone for [data-theme=dark] by itself. */
 
 .if-icon { display: inline-flex; flex: none; width: 1.25em; height: 1.25em; }
 .if-icon svg { width: 100%; height: 100%; display: block; }
 .mode-switch, .open-file { gap: .4rem; font-size: .875rem; font-weight: 600; }
-.mode-switch { display: inline-flex; align-items: center; padding: .5rem 1rem; }
+.mode-switch { display: inline-flex; align-items: center; padding: .5rem .75rem; }
 .topbar star-button { flex: none; }
+/* Behind the modal the page cannot scroll. html and body both: the page already overflows the viewport at 720 px high, and with only html
+   hidden axe still reports the root as a scrollable region with no focusable content (scrollable-region-focusable). */
+html:has(dialog.export-dialog[open]), html:has(dialog.export-dialog[open]) body { overflow: hidden; }
+/* The file list scrolls past 180 px, so it is a keyboard stop (scrollable-region-focusable). */
+.export-files:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

@@ -535,7 +535,7 @@ import { IconForgeIcon } from './icons.generated.js';
             @for (warning of plan.warnings; track warning) { <p class="export-warning" role="status">Warning: {{ warning }}</p> }
             @if (!plan.error) {
               <h3>Files</h3>
-              <ul class="export-files" aria-label="Files in this export">
+              <ul class="export-files" tabindex="0" aria-label="Files in this export">
                 @for (file of plan.files; track file.path) { <li>{{ file.path }} <span>{{ formatBytes(file.bytes) }}</span></li> }
               </ul>
               <p class="export-size" role="status">{{ plan.sizeKind === 'exact' ? 'Total size' : 'Estimated size (up to)' }}: {{ formatBytes(plan.totalBytes) }}</p>

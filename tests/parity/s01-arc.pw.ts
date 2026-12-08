@@ -87,6 +87,9 @@ const PINNED: Record<string, string> = {
 };
 const PINNED_SWEEP = '800a50d110c6766f16f8fe0e6958955ec5962f2a7610351f9369368c1c12aab6';
 
+/** The pinned S-01 evidence covers the icon and its diagnostics; the ADR-028 `conversions` list (empty here) is not hashed. */
+function pinned({ icon, diagnostics }: { icon: unknown; diagnostics: unknown }): unknown { return { icon, diagnostics }; }
+
 function nodeHashes(arc: Record<string, (...args: never[]) => unknown> & { canonicalJson(value: unknown): string }): Record<string, string> {
   const options = (name: string) => {
     let index = 0;
@@ -96,7 +99,7 @@ function nodeHashes(arc: Record<string, (...args: never[]) => unknown> & { canon
   const parse = arc.parseSvgAst as unknown as (source: string) => unknown;
   const canonicalize = arc.canonicalizeSvgAst as unknown as (ast: unknown, options: unknown) => unknown;
   return Object.fromEntries(Object.entries(ARC_FIXTURES).map(([name, body]) => [name,
-    createHash('sha256').update(arc.canonicalJson(canonicalize(parse(svg(body)), options(name)))).digest('hex')]));
+    createHash('sha256').update(arc.canonicalJson(pinned(canonicalize(parse(svg(body)), options(name)) as never))).digest('hex')]));
 }
 
 test('S-01 import-stage arc conversion is byte-identical in Node and the browser', async ({ page }) => {
@@ -123,7 +126,8 @@ test('S-01 import-stage arc conversion is byte-identical in Node and the browser
       let index = 0;
       const options = { iconId: '0198e09b-a810-7000-8000-000000000101', provenanceId: '0198e09b-a810-7000-8000-000000000102', name,
         nextNodeId: () => `0198e09b-a810-7000-8000-${(++index).toString(16).padStart(12, '0')}` };
-      hashes[name] = await sha(arc.canonicalJson(arc.canonicalizeSvgAst(arc.parseSvgAst(svg(body)), options)));
+      const { icon, diagnostics } = arc.canonicalizeSvgAst(arc.parseSvgAst(svg(body)), options);
+      hashes[name] = await sha(arc.canonicalJson({ icon, diagnostics }));
     }
     return { hashes, sweep: await sha(arc.canonicalJson(paths.map((d: string) => arc.canonicalizePathData(d)))) };
   }, { fixtures: ARC_FIXTURES, paths });

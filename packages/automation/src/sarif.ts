@@ -36,3 +36,35 @@ export function toSarif(project: ProjectV1, diagnostics: readonly FixableDiagnos
     }],
   };
 }
+
+interface ImportConversionLike { code: string; element: string; attribute: string; line?: number; column?: number; to?: string }
+
+/** Plain text for one conversion: names, the position and the computed colour only (never a source value). */
+function conversionText(item: ImportConversionLike): string {
+  const where = `"${item.attribute}" on <${item.element}>`;
+  return item.code === 'import.converted.gradient-to-flat'
+    ? `Gradient in ${where} replaced with ${item.to && item.to !== 'none' ? `flat colour ${item.to.toUpperCase()}` : 'no paint'}; icons use flat colours. The original file is kept in the project.`
+    : `Removed ${where}; it does not change how the icon looks.`;
+}
+
+/**
+ * SARIF 2.1.0 log for one SVG import (ADR-028): one result per conversion, located in the SVG file. Conversions are
+ * notes (dropped attributes) or warnings (gradients), never errors: the import succeeded.
+ */
+export function importSarif(conversions: readonly ImportConversionLike[], options: { artifactUri: string; toolVersion: string }): Record<string, unknown> {
+  const codes = [...new Set(conversions.map(item => item.code))].sort();
+  return {
+    $schema: 'https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json',
+    version: '2.1.0',
+    runs: [{
+      tool: { driver: { name: 'iconforge', version: options.toolVersion,
+        rules: codes.map(code => ({ id: code, name: code, shortDescription: { text: code } })) } },
+      artifacts: [{ location: { uri: options.artifactUri } }],
+      results: conversions.map(item => ({ ruleId: item.code, ruleIndex: codes.indexOf(item.code),
+        level: item.code === 'import.converted.gradient-to-flat' ? 'warning' : 'note', message: { text: conversionText(item) },
+        locations: [{ physicalLocation: { artifactLocation: { uri: options.artifactUri, index: 0 },
+          ...(item.line === undefined ? {} : { region: { startLine: item.line, ...(item.column === undefined ? {} : { startColumn: item.column }) } }) } }],
+        properties: { element: item.element, attribute: item.attribute, ...(item.to === undefined ? {} : { to: item.to }) } })),
+    }],
+  };
+}

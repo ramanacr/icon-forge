@@ -112,6 +112,15 @@ describe('MCP server over stdio', () => {
     }
     expect((await call('import_svg', { path: 'project.iconproj' })).data.error.code).toBe('sandbox.extension');
     expect((await call('import_svg', { svg: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' })).isError).toBe(true);
+    const gradientSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><linearGradient id="g"><stop stop-color="#336699"/>'
+      + '</linearGradient><rect width="20" height="20" fill="url(#g)"/></svg>';
+    const converted = await call('import_svg', { svg: gradientSvg, name: 'flat' });
+    expect(converted.data).toMatchObject({ status: 'applied', diagnostics: [{ code: 'import.converted.gradient-to-flat',
+      severity: 'warning' }], conversions: [{ element: 'rect', attribute: 'fill', to: '#336699' }] });
+    expect((await onDisk()).project.provenance.at(-1)!.conversions).toEqual(['import.converted.gradient-to-flat']);
+    const strictRefusal = await call('import_svg', { svg: gradientSvg, name: 'strict', strict: true });
+    expect(strictRefusal.data.error).toMatchObject({ code: 'import.element-unsupported' });
+    expect(strictRefusal.data.error.message).toContain('Strict import rejects gradients');
     const refused = await call('import_svg', { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><pattern id="p"/></svg>' });
     expect(refused.data.error).toMatchObject({ code: 'import.element-unsupported' });
     expect(refused.data.error.message).toMatch(/<pattern>.*flat colours.*single fill colour.*\(line 1, column \d+\)/);

@@ -13,7 +13,8 @@ export function createHost(file: ProjectFile, actor: 'cli' | 'mcp', sandbox?: Sa
     now: () => Date.now(),
     prepareImport: async (bytes, options) => {
       const prepared = await prepareSvgImport(bytes, options).catch((error: unknown) => { throw importFailure(error); });
-      return { icon: prepared.icon, provenance: prepared.provenance, diagnostics: prepared.diagnostics, originalSvg: prepared.originalSvg };
+      return { icon: prepared.icon, provenance: prepared.provenance, diagnostics: prepared.diagnostics, conversions: prepared.conversions,
+        originalSvg: prepared.originalSvg };
     },
     compile: (project, profileName) => compileResult(project, profileName),
     save: (project, attachments) => file.save(project, attachments),

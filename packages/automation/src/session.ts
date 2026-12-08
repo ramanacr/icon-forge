@@ -6,10 +6,23 @@ import type { IconV1, PaintV1, ProjectV1, ProvenanceRecordV1, SceneNodeV1, Strok
 import { RESOURCES, RESOURCE_TEMPLATES, TOOLS, type ToolDefinition } from './tools.js';
 import * as compiledValidators from './tools.validator.mjs';
 
+/** ADR-028: one conversion the importer made (gradient flattened, render-neutral attribute dropped); names and positions only. */
+export interface ImportConversionReport {
+  code: string;
+  element: string;
+  attribute: string;
+  line?: number;
+  column?: number;
+  from?: string;
+  to?: string;
+}
+
 export interface PreparedImport {
   icon: IconV1;
   provenance: ProvenanceRecordV1;
   diagnostics: ImportDiagnosticV1[];
+  /** Every conversion behind the collapsed conversion notes in `diagnostics`; returned with the import outcome. */
+  conversions?: ImportConversionReport[];
   originalSvg: Uint8Array;
 }
 
@@ -23,7 +36,9 @@ export interface AutomationHost {
   now(): number;
   /** `fit` is the project canvas the imported art is scaled and centred onto (set grid and safe area). */
   prepareImport?(bytes: Uint8Array, options: { iconId: string; provenanceId: string; name: string;
-    fit: { width: number; height: number; safeArea: { top: number; right: number; bottom: number; left: number } } }): Promise<PreparedImport>;
+    fit: { width: number; height: number; safeArea: { top: number; right: number; bottom: number; left: number } };
+    /** ADR-028: reject gradients and render-neutral attributes instead of converting them. */
+    strict?: boolean }): Promise<PreparedImport>;
   /** Read an SVG inside the host's approved directory; the host enforces the sandbox. */
   readSvg?(path: string): Promise<Uint8Array>;
   /** Compile any target; defaults to the compiler-core query (svg and sprite). */
@@ -85,6 +100,8 @@ export interface MutationOutcome {
   diagnostics: CommandResult['diagnostics'];
   /** Present on a dry run: what the apply call must reference. */
   confirmation?: { confirmsDryRun: string; revision: number; expiresInSeconds: number };
+  /** import_svg only: the individual conversions behind the conversion notes in `diagnostics` (ADR-028). */
+  conversions?: ImportConversionReport[];
 }
 
 export interface FixableDiagnostic extends Omit<DiagnosticV1, 'fix'> { fixable: boolean }
@@ -260,15 +277,17 @@ export class AutomationSession {
     const name = uniqueName(this.project, slugify(base ?? 'imported-icon'));
     const { grid, safeArea } = this.project.designSystem;
     const prepared = await this.host.prepareImport(bytes, { iconId: this.host.newId(), provenanceId: this.host.newId(), name,
-      fit: { width: grid.width, height: grid.height, safeArea: { ...safeArea } } });
+      fit: { width: grid.width, height: grid.height, safeArea: { ...safeArea } }, ...(input.strict === true ? { strict: true } : {}) });
     const provenance: ProvenanceRecordV1 = { ...prepared.provenance,
       ...(typeof input.license === 'string' ? { license: input.license } : {}),
       ...(typeof input.source === 'string' ? { source: input.source } : {}),
       ...(typeof input.author === 'string' ? { author: input.author } : {}),
       ...(typeof input.attribution === 'string' ? { attribution: input.attribution } : {}) };
     const sha = provenance.originalSha256;
-    return this.apply(this.envelope('icon.importSvg', { icon: prepared.icon, provenance, diagnostics: prepared.diagnostics }, extra),
+    const diagnostics = prepared.diagnostics.map(({ code, severity, message }) => ({ code, severity, message }));
+    const outcome = await this.apply(this.envelope('icon.importSvg', { icon: prepared.icon, provenance, diagnostics }, extra),
       sha ? { [`originals/${sha}.svg`]: prepared.originalSvg } : {});
+    return prepared.conversions?.length ? { ...outcome, conversions: prepared.conversions } : outcome;
   }
 
   private buildIcon(input: Record<string, unknown>): IconV1 {

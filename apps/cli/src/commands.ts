@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { AutomationSession, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome } from '@iconforge/automation';
+import { AutomationSession, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome } from '@iconforge/automation';
 import { runQuery, type QueryV1 } from '@iconforge/application/queries';
 import { QUERY_TYPES } from '@iconforge/application/queries';
 import { encodeProjectArchive, openProjectArchive } from '@iconforge/persistence';
@@ -153,9 +153,14 @@ const inspect: Handler = async args => {
       ...profiles.map(profile => `  profile ${profile.name} -> ${profile.target}`)].join('\n') };
 };
 
+/**
+ * ADR-028: by default gradients become a flat colour and render-neutral attributes are dropped; the import succeeds
+ * (exit 0) and every conversion is reported in the text, JSON and SARIF output. `--strict` rejects them instead.
+ */
 const importSvg: Handler = async args => {
   const svg = flag(args, 'svg');
   if (!svg) throw new CliError('cli.argument.required', 2, 'Missing --svg');
+  const format: Format = args.flags.json === true ? 'json' : oneOf(flag(args, 'format'), FORMAT, 'text', 'format');
   const file = await new ProjectFile(args.positionals[0]!).load();
   const session = await openSession(file);
   const input: Record<string, unknown> = { svg: await readSvgText(svg) };
@@ -165,8 +170,16 @@ const importSvg: Handler = async args => {
   }
   if (input.name === undefined) input.name = svg.split(/[\\/]/).pop();
   if (args.flags['dry-run'] === true) input.dryRun = true;
+  if (args.flags.strict === true) input.strict = true;
   const outcome = await session.callTool('import_svg', input);
-  return finishTool(file, session, outcome);
+  const result = await finishTool(file, session, outcome);
+  const command = result.data.command as MutationOutcome;
+  if (format === 'sarif') {
+    const sarif = importSarif(command.conversions ?? [], { artifactUri: svg.replace(/\\/g, '/'), toolVersion: CLI_VERSION });
+    return { exitCode: 0, data: { sarif }, text: JSON.stringify(sarif, null, 2) };
+  }
+  const notes = command.diagnostics.map(diagnostic => `${diagnostic.severity} ${diagnostic.code}: ${diagnostic.message}`);
+  return { ...result, ...(format === 'json' ? { json: true as const } : {}), text: [result.text, ...notes].join('\n') };
 };
 
 async function readSvgText(path: string): Promise<string> {
@@ -272,7 +285,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
   query: { spec: { positionals: ['project', 'type'], flags: { ...common, params: 'string' } }, handler: query },
   inspect: { spec: { positionals: ['project'], flags: { ...common } }, handler: inspect },
   import: { spec: { positionals: ['project'], flags: { ...common, svg: 'string', name: 'string', license: 'string', source: 'string',
-    author: 'string', attribution: 'string', 'dry-run': 'boolean' } }, handler: importSvg },
+    author: 'string', attribution: 'string', 'dry-run': 'boolean', strict: 'boolean', format: 'string' } }, handler: importSvg },
   'make-consistent': { spec: { positionals: ['project'], flags: { ...common, ops: 'string', icons: 'string', 'dry-run': 'boolean', confirm: 'string' } }, handler: makeConsistent },
   fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
@@ -287,7 +300,8 @@ Usage: iconforge <command> [options]
   exec     <project> --command <file.json> [--dry-run | --confirm <dryRunCommandId>]
   query    <project> <type> [--params <json>]
   inspect  <project>
-  import   <project> --svg <file.svg> [--name n] [--license l] [--dry-run]
+  import   <project> --svg <file.svg> [--name n] [--license l] [--dry-run] [--strict] [--format text|json|sarif]
+           (gradients become a flat colour and are reported; --strict rejects them instead)
   make-consistent <project> [--ops stroke,corner,paint] [--icons id,id] (--dry-run | --confirm <id>)
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
   migrate  <project> --out <file>

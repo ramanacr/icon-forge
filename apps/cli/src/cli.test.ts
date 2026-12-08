@@ -193,12 +193,42 @@ describe('import, export and migrate', () => {
     expect(icon.nodes[0]).toMatchObject({ x: 4.8, width: 14.4 });
   });
 
+  it('converts a gradient to a flat colour by default: exit 0, reported in text, JSON and SARIF (ADR-028)', async () => {
+    const { root, file } = await setup();
+    const gradient = join(root, 'logo.svg');
+    await writeFile(gradient, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n<defs><linearGradient id="logo">'
+      + '<stop offset="0" stop-color="color(srgb-linear .863 .072 .054)"/><stop offset="1" stop-color="color(srgb-linear .956 .468 .082)"/>'
+      + '</linearGradient></defs>\n<rect width="20" height="20" fill="url(#logo)" pointer-events="none"/></svg>');
+    const text = await run(['import', file, '--svg', gradient, '--name', 'logo']);
+    expect(text.code).toBe(0);
+    expect(text.stdout).toContain('warning import.converted.gradient-to-flat: Gradient replaced with flat colour #F58E4A on 1 rectangle (line 3)');
+    expect(text.stdout).toContain('info import.dropped.attribute: Removed the "pointer-events" attribute');
+    const icon = (await reopen(file)).project.icons.find(item => item.name === 'logo')!;
+    expect(icon.nodes[0]).toMatchObject({ fill: { kind: 'color', value: '#f58e4a' } });
+    const json = await run(['import', file, '--svg', gradient, '--name', 'logo', '--json']);
+    expect(json.code).toBe(0);
+    expect(json.json.command.diagnostics[0]).toMatchObject({ code: 'import.converted.gradient-to-flat', severity: 'warning' });
+    expect(json.json.command.conversions).toEqual([{ code: 'import.converted.gradient-to-flat', element: 'rect',
+      attribute: 'fill', line: 3, column: 1, from: 'url(#logo)', to: '#f58e4a' },
+      { code: 'import.dropped.attribute', element: 'rect', attribute: 'pointer-events', line: 3, column: 1 }]);
+    const sarif = await run(['import', file, '--svg', gradient, '--name', 'logo', '--format', 'sarif']);
+    expect(sarif.code).toBe(0);
+    expect(sarif.json.runs[0].results[0]).toMatchObject({ ruleId: 'import.converted.gradient-to-flat', level: 'warning',
+      message: { text: expect.stringContaining('flat colour #F58E4A') },
+      locations: [{ physicalLocation: { region: { startLine: 3, startColumn: 1 } } }] });
+    expect(sarif.json.runs[0].results[1]).toMatchObject({ ruleId: 'import.dropped.attribute', level: 'note' });
+    const strict = await run(['import', file, '--svg', gradient, '--name', 'strict', '--strict', '--json']);
+    expect(strict.code).toBe(2);
+    expect(strict.json.error.code).toBe('import.element-unsupported');
+    expect(strict.json.error.message).toContain('Strict import rejects gradients');
+  });
+
   it('explains an unsupported element by name, with a hint and position, never echoing values', async () => {
     const { root, file } = await setup();
     const gradient = join(root, 'gradient.svg');
     await writeFile(gradient, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n<defs><linearGradient id="g"/></defs>'
       + '<rect width="4" height="4" fill="url(#g)" data-note="s3cret"/></svg>');
-    const failed = await run(['import', file, '--svg', gradient, '--name', 'gradient', '--json']);
+    const failed = await run(['import', file, '--svg', gradient, '--name', 'gradient', '--strict', '--json']);
     expect(failed.code).toBe(2);
     const text = `${failed.stdout}${failed.stderr}`;
     expect(text).toContain('<linearGradient> is a gradient: icons use flat colours');

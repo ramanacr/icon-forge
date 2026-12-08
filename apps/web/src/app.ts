@@ -372,8 +372,8 @@ import { FocusReturn } from './focus-return.js';
               @for (item of ruleDiagnostics(); track item.code + item.nodeId + item.message) {
                 <li>{{ item.message }}<span class="remediation"> {{ item.remediation }}</span>
                   @if (item.fixable) {
-                    <button type="button" [attr.aria-label]="'Fix ' + item.code"
-                      [disabled]="!canEdit()" (click)="runApplyRuleFix(item)">Fix</button>
+                    <button type="button" [attr.aria-label]="(item.dismiss ? 'Dismiss ' : 'Fix ') + item.code"
+                      [disabled]="!canEdit()" (click)="runApplyRuleFix(item)">{{ item.dismiss ? 'Dismiss' : 'Fix' }}</button>
                   } @else { <span class="fix-reason hint" data-fix-reason>{{ item.fixReason }}</span> }
                 </li>
               }
@@ -624,7 +624,7 @@ export class App implements OnInit, OnDestroy {
   readonly setCornerRadius = signal(2);
   private readonly appRef = inject(ApplicationRef);
   readonly batchPreview = signal<BatchStylePreview | null>(null);
-  readonly ruleDiagnostics = signal<(RuleDiagnostic & { fixable: boolean; fixReason?: string })[]>([]);
+  readonly ruleDiagnostics = signal<(RuleDiagnostic & { fixable: boolean; fixReason?: string; dismiss?: true })[]>([]);
   readonly gridHint = signal('24 × 24');
   /** Set when the open icon's canvas is not the set grid (older projects, SVG source edits); empty otherwise. */
   readonly canvasNote = signal('');

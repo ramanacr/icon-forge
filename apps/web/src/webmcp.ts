@@ -21,7 +21,8 @@ export function startWebMcp(workspace: BrowserWorkspace): WebMcpRegistration {
     actor: 'webmcp', newId: uuidV7, now: () => Date.now(),
     prepareImport: async (bytes, options) => {
       const prepared = await prepareSvgImportInWorker(bytes, options).catch((error: unknown) => { throw importFailure(error); });
-      return { icon: prepared.icon, provenance: prepared.provenance, diagnostics: prepared.diagnostics, originalSvg: prepared.originalSvg };
+      return { icon: prepared.icon, provenance: prepared.provenance, diagnostics: prepared.diagnostics, conversions: prepared.conversions,
+        originalSvg: prepared.originalSvg };
     },
   }, { readOnly: () => !workspace.acceptsExternalCommands });
   return registerWebMcpTools(session, { enabled: true });

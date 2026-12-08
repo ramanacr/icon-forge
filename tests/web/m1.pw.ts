@@ -106,17 +106,50 @@ test('Phase 2 browser imports an SVG file, retains its original, and rejects uns
     buffer: Buffer.from('<svg viewBox="0 0 24 24"><script/></svg>') });
   await expect(page.getByRole('alert')).toContainText('Scripts are never imported. Remove the <script> element.');
   await expect(page.getByRole('button', { name: 'unsafe' })).toHaveCount(0);
-  // A gradient is named, with a hint, a position and the other unsupported item, and never echoes attribute values.
-  await input.setInputFiles({ name: 'gradient.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n<defs><linearGradient id="g"><stop offset="0" stop-color="#c0ffee"/></linearGradient></defs>\n'
-    + '<rect width="20" height="20" fill="url(#g)"/></svg>') });
+  // A paint reference to something that is not a gradient names the value class and the safe id, never other values.
+  await input.setInputFiles({ name: 'pointer.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n<rect id="box" width="2" height="2" fill="#c0ffee"/>\n'
+    + '<rect width="20" height="20" stroke="url(#box)"/></svg>') });
   const alert = page.getByRole('alert');
-  await expect(alert).toContainText('<linearGradient> is a gradient: icons use flat colours');
-  await expect(alert).toContainText('replace it with a single fill colour');
-  await expect(alert).toContainText('(line 2, column 7)');
-  await expect(alert).toContainText('Also unsupported: "fill" on <rect> (line 3)');
+  await expect(alert).toContainText('The "stroke" attribute on <rect> is allowed, but its value stroke="url(#box)" points to a <rect>, not a gradient');
+  await expect(alert).toContainText('(line 3, column 1)');
   await expect(alert).not.toContainText('#c0ffee');
-  await expect(page.getByRole('button', { name: 'gradient' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'pointer' })).toHaveCount(0);
+});
+
+test('ADR-028 picker converts a gradient to a flat colour, says so, keeps the original and undoes in one step', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const input = page.getByLabel('Import SVG');
+  await expect(input).toBeEnabled();
+  const original = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n<defs><linearGradient id="logo">'
+    + '<stop offset="0" stop-color="color(srgb-linear .863 .072 .054)"/><stop offset="1" stop-color="color(srgb-linear .956 .468 .082)"/>'
+    + '</linearGradient></defs>\n<path d="M2 2 H22 V22 Z" fill="url(#logo)"/>\n<path d="M2 4 H12 V12 Z" fill="url(#logo)" pointer-events="none"/></svg>');
+  await input.setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: original });
+  await expect(page.getByRole('button', { name: 'logo', exact: true })).toBeVisible();
+  const notice = page.getByRole('status').filter({ hasText: 'Gradient replaced' });
+  await expect(notice).toContainText('Gradient replaced with flat colour #F58E4A on 2 paths (lines 3, 4): icons use flat colours. '
+    + 'The original file is kept in the project.');
+  await expect(notice).toContainText('Removed the "pointer-events" attribute from 1 path (line 4)');
+  await expect(page.locator('svg path[data-node-id]').first()).toHaveAttribute('fill', /#f58e4a/i);
+  const dismiss = page.getByRole('button', { name: 'Dismiss rule.import-converted' }).first();
+  await expect(page.getByText('Imported icon converted from gradient').first()).toBeVisible();
+  expect((await axeViolations(page))).toEqual([]);
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download project' }).click();
+  const archive = await decodeProjectArchive(await readFile((await (await downloadPromise).path())!));
+  const record = archive.project.provenance[0]!;
+  expect(record.conversions).toEqual(['import.converted.gradient-to-flat']);
+  expect(Buffer.from(archive.attachments[`originals/${record.originalSha256}.svg`]!)).toEqual(original);
+  // Dismissing the finding is its own undoable edit.
+  await dismiss.click();
+  await expect(page.getByText('Imported icon converted from gradient')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('Imported icon converted from gradient').first()).toBeVisible();
+  // The import itself is one command: one more Undo removes the icon.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'logo', exact: true })).toHaveCount(0);
 });
 
 test('WU-12 browser flattens a simple clip path and rejects an unsupported clip atomically', async ({ page }) => {
@@ -1787,13 +1820,15 @@ test('WU-14 import existing set creates a project from several SVG files', async
     { name: 'alpha.svg', mimeType: 'image/svg+xml', buffer: svg('<rect width="8" height="8"/>') },
     { name: 'beta.svg', mimeType: 'image/svg+xml', buffer: svg('<circle cx="12" cy="12" r="6"/>') },
     { name: 'broken.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg') },
-    { name: 'shiny.svg', mimeType: 'image/svg+xml', buffer: svg('<radialGradient id="g"/><rect width="8" height="8" fill="url(#g)"/>') },
+    { name: 'shiny.svg', mimeType: 'image/svg+xml', buffer: svg('<radialGradient id="g"><stop stop-color="gold"/></radialGradient><rect width="8" height="8" fill="url(#g)"/>') },
   ]);
   await expect(page.getByRole('button', { name: 'alpha', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'beta', exact: true })).toBeVisible();
-  await expect(page.getByText('Imported 2 of 4 files')).toBeVisible();
+  await expect(page.getByText('Imported 3 of 4 files')).toBeVisible();
   await expect(page.getByText(/broken\.svg: skipped/)).toBeVisible();
-  await expect(page.getByText(/shiny\.svg: skipped \(<radialGradient> is a gradient: icons use flat colours/)).toBeVisible();
+  // ADR-028: a gradient no longer skips the file; it is converted and the person is told.
+  await expect(page.getByText('shiny.svg: Gradient replaced with flat colour #FFD700 on 1 rectangle (line 1): icons use flat colours. '
+    + 'The original file is kept in the project.')).toBeVisible();
 });
 
 test('WU-14 capability matrix gives one-line reasons and no conversion', async ({ page }) => {

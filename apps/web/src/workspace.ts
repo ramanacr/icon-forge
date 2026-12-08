@@ -128,13 +128,13 @@ export class BrowserWorkspace {
   get needsRecovery(): boolean { return this.recovery !== null; }
   get checkpointRecovery(): boolean { return this.recovery?.kind === 'checkpoint'; }
   get guides() { return this.icon ? gridGuides(this.icon.viewBox, [1, 1]) : null; }
-  get ruleFindings(): (RuleDiagnostic & { fixable: boolean; fixReason?: string })[] {
+  get ruleFindings(): (RuleDiagnostic & { fixable: boolean; fixReason?: string; dismiss?: true })[] {
     const project = this.project;
     const icon = this.icon;
     const writable = this.writable;
     // A finding without a Fix button always carries a one-line reason (the rule's, or that the project is read-only).
-    return project && icon ? evaluateIconRules(project, icon).map(({ diagnostic, fix, fixReason }) => ({ ...diagnostic,
-      fixable: writable && fix !== null,
+    return project && icon ? evaluateIconRules(project, icon).map(({ diagnostic, fix, fixReason, dismiss }) => ({ ...diagnostic,
+      fixable: writable && fix !== null, ...(dismiss ? { dismiss } : {}),
       ...(fix !== null && writable ? {} : { fixReason: fix !== null ? 'The project is read-only, so fixes are off.' : fixReason ?? 'No automatic fix for this one.' }) })) : [];
   }
   /** The variant being edited on the open icon, or null. Edits then become variant overrides, never base-icon changes. */

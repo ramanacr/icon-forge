@@ -9,6 +9,7 @@
       "@iconforge/persistence": ["./packages/persistence/src/index.ts"],
       "@iconforge/import-svg": ["./packages/import-svg/src/index.ts"],
       "@iconforge/import-svg/node": ["./packages/import-svg/src/node.ts"],
+      "@iconforge/import-svg/messages": ["./packages/import-svg/src/messages.ts"],
       "@iconforge/import-svg/export-reparse": ["./packages/import-svg/src/export-reparse.ts"],
       "@iconforge/export-svg": ["./packages/export-svg/src/index.ts"],
       "@iconforge/compiler-core": ["./packages/compiler-core/src/index.ts"],
@@ -18,12 +19,13 @@
       "@iconforge/recipes": ["./packages/recipes/src/index.ts"],
       "@iconforge/cli": ["./apps/cli/src/main.ts"],
       "@iconforge/geometry": ["./packages/geometry/src/index.ts"],
-    "@iconforge/rules": ["./packages/rules/src/index.ts"],
+      "@iconforge/rules": ["./packages/rules/src/index.ts"],
       "@iconforge/geometry-paper": ["./packages/geometry-paper/src/index.ts"],
       "@iconforge/export-raster": ["./packages/export-raster/src/index.ts"],
       "@iconforge/export-raster/png": ["./packages/export-raster/src/png.ts"],
       "@iconforge/export-ico": ["./packages/export-ico/src/index.ts"],
       "@iconforge/outline": ["./packages/outline/src/index.ts"],
+      "@iconforge/outline-wasm": ["./packages/outline-wasm/pkg/iconforge_outline_wasm"],
       "@iconforge/export-font": ["./packages/export-font/src/index.ts"],
       "@iconforge/trusted-worker": ["./packages/trusted-worker/src/index.ts"]
     }

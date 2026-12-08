@@ -8,6 +8,7 @@ on:
 jobs:
   foundations:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -56,6 +57,7 @@ jobs:
   parity:
     needs: foundations
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -66,7 +68,9 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium firefox webkit
       - run: pnpm --filter @iconforge/cli build
       - run: pnpm --filter @iconforge/web build
       - run: pnpm budget:web
@@ -76,6 +80,7 @@ jobs:
   devserver:
     needs: foundations
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -86,13 +91,16 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
       # `ng serve` must load the app with no Vite error overlay (pnpm isolated-layout resolution regression guard).
       - run: pnpm test:devserver
 
   perf:
     needs: foundations
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -103,7 +111,9 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium firefox webkit
       - run: pnpm --filter @iconforge/cli build
       - run: pnpm --filter @iconforge/web build
       # One worker, nothing else running: Chromium enforces every BROWSER_AND_PERFORMANCE_BUDGETS row (+10 %); Firefox and
@@ -113,6 +123,7 @@ jobs:
 
   outline:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -145,6 +156,7 @@ jobs:
   web-container:
     needs: foundations
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -155,7 +167,9 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium firefox webkit
       - name: Build the web image (builds the app inside, pinned bases)
         run: docker build -f deploy/web/Dockerfile -t iconforge-web:ci .
       - name: Run read-only, non-root, capability-dropped

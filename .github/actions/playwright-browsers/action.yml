@@ -1,0 +1,49 @@
+name: Playwright browsers
+description: >-
+  Install the OS libraries (apt) and the browser binaries (download, cached) for the given Playwright engines,
+  with bounded timeouts so a stalled mirror or CDN fails fast instead of hanging the job.
+inputs:
+  browsers:
+    description: Space-separated Playwright engines to install (chromium, firefox, webkit)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Resolve the pinned Playwright version
+      id: pw
+      shell: bash
+      run: echo "version=$(pnpm exec playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+    - name: Restore the browser binaries
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ inputs.browsers }}
+    # The runner's apt mirror is assigned per job; a slow one stalled each package fetch for ~30 s x ~90 packages (ffmpeg and
+    # gstreamer pulled in by firefox/webkit). Fail each fetch quickly, retry it, and bound the whole step.
+    - name: Install OS libraries (apt)
+      shell: bash
+      timeout-minutes: 12
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: |
+        printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+        # shellcheck disable=SC2086
+        for attempt in 1 2; do
+          timeout 360 pnpm exec playwright install-deps $BROWSERS && exit 0
+          echo "::warning::playwright install-deps attempt $attempt failed or timed out"
+        done
+        exit 1
+    - name: Download browser binaries
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      timeout-minutes: 12
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: |
+        # shellcheck disable=SC2086
+        for attempt in 1 2; do
+          timeout 300 pnpm exec playwright install $BROWSERS && exit 0
+          echo "::warning::playwright install attempt $attempt failed or timed out"
+        done
+        exit 1

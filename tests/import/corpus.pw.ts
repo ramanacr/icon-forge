@@ -8,6 +8,7 @@ import { TEST_WORKER_ENTRY, workerNamePlugin } from '../helpers/worker-bundle.js
 import { serializeIconSvg } from '@iconforge/export-svg';
 import type { IconV1, ProjectV1, SceneNodeV1 } from '@iconforge/project-model';
 import { canonicalizeSvgAst } from '../../packages/import-svg/src/canonicalize.js';
+import { withConversionNotes } from '../../packages/import-svg/src/conversions.js';
 import { parseSvgAst } from '../../packages/import-svg/src/safe-ast.js';
 import { PaperGeometryEngine } from '../../packages/geometry-paper/src/index.js';
 import { generatedRejects, importFixtureSource, REJECT_IMPORT_FIXTURES, VALID_IMPORT_FIXTURES } from '../fixtures/import/corpus.js';
@@ -54,8 +55,8 @@ function normalizeIds(icon: IconV1): IconV1 {
 
 function nodeResult(source: string): ReturnType<typeof canonicalizeSvgAst> {
   let index = 0;
-  return canonicalizeSvgAst(parseSvgAst(source), { iconId: ICON_ID, provenanceId: PROVENANCE_ID, name: 'fixture',
-    geometry: new PaperGeometryEngine(), nextNodeId: () => `0198e09b-a810-7000-8000-${(++index).toString(16).padStart(12, '0')}` });
+  return withConversionNotes(canonicalizeSvgAst(parseSvgAst(source), { iconId: ICON_ID, provenanceId: PROVENANCE_ID, name: 'fixture',
+    geometry: new PaperGeometryEngine(), nextNodeId: () => `0198e09b-a810-7000-8000-${(++index).toString(16).padStart(12, '0')}` }));
 }
 
 function exportSvg(icon: IconV1): string {
@@ -106,6 +107,8 @@ test('WU-10 import corpus: valid fixtures match Node output and raster silhouett
     if (!outcome.ok) continue;
     const expected = nodeResult(importFixtureSource('valid', fixture.file));
     expect(outcome.diagnostics.map(diagnostic => diagnostic.code), fixture.file).toEqual(fixture.diagnostics);
+    // Byte-identical diagnostics too: conversion notes carry the computed colour (ADR-028 cross-engine determinism).
+    expect(outcome.diagnostics, fixture.file).toEqual(expected.diagnostics);
     expect(normalizeIds(outcome.icon), fixture.file).toEqual(normalizeIds(expected.icon));
     exported.push({ source: importFixtureSource('valid', fixture.file), output: exportSvg(outcome.icon) });
   }

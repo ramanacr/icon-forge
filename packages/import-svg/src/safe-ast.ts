@@ -1,5 +1,31 @@
-import { ImportError, locateError, namedError, type ImportItem } from './errors.js';
+import { ImportError, locateError, namedError, safeReferenceId, type ImportItem, type ImportValueClass } from './errors.js';
 import { atElement, elementPositions, readSvgXml, resolveImportLimits, type ImportLimits, type SvgElement } from './xml-reader.js';
+import type { ImportConversion } from './conversions.js';
+import { flattenGradients, GRADIENTS, PAINT_REFERENCE } from './gradient.js';
+
+export interface ImportPolicy {
+  /**
+   * Strict import (CLI `--strict`, MCP `strict: true`): the pre-ADR-028 behaviour. Gradients and render-neutral
+   * attributes are rejected instead of converted or dropped.
+   */
+  strict?: boolean;
+}
+
+/** The gradient pass, passed in by `parseSvgAst` only, so the export self-check bundles do not carry it. */
+type Flatten = typeof flattenGradients;
+
+/** The conversions recorded for an expanded AST (kept outside the data-only AST, like source positions). */
+export const astConversions = new WeakMap<SvgElement, ImportConversion[]>();
+
+/**
+ * Render-neutral presentation attributes (ADR-028): they do not change the painted pixels of a static icon, so a lenient
+ * import drops them and reports each one. Anything not listed keeps its current treatment.
+ */
+export const RENDER_NEUTRAL_ATTRIBUTES: ReadonlySet<string> = new Set(['pointer-events', 'cursor', 'color-interpolation',
+  'color-rendering', 'text-rendering', 'image-rendering', 'enable-background']);
+/** Attributes read only on gradient and stop elements (removed after flattening). */
+const gradientAttributes = new Set(['gradientUnits', 'gradientTransform', 'spreadMethod', 'fx', 'fy', 'fr', 'offset',
+  'stop-color', 'stop-opacity']);
 
 const elements = new Set(['svg', 'g', 'defs', 'symbol', 'use', 'clipPath', 'rect', 'circle', 'ellipse',
   'line', 'polyline', 'polygon', 'path']);
@@ -16,15 +42,16 @@ const clipReference = /^\s*(?:none|url\(#[^\s#()'"]+\))\s*$/;
 const reported: Record<string, string> = { mask: 'import.mask-unsupported', filter: 'import.filter-unsupported' };
 const aspectPattern = /^\s*(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\s+(?:meet|slice))?\s*$/;
 const singleNumbers = new Set(['width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy',
-  'r', 'rx', 'ry', 'stroke-width', 'stroke-miterlimit', 'fill-opacity', 'stroke-opacity', 'opacity']);
+  'r', 'rx', 'ry', 'stroke-width', 'stroke-miterlimit', 'fill-opacity', 'stroke-opacity', 'opacity', 'fx', 'fy', 'fr',
+  'offset', 'stop-opacity']);
 const percentageLengths = new Set(['width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2',
-  'cx', 'cy', 'r', 'rx', 'ry', 'stroke-width']);
+  'cx', 'cy', 'r', 'rx', 'ry', 'stroke-width', 'fx', 'fy', 'fr', 'offset']);
 const numberPattern = /[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/g;
 const commandPattern = /^[MLHVCSQTAZmlhvcsqtaz,\s]*$/;
 const styleProperties = new Set(['fill', 'stroke', 'fill-rule', 'fill-opacity', 'stroke-opacity',
   'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'opacity', 'clip-rule']);
 
-function inlineStyle(value: string): Record<string, string> {
+function inlineStyle(value: string, lenient: boolean): Record<string, string> {
   const declarations: Record<string, string> = {};
   if (/[\\{}]|\/\*|\*\/|url\s*\(|var\s*\(|@import|javascript\s*:|data\s*:/i.test(value)) {
     throw new TypeError('import.style-unsupported');
@@ -35,7 +62,9 @@ function inlineStyle(value: string): Record<string, string> {
     if (separator < 0) throw new TypeError('import.style-unsupported');
     const name = declaration.slice(0, separator).trim();
     const setting = declaration.slice(separator + 1).trim();
-    if (!styleProperties.has(name) || !setting || Object.hasOwn(declarations, name)) {
+    const allowed = styleProperties.has(name)
+      || lenient && (RENDER_NEUTRAL_ATTRIBUTES.has(name) || name === 'stop-color' || name === 'stop-opacity');
+    if (!allowed || !setting || Object.hasOwn(declarations, name)) {
       throw new TypeError('import.style-unsupported');
     }
     declarations[name] = setting;
@@ -111,23 +140,47 @@ const MAX_COLLECTED = 50;
 
 type Report = (error: ImportError) => void;
 
-function validate(node: SvgElement, ids: Map<string, SvgElement>, limits: ImportLimits, soft: ImportError[]): void {
-  const report: Report = error => { if (soft.length < MAX_COLLECTED) soft.push(locateError(error, elementPositions.get(node)) as ImportError); };
-  const descend = atElement(node, () => validateElement(node, ids, limits, report));
-  if (descend) for (const child of node.children) validate(child, ids, limits, soft);
+interface Walk { ids: Map<string, SvgElement>; limits: ImportLimits; soft: ImportError[]; strict: boolean; dropped: ImportConversion[] }
+
+function validate(node: SvgElement, walk: Walk, parent?: SvgElement): void {
+  const report: Report = error => { if (walk.soft.length < MAX_COLLECTED) walk.soft.push(locateError(error, elementPositions.get(node)) as ImportError); };
+  const descend = atElement(node, () => validateElement(node, walk, report, parent));
+  if (descend) for (const child of node.children) validate(child, walk, node);
+}
+
+/** The class of a rejected `url()`, script-scheme or `data:` value, so the message names it without echoing the value. */
+function urlValueClass(name: string, value: string, strict: boolean): { value: ImportValueClass; ref?: string } {
+  if (/javascript\s*:/i.test(value)) return { value: 'javascript-url' };
+  if (/data\s*:/i.test(value)) return { value: 'data-url' };
+  const local = PAINT_REFERENCE.exec(value)?.[2];
+  if (local !== undefined && strict && (name === 'fill' || name === 'stroke')) {
+    const ref = safeReferenceId(local);
+    return { value: 'paint-reference', ...(ref ? { ref } : {}) };
+  }
+  const target = /url\(\s*(['"]?)([^'")]*)\1\s*\)/i.exec(value)?.[2]?.trim();
+  return { value: target && !target.startsWith('#') ? 'external-url' : 'url' };
 }
 
 /** Validate one element; false when the element itself is unsupported, so its subtree is not walked (reported once). */
-function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits: ImportLimits, report: Report): boolean {
+function validateElement(node: SvgElement, walk: Walk, report: Report, parent?: SvgElement): boolean {
+  const { ids, limits, strict } = walk;
   if (Object.hasOwn(reported, node.name)) { report(namedError(reported[node.name]!, node.name)); return false; }
-  if (!elements.has(node.name)) { report(namedError('import.element-unsupported', node.name)); return false; }
+  const gradientElement = !strict && (GRADIENTS.has(node.name) || node.name === 'stop' && parent !== undefined && GRADIENTS.has(parent.name));
+  if (!elements.has(node.name) && !gradientElement) { report(namedError('import.element-unsupported', node.name)); return false; }
   if (node.attributes.style !== undefined) {
     const { style, ...presentation } = node.attributes;
-    node.attributes = { ...presentation, ...inlineStyle(style) };
+    node.attributes = { ...presentation, ...inlineStyle(style, !strict) };
   }
   for (const [name, value] of Object.entries(node.attributes)) {
     if (Object.hasOwn(reported, name)) { report(namedError(reported[name]!, node.name, name)); continue; }
-    if (name.toLowerCase().startsWith('on') || !attributes.has(name)) {
+    if (!strict && RENDER_NEUTRAL_ATTRIBUTES.has(name)) {
+      delete node.attributes[name];
+      const position = elementPositions.get(node);
+      walk.dropped.push({ code: 'import.dropped.attribute', element: node.name, attribute: name,
+        ...(position ? { line: position.line, column: position.column } : {}) });
+      continue;
+    }
+    if (name.toLowerCase().startsWith('on') || !(attributes.has(name) || gradientElement && gradientAttributes.has(name))) {
       report(namedError('import.attribute-unsupported', node.name, name));
       continue;
     }
@@ -135,13 +188,22 @@ function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits:
       if (!hintPattern.test(value)) throw new TypeError('import.id-hint-invalid');
     } else if (name === 'clip-path') {
       if (!clipReference.test(value)) throw new TypeError('import.clip-reference-invalid');
+    } else if (!strict && (name === 'fill' || name === 'stroke') && PAINT_REFERENCE.test(value)) {
+      // A local paint reference: resolved (gradient) or rejected with a value-level reason by `flattenGradients`.
     } else if (/url\s*\(|javascript\s*:|data\s*:|@import/i.test(value)) {
-      report(namedError('import.url-unsupported', node.name, name));
+      report(namedError('import.url-unsupported', node.name, name, urlValueClass(name, value, strict)));
       continue;
     }
     if (name === 'href' || name === 'xlink:href') {
-      if (node.name !== 'use' || !/^#[^\s#]+$/.test(value)) throw new TypeError('import.reference-invalid');
+      if ((node.name !== 'use' && !(gradientElement && node.name !== 'stop')) || !/^#[^\s#]+$/.test(value)) {
+        throw new TypeError('import.reference-invalid');
+      }
     }
+    if (name === 'gradientUnits' && value !== 'userSpaceOnUse' && value !== 'objectBoundingBox'
+      || name === 'spreadMethod' && value !== 'pad' && value !== 'reflect' && value !== 'repeat') {
+      throw new TypeError('import.number-invalid');
+    }
+    if (name === 'gradientTransform') checkTransform(value, limits.coordinates);
     if (singleNumbers.has(name)) {
       if (value.endsWith('%') && percentageLengths.has(name)
         && !(node.name === 'svg' && (name === 'width' || name === 'height'))) {
@@ -170,6 +232,12 @@ function validateElement(node: SvgElement, ids: Map<string, SvgElement>, limits:
       && node.attributes.href !== node.attributes['xlink:href'])) throw new TypeError('import.reference-invalid');
     if (node.children.length) throw new TypeError('import.use-children');
   }
+  if (gradientElement && node.name !== 'stop') {
+    for (const child of node.children) {
+      // Unknown names are reported when the walk reaches them; known shapes would otherwise pass silently.
+      if (child.name !== 'stop' && elements.has(child.name)) report(locateError(namedError('import.element-unsupported', child.name), elementPositions.get(child)) as ImportError);
+    }
+  }
   return true;
 }
 
@@ -191,19 +259,30 @@ function cloneWithPositions(node: SvgElement): SvgElement {
   return copy;
 }
 
-/** Data-only import AST. `use-instance` retains placement attributes for later canonical conversion. */
-export function parseSvgAst(source: string, requestedLimits: Partial<ImportLimits> = {}): SvgElement {
+/**
+ * Data-only import AST. `use-instance` retains placement attributes for later canonical conversion. Conversions made on
+ * the way (gradients flattened, render-neutral attributes dropped) are available from `astConversions`.
+ */
+export function parseSvgAst(source: string, requestedLimits: Partial<ImportLimits> = {}, policy: ImportPolicy = {}): SvgElement {
   const limits = resolveImportLimits(requestedLimits);
-  return validateSvgAst(readSvgXml(source, limits), limits);
+  return validateSvgAst(readSvgXml(source, limits), limits, policy, policy.strict ? undefined : flattenGradients);
 }
 
-/** Allowlist validation and `use` expansion for an already-read XML tree. */
-export function validateSvgAst(root: SvgElement, limits: ImportLimits): SvgElement {
+/**
+ * Allowlist validation, gradient flattening (when `flatten` is given) and `use` expansion for an already-read XML tree.
+ * Without `flatten` a gradient paint reference is left in place and the canonicalizer rejects it.
+ */
+export function validateSvgAst(root: SvgElement, limits: ImportLimits, policy: ImportPolicy = {}, flatten?: Flatten): SvgElement {
   const ids = new Map<string, SvgElement>();
   const soft: ImportError[] = [];
+  const dropped: ImportConversion[] = [];
+  const strict = policy.strict === true;
   // A hard failure after an unsupported item would hide it; the unsupported item came first in the document.
-  try { validate(root, ids, limits, soft); } catch (error) { if (!soft.length) throw error; }
+  try { validate(root, { ids, limits, soft, strict, dropped }); } catch (error) { if (!soft.length) throw error; }
   if (soft.length) throw withItems(soft);
+  const conversions: ImportConversion[] = [];
+  if (!strict) flatten?.(root, ids, conversions);
+  conversions.push(...dropped);
   let expandedCount = 0;
   const expand = (node: SvgElement, chain: readonly string[], depth: number): SvgElement => {
     const expanded = atElement(node, () => expandElement(node, chain, depth));
@@ -219,7 +298,7 @@ export function validateSvgAst(root: SvgElement, limits: ImportLimits): SvgEleme
       if (depth >= limits.useDepth) throw new TypeError('import.use-depth');
       const target = ids.get(id);
       if (!target) throw new TypeError('import.use-missing');
-      if (target.name === 'clipPath') throw new TypeError('import.reference-invalid');
+      if (target.name === 'clipPath' || GRADIENTS.has(target.name) || target.name === 'stop') throw new TypeError('import.reference-invalid');
       const { href: _href, 'xlink:href': _xlinkHref, ...placement } = node.attributes;
       if (++expandedCount > limits.expandedNodes) throw new TypeError('import.use-limit');
       return { name: 'use-instance', attributes: placement,
@@ -230,5 +309,7 @@ export function validateSvgAst(root: SvgElement, limits: ImportLimits): SvgEleme
       children: node.name === 'defs' && chain.length === 0
         ? node.children.map(cloneWithPositions) : node.children.map(child => expand(child, chain, depth)) };
   };
-  return expand(root, [], 0);
+  const expanded = expand(root, [], 0);
+  astConversions.set(expanded, conversions);
+  return expanded;
 }

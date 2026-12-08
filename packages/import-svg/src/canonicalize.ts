@@ -1,10 +1,12 @@
 import { dHypot, dSinCosDegrees, dTanDegrees, quantize, quantizeMatrix, type IconV1, type MatrixV1, type PaintV1,
   type SceneNodeV1, type StrokeV1, type UUID } from '@iconforge/project-model';
-import colorName from 'color-name';
 import type { SvgElement } from './xml-reader.js';
 import { canonicalizePathData } from './path-data.js';
 import { atElement } from './xml-reader.js';
 import { namedError } from './errors.js';
+import { colorHex } from './color.js';
+import type { ImportConversion } from './conversions.js';
+import { astConversions } from './safe-ast.js';
 import { IDENTITY, multiply, paintedExtent, viewBoxMatrix } from './viewport.js';
 import { fillPath, intersectAll, invert, transformPath, unionAll, type ClipRegion } from './clip.js';
 import type { IGeometryEngine } from '@iconforge/geometry';
@@ -33,7 +35,10 @@ export interface CanonicalizeOptions {
 
 export interface CanonicalSvgImport {
   icon: IconV1;
+  /** Plain-text notes, including the collapsed conversion notes added by `withConversionNotes` (ADR-028). */
   diagnostics: { code: string; severity: 'info' | 'warning'; message: string }[];
+  /** Every conversion made by this import, in document order (gradients flattened, then attributes dropped). */
+  conversions: ImportConversion[];
 }
 
 interface Style {
@@ -85,85 +90,19 @@ function rawList(value: string): number[] {
   return [...value.matchAll(NUMBERS)].map(match => Number(match[0]));
 }
 
-function functionalPaint(value: string): string | undefined {
-  const match = /^(rgb|rgba|hsl|hsla)\((.*)\)$/i.exec(value);
-  if (!match) return undefined;
-  const functionName = match[1]!.toLowerCase();
-  const body = match[2]!.trim();
-  const comma = body.includes(',');
-  if (comma && body.includes('/')) return undefined;
-  const parts = comma ? body.split(',').map(part => part.trim())
-    : body.replace('/', ' / ').trim().split(/\s+/);
-  const alphaIndex = parts.indexOf('/');
-  const channels = comma ? parts.slice(0, 3) : alphaIndex < 0 ? parts : parts.slice(0, alphaIndex);
-  const alphaText = alphaIndex < 0 ? (comma ? parts[3] : undefined) : parts[alphaIndex + 1];
-  if (channels.length !== 3 || (comma && parts.length !== (functionName.endsWith('a') ? 4 : 3))
-    || (!comma && (alphaIndex < 0 ? parts.length !== 3 : alphaIndex !== 3 || parts.length !== 5))
-    || (functionName.endsWith('a') && alphaText === undefined)) return undefined;
-  const numeric = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/;
-  const percentage = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)%$/;
-  const unit = (text: string, percentOnly = false): number | undefined => {
-    if (percentage.test(text)) return Number(text.slice(0, -1)) / 100;
-    if (!percentOnly && numeric.test(text)) return Number(text);
-    return undefined;
-  };
-  const alpha = alphaText === undefined ? 1 : unit(alphaText);
-  if (alpha === undefined || alpha < 0 || alpha > 1) return undefined;
-  let rgb: number[];
-  if (functionName.startsWith('rgb')) {
-    const percentChannels = channels.every(channel => percentage.test(channel));
-    if (!percentChannels && !channels.every(channel => numeric.test(channel))) return undefined;
-    rgb = channels.map(channel => Number(percentChannels ? channel.slice(0, -1) : channel));
-    if (rgb.some(channel => channel < 0 || channel > (percentChannels ? 100 : 255))) return undefined;
-    if (percentChannels) rgb = rgb.map(channel => channel * 255 / 100);
-  } else {
-    const hueText = channels[0]!.replace(/deg$/i, '');
-    if (!numeric.test(hueText)) return undefined;
-    const hue = Number(hueText);
-    if (!Number.isFinite(hue)) return undefined;
-    const saturation = unit(channels[1]!, true);
-    const lightness = unit(channels[2]!, true);
-    if (saturation === undefined || lightness === undefined || saturation < 0 || saturation > 1
-      || lightness < 0 || lightness > 1) return undefined;
-    const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
-    const sector = ((hue % 360) + 360) % 360 / 60;
-    const secondary = chroma * (1 - Math.abs(sector % 2 - 1));
-    const primaries = sector < 1 ? [chroma, secondary, 0] : sector < 2 ? [secondary, chroma, 0]
-      : sector < 3 ? [0, chroma, secondary] : sector < 4 ? [0, secondary, chroma]
-        : sector < 5 ? [secondary, 0, chroma] : [chroma, 0, secondary];
-    rgb = primaries.map(channel => (channel + lightness - chroma / 2) * 255);
-  }
-  const bytes = [...rgb, ...(alphaText === undefined ? [] : [alpha * 255])];
-  return `#${bytes.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
-}
-
-function paint(value: string, tokenPaint = false): PaintV1 {
+function paint(value: string, tokenPaint: boolean, element: string, attribute: string): PaintV1 {
   if (value === 'none') return { kind: 'none' };
   if (value === 'currentColor') return { kind: 'token', token: 'currentColor' };
   if (tokenPaint) {
     const token = /^var\(--if-([A-Za-z0-9_-]+)\)$/.exec(value);
     if (token) return { kind: 'token', token: token[1]! };
   }
-  if (value.toLowerCase() === 'transparent') return { kind: 'color', value: '#00000000' };
-  const key = value.toLowerCase();
-  const named = Object.hasOwn(colorName, key) ? colorName[key as keyof typeof colorName] : undefined;
-  if (named) return { kind: 'color', value: `#${named.map(channel => channel.toString(16).padStart(2, '0')).join('')}` };
-  if (/^#[0-9a-fA-F]{3}$/.test(value)) {
-    const digits = value.slice(1).toLowerCase();
-    return { kind: 'color', value: `#${[...digits].map(digit => digit + digit).join('')}` };
-  }
-  if (/^#[0-9a-fA-F]{4}$/.test(value)) {
-    return { kind: 'color', value: `#${[...value.slice(1).toLowerCase()].map(digit => digit + digit).join('')}` };
-  }
-  if (/^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/.test(value)) {
-    return { kind: 'color', value: value.toLowerCase() };
-  }
-  const functional = functionalPaint(value);
-  if (functional) return { kind: 'color', value: functional };
-  throw new TypeError('import.paint-unsupported');
+  const hex = colorHex(value);
+  if (hex) return { kind: 'color', value: hex };
+  throw namedError('import.paint-unsupported', element, attribute, { value: 'colour-syntax' });
 }
 
-function styled(parent: Style, attributes: Record<string, string>, diagonal: number, tokenPaint = false): Style {
+function styled(parent: Style, attributes: Record<string, string>, diagonal: number, tokenPaint = false, element = 'svg'): Style {
   const fillOpacity = attributes['fill-opacity'] === undefined ? parent.fillOpacity : Number(attributes['fill-opacity']);
   const strokeOpacity = attributes['stroke-opacity'] === undefined ? parent.strokeOpacity : Number(attributes['stroke-opacity']);
   if (fillOpacity < 0 || fillOpacity > 1 || strokeOpacity < 0 || strokeOpacity > 1) {
@@ -181,8 +120,8 @@ function styled(parent: Style, attributes: Record<string, string>, diagonal: num
   const dash = attributes['stroke-dasharray'] === undefined ? parent.dash
     : attributes['stroke-dasharray'].trim() === 'none' ? undefined : list(attributes['stroke-dasharray']);
   if (dash?.some(value => value < 0)) throw new TypeError('import.stroke-unsupported');
-  return { fill: attributes.fill === undefined ? parent.fill : paint(attributes.fill, tokenPaint), fillOpacity, fillRule,
-    stroke: attributes.stroke === undefined ? parent.stroke : paint(attributes.stroke, tokenPaint),
+  return { fill: attributes.fill === undefined ? parent.fill : paint(attributes.fill, tokenPaint, element, 'fill'), fillOpacity, fillRule,
+    stroke: attributes.stroke === undefined ? parent.stroke : paint(attributes.stroke, tokenPaint, element, 'stroke'),
     strokeOpacity, strokeWidth, cap, join, miterLimit, ...(dash ? { dash } : {}) };
 }
 
@@ -288,7 +227,7 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
         throw namedError('import.attribute-unsupported', element.name, attribute);
       }
     }
-    const style = styled(inherited, element.attributes, viewport.diagonal, options.tokenPaint);
+    const style = styled(inherited, element.attributes, viewport.diagonal, options.tokenPaint, element.name === 'use-instance' ? 'use' : element.name);
     const matrix = transform(element.attributes.transform);
     const hint = element.attributes['data-if-id'];
     const hinted = hint !== undefined && options.hintIds?.has(hint) && !usedHints.has(hint) ? hint : undefined;
@@ -478,6 +417,7 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
     return source ? atElement(source, run) : run();
   };
   const nodes = clipOf.size ? converted.map(node => flatten(node, [])).filter((node): node is SceneNodeV1 => node !== null) : converted;
+  const conversions = structuredClone(astConversions.get(ast) ?? []);
   const diagnostics: CanonicalSvgImport['diagnostics'] = [];
   if (arcConverted) diagnostics.push({ code: 'import.arc-converted', severity: 'info', message: 'SVG arcs were converted to cubic segments' });
   if (clipOf.size) {
@@ -499,5 +439,5 @@ export function canonicalizeSvgAst(ast: SvgElement, options: CanonicalizeOptions
   return { icon: { id: options.iconId, name: options.name, aliases: [], tags: [],
     viewBox: finalViewBox, nodes: finalNodes, variants: [],
     accessibility: { kind: 'decorative' }, provenanceIds: [options.provenanceId] },
-  diagnostics };
+  diagnostics, conversions };
 }

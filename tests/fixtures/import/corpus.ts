@@ -29,6 +29,10 @@ export const VALID_IMPORT_FIXTURES: ValidImportFixture[] = [
   { file: 'clip-group.svg', diagnostics: ['import.clip-flattened'] },
   { file: 'clip-transformed.svg', diagnostics: ['import.clip-flattened'] },
   { file: 'clip-curved.svg', diagnostics: ['import.arc-converted', 'import.clip-flattened'] },
+  // ADR-028: gradients become one flat colour (byte-identical in every engine); render-neutral attributes are dropped.
+  { file: 'gradient-linear.svg', diagnostics: ['import.converted.gradient-to-flat'] },
+  { file: 'gradient-radial-href.svg', diagnostics: ['import.converted.gradient-to-flat'] },
+  { file: 'gradient-stroke.svg', diagnostics: ['import.converted.gradient-to-flat', 'import.dropped.attribute', 'import.dropped.attribute'] },
 ];
 
 export const REJECT_IMPORT_FIXTURES: RejectImportFixture[] = [
@@ -66,6 +70,10 @@ export const REJECT_IMPORT_FIXTURES: RejectImportFixture[] = [
   { file: 'symbol-viewport-overflow.svg', error: 'import.viewport-overflow', line: 2, column: 9 },
   { file: 'use-cycle.svg', error: 'import.use-cycle', line: 4, column: 15 },
   { file: 'use-fanout.svg', error: 'import.use-limit', line: 4, column: 169 },
+  { file: 'gradient-cycle.svg', error: 'import.gradient-reference-invalid', line: 3, column: 3 },
+  { file: 'gradient-target.svg', error: 'import.url-unsupported', line: 3, column: 3 },
+  { file: 'gradient-external-href.svg', error: 'import.reference-invalid', line: 2, column: 3 },
+  { file: 'gradient-stop-colour.svg', error: 'import.paint-unsupported', line: 3, column: 5 },
 ];
 
 export function importFixtureSource(kind: 'valid' | 'reject', file: string): string {

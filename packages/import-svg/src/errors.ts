@@ -10,10 +10,33 @@ export interface ImportItem {
   column?: number;
 }
 
+/**
+ * Why an allowed attribute's value was rejected, as a class (the value itself is never recorded): a paint `url()` whose
+ * target is missing or not a gradient, an external, `data:` or script (JavaScript-scheme) URL, another `url()`, or a colour syntax
+ * IconForge does not read. `paint-reference` is a local gradient reference rejected by strict import.
+ */
+export type ImportValueClass = 'paint-reference' | 'paint-reference-missing' | 'paint-reference-target' | 'external-url'
+  | 'data-url' | 'javascript-url' | 'url' | 'colour-syntax';
+const VALUE_CLASSES: readonly ImportValueClass[] = ['paint-reference', 'paint-reference-missing', 'paint-reference-target',
+  'external-url', 'data-url', 'javascript-url', 'url', 'colour-syntax'];
+
+const SAFE_ID = /^[A-Za-z_][A-Za-z0-9_.-]{0,39}$/;
+
+/** A reference id fit to show in a message: a plain identifier of at most 40 characters, else undefined. */
+export function safeReferenceId(id: unknown): string | undefined {
+  return typeof id === 'string' && SAFE_ID.test(id) ? id : undefined;
+}
+
 /** What failed, by name only. Names are sanitized when created; values of attributes are never recorded. */
 export interface ImportDetail {
   element?: string;
   attribute?: string;
+  /** The class of a rejected value of an otherwise allowed attribute. */
+  value?: ImportValueClass;
+  /** The referenced id, kept only when it matches the safe id pattern (letters, digits, `_.-`, at most 40). */
+  ref?: string;
+  /** The element a reference resolved to, when it is not a gradient. */
+  target?: string;
   /** Every unsupported element and attribute found in the file (capped), the first one being the failure itself. */
   items?: ImportItem[];
   /** How many unsupported items were found in total, when `items` was capped. */
@@ -39,6 +62,10 @@ export function sanitizeDetail(detail: ImportDetail | undefined): ImportDetail {
   const result: ImportDetail = {};
   if (typeof detail.element === 'string') result.element = sanitizeName(detail.element);
   if (typeof detail.attribute === 'string') result.attribute = sanitizeName(detail.attribute);
+  if (VALUE_CLASSES.includes(detail.value as ImportValueClass)) result.value = detail.value!;
+  const ref = safeReferenceId(detail.ref);
+  if (ref !== undefined) result.ref = ref;
+  if (typeof detail.target === 'string') result.target = sanitizeName(detail.target);
   if (Array.isArray(detail.items)) {
     result.items = detail.items.slice(0, 20).map((item): ImportItem => ({
       code: String(item.code).slice(0, 64), kind: item.kind === 'attribute' ? 'attribute' : 'element',
@@ -61,9 +88,10 @@ export class ImportError extends TypeError {
   }
 }
 
-/** A failure that names an element and, optionally, one of its attributes. */
-export function namedError(code: string, element: string, attribute?: string): ImportError {
-  return new ImportError(code, undefined, undefined, { element, ...(attribute === undefined ? {} : { attribute }) });
+/** A failure that names an element and, optionally, one of its attributes and the class of its rejected value. */
+export function namedError(code: string, element: string, attribute?: string,
+  value?: Pick<ImportDetail, 'value' | 'ref' | 'target'>): ImportError {
+  return new ImportError(code, undefined, undefined, { element, ...(attribute === undefined ? {} : { attribute }), ...value });
 }
 
 export interface SourcePosition { line: number; column: number }

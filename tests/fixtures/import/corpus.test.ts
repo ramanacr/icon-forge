@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { serializeIconSvg } from '../../../packages/export-svg/src/index.js';
 import { canonicalizeSvgAst } from '../../../packages/import-svg/src/canonicalize.js';
+import { withConversionNotes } from '../../../packages/import-svg/src/conversions.js';
 import { ImportError } from '../../../packages/import-svg/src/errors.js';
 import { reparseExportedSvg } from '../../../packages/import-svg/src/export-reparse.js';
 import { parseSvgAst } from '../../../packages/import-svg/src/safe-ast.js';
@@ -15,9 +16,9 @@ const geometry = new PaperGeometryEngine();
 
 function importFixture(source: string): ReturnType<typeof canonicalizeSvgAst> {
   let index = 0;
-  return canonicalizeSvgAst(parseSvgAst(source), { iconId: '0198e09b-a810-7000-8000-000000000001',
+  return withConversionNotes(canonicalizeSvgAst(parseSvgAst(source), { iconId: '0198e09b-a810-7000-8000-000000000001',
     provenanceId: '0198e09b-a810-7000-8000-000000000002', name: 'fixture', geometry,
-    nextNodeId: () => `0198e09b-a810-7000-8000-${(0x100 + ++index).toString(16).padStart(12, '0')}` });
+    nextNodeId: () => `0198e09b-a810-7000-8000-${(0x100 + ++index).toString(16).padStart(12, '0')}` }));
 }
 
 function project(icon: IconV1): ProjectV1 {
@@ -66,6 +67,24 @@ describe('SVG import fixture corpus (FIXTURE_CORPUS "SVG import/security")', () 
     expect(curved[0]).toMatchObject({ type: 'group', children: [{ type: 'path' }, { type: 'path' }] });
     expect(() => canonicalizeSvgAst(parseSvgAst(importFixtureSource('valid', 'clip-simple.svg')),
       { iconId: 'a', provenanceId: 'b', name: 'n', nextNodeId: () => 'c' })).toThrow('import.clip-unsupported');
+  });
+
+  it('flattens gradients to the pinned colours and reports each conversion (ADR-028)', () => {
+    const paints = (file: string): unknown[] => {
+      const out: unknown[] = [];
+      const walk = (nodes: IconV1['nodes']): void => nodes.forEach(node => {
+        if (node.type === 'group') walk(node.children);
+        else out.push('fill' in node && node.fill?.kind === 'color' ? node.fill.value : 'stroke' in node ? node.stroke?.paint : null);
+      });
+      walk(importFixture(importFixtureSource('valid', file)).icon.nodes);
+      return out;
+    };
+    // The reference logo: color(srgb-linear .863 .072 .054) → (.956 .468 .082) averages to #F58E4A.
+    expect(paints('gradient-linear.svg')).toEqual(['#f58e4a', '#f58e4a']);
+    expect(paints('gradient-radial-href.svg')).toEqual(['#aba59ce8', '#aba59ce8']);
+    expect(paints('gradient-stroke.svg')).toEqual([{ kind: 'color', value: '#bc0000' }, '#000000']);
+    expect(importFixture(importFixtureSource('valid', 'gradient-linear.svg')).diagnostics[0]!.message)
+      .toBe('Gradient replaced with flat colour #F58E4A on 2 paths (lines 8, 9): icons use flat colours. The original file is kept in the project.');
   });
 
   it('maps nested viewports and symbol viewBoxes onto group transforms', () => {

@@ -6,8 +6,10 @@ import { ImportError, sanitizeDetail, sanitizeName, type ImportDetail, type Impo
  * opaque "invalid SVG"; show the unsupported construct, why, and a safe remediation. Text is plain text only.
  */
 
-const GRADIENT_ELEMENTS = new Set(['linearGradient', 'radialGradient', 'meshgradient', 'meshGradient']);
+const CONVERTIBLE_GRADIENTS = new Set(['linearGradient', 'radialGradient']);
+const GRADIENT_ELEMENTS = new Set([...CONVERTIBLE_GRADIENTS, 'meshgradient', 'meshGradient']);
 const FLAT_COLOUR = 'icons use flat colours — replace it with a single fill colour';
+const STRICT_GRADIENT = 'Strict import rejects gradients; without strict mode IconForge replaces it with a flat colour and tells you.';
 
 const ELEMENT_HINTS: Record<string, string> = {
   pattern: `A <pattern> fill is not supported; ${FLAT_COLOUR}.`,
@@ -47,8 +49,9 @@ function elementUnsupported(detail: ImportDetail): string {
   const name = detail.element ? sanitizeName(detail.element) : '';
   if (!name) return 'This element is not allowed in icons. Remove it, or replace it with plain shapes and paths.';
   if (GRADIENT_ELEMENTS.has(name)) {
-    return `<${name}> is a gradient: ${FLAT_COLOUR}.`;
+    return `<${name}> is a gradient: ${FLAT_COLOUR}.${CONVERTIBLE_GRADIENTS.has(name) ? ` ${STRICT_GRADIENT}` : ''}`;
   }
+  if (name === 'stop') return 'A <stop> belongs inside a <linearGradient> or <radialGradient>. Remove it, or move it into the gradient.';
   return ELEMENT_HINTS[name] ?? `<${name}> is not allowed in icons. Remove it, or replace it with plain shapes and paths.`;
 }
 
@@ -61,14 +64,50 @@ function attributeUnsupported(detail: ImportDetail): string {
   return `The "${attribute}" attribute${where} is not supported in icons. ${ATTRIBUTE_HINTS[attribute] ?? 'Remove it.'}`;
 }
 
+/** `fill="url(…)"`, naming the attribute and the value class but never the value itself (a safe id at most). */
+function valueOf(detail: ImportDetail, attribute: string): string {
+  const name = attribute || 'value';
+  if (detail.value === 'data-url') return `${name}="data:…"`;
+  if (detail.value === 'javascript-url') return `${name}="…"`;
+  if (detail.ref) return `${name}="url(#${detail.ref})"`;
+  return `${name}="url(…)"`;
+}
+
 function urlUnsupported(detail: ImportDetail): string {
   const attribute = detail.attribute ? sanitizeName(detail.attribute) : '';
   const element = detail.element ? sanitizeName(detail.element) : '';
   const where = element ? ` on <${element}>` : '';
-  if (attribute === 'fill' || attribute === 'stroke') {
-    return `The "${attribute}" attribute${where} points to a gradient, pattern or other resource; ${FLAT_COLOUR}.`;
+  const subject = attribute ? `The "${attribute}" attribute${where} is allowed, but its value ${valueOf(detail, attribute)}` : 'This value';
+  const ref = detail.ref ? `"#${detail.ref}"` : 'its target';
+  switch (detail.value) {
+    case 'paint-reference-missing':
+      return `${subject} points to ${ref}, which does not exist in this file. Point it at a gradient in the file, or use a flat colour.`;
+    case 'paint-reference-target':
+      return `${subject} points to ${detail.target ? `a <${sanitizeName(detail.target)}>` : 'an element'}, not a gradient; only <linearGradient> and <radialGradient> can be converted. ${FLAT_COLOUR[0]!.toUpperCase()}${FLAT_COLOUR.slice(1)}.`;
+    case 'paint-reference':
+      return `${subject} points to a gradient. ${STRICT_GRADIENT}`;
+    case 'external-url':
+      return `${subject} refers to another file or a web address, which is never imported. Remove the reference.`;
+    case 'data-url':
+      return `${subject} is a data: URL, which is never imported. Remove it.`;
+    case 'javascript-url':
+      return `${subject} is a JavaScript URL, which is never imported. Remove it.`;
+    default:
+      break;
   }
-  return `${attribute ? `The "${attribute}" attribute${where}` : 'This attribute'} refers to another resource (a url(), script or data link), which is never imported. Remove the reference.`;
+  if (attribute === 'fill' || attribute === 'stroke') {
+    return `${subject} is not a plain gradient reference (patterns, fallbacks and other resources are not supported); ${FLAT_COLOUR}.`;
+  }
+  return `${attribute ? `${subject}` : 'This attribute'} refers to another resource (a url() or @import), which is never imported. Remove the reference.`;
+}
+
+function paintUnsupported(detail: ImportDetail): string {
+  const attribute = detail.attribute ? sanitizeName(detail.attribute) : '';
+  const element = detail.element ? ` on <${sanitizeName(detail.element)}>` : '';
+  const subject = attribute ? `The "${attribute}" attribute${element} is allowed, but its value uses a colour syntax IconForge does not read`
+    : 'This colour or paint is not supported';
+  return `${subject}. Use a hex colour, a named colour, rgb()/hsl(), color(srgb …), color(srgb-linear …) or currentColor${
+    attribute === 'stop-color' ? ' (currentColor cannot be used in a gradient stop)' : ''}.`;
 }
 
 function maskOrFilter(kind: 'mask' | 'filter'): (detail: ImportDetail) => string {
@@ -92,7 +131,9 @@ const MESSAGES: Record<string, Message> = {
   'import.filter-unsupported': maskOrFilter('filter'),
   'import.namespace': namespaceUnsupported,
   'import.element-children': detail => `${detail.element ? `<${sanitizeName(detail.element)}>` : 'This shape'} cannot contain other elements. Remove its children.`,
-  'import.paint-unsupported': detail => `${detail.attribute ? `The "${sanitizeName(detail.attribute)}" colour` : 'This colour or paint'} is not supported. Use a hex colour, a named colour, rgb()/hsl() or currentColor.`,
+  'import.paint-unsupported': paintUnsupported,
+  'import.gradient-reference-invalid': 'A gradient\'s href must point at another <linearGradient> or <radialGradient> in the same file, without a loop.',
+  'import.gradient-stop-limit': 'A gradient has too many colour stops (limit 256).',
   'import.invalid-root': 'The file must have an <svg> root element.',
   'import.multiple-roots': 'The file must have exactly one <svg> root element.',
   'import.xml-invalid': 'The file is not well-formed XML. Check for unclosed tags or stray characters.',
@@ -190,3 +231,5 @@ export function importFailure(error: unknown): unknown {
   if (message === undefined || !(error instanceof Error)) return error;
   return Object.assign(new Error(message), { code: error.message });
 }
+
+export { conversionDiagnostics, type ImportConversion, type ImportConversionCode } from './conversions.js';

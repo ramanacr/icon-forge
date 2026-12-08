@@ -21,7 +21,8 @@ function readExported(source: string): SvgElement {
   const limits = resolveImportLimits();
   const root = readSvgXml(source.replace(NON_GEOMETRIC, ''), limits);
   stripAccessibilityAttributes(root);
-  return validateSvgAst(root, limits);
+  // Compiler output never carries gradients or render-neutral attributes: the self-check is strict.
+  return validateSvgAst(root, limits, { strict: true });
 }
 
 /** Validate a whole exported document (for example a sprite sheet) without building a scene. */

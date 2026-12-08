@@ -3,6 +3,7 @@ import type { IconV1, ProvenanceRecordV1 } from '@iconforge/project-model';
 import { parseSvgAst } from './safe-ast.js';
 import type { SvgElement } from './xml-reader.js';
 import { canonicalizeSvgAst, type CanonicalSvgImport } from './canonicalize.js';
+import { lossyConversionCodes, withConversionNotes } from './conversions.js';
 import type { CanvasFit } from './fit-canvas.js';
 
 export interface NodeSvgImport extends CanonicalSvgImport { provenance: ProvenanceRecordV1; originalSvg: Uint8Array }
@@ -25,21 +26,26 @@ export function referencesClip(node: SvgElement): boolean {
   return (node.attributes['clip-path'] ?? 'none').trim() !== 'none' || node.children.some(referencesClip);
 }
 
-export interface NodeImportOptions { iconId: string; provenanceId: string; name: string; nextNodeId?: () => string; fit?: CanvasFit }
+export interface NodeImportOptions { iconId: string; provenanceId: string; name: string; nextNodeId?: () => string; fit?: CanvasFit;
+  /** Reject gradients and render-neutral attributes instead of converting them (ADR-028 strict mode). */
+  strict?: boolean }
 
-function finish(originalSvg: Uint8Array, canonical: CanonicalSvgImport, options: NodeImportOptions): NodeSvgImport {
+function finish(originalSvg: Uint8Array, converted: CanonicalSvgImport, options: NodeImportOptions): NodeSvgImport {
+  const canonical = withConversionNotes(converted);
   const icon: IconV1 = canonical.icon;
+  const conversions = lossyConversionCodes(canonical.conversions);
   return { ...canonical, icon, originalSvg: new Uint8Array(originalSvg), provenance: { id: options.provenanceId,
-    originalSha256: createHash('sha256').update(originalSvg).digest('hex'), license: 'UNKNOWN', modified: false } };
+    originalSha256: createHash('sha256').update(originalSvg).digest('hex'), license: 'UNKNOWN', modified: false,
+    ...(conversions.length ? { conversions } : {}) } };
 }
 
-function parseSource(originalSvg: Uint8Array): ReturnType<typeof parseSvgAst> {
+function parseSource(originalSvg: Uint8Array, strict = false): ReturnType<typeof parseSvgAst> {
   if (!(originalSvg instanceof Uint8Array)) throw new TypeError('import.source-invalid');
   if (originalSvg.length > 2 * 1024 * 1024) throw new TypeError('import.source-limit');
   let source: string;
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(originalSvg); }
   catch { throw new TypeError('import.source-invalid'); }
-  return parseSvgAst(source);
+  return parseSvgAst(source, {}, { strict });
 }
 
 /**
@@ -48,15 +54,17 @@ function parseSource(originalSvg: Uint8Array): ReturnType<typeof parseSvgAst> {
  * `PaperGeometryEngine` the worker lazily loads is loaded here only when the SVG references a clip.
  */
 export async function prepareSvgImport(originalSvg: Uint8Array, options: NodeImportOptions): Promise<NodeSvgImport> {
-  const ast = parseSource(originalSvg);
+  const { strict, ...rest } = options;
+  const ast = parseSource(originalSvg, strict);
   const geometry = referencesClip(ast) ? new (await import('@iconforge/geometry-paper')).PaperGeometryEngine() : undefined;
-  return finish(originalSvg, canonicalizeSvgAst(ast, { ...options, nextNodeId: options.nextNodeId ?? uuidV7, geometry }), options);
+  return finish(originalSvg, canonicalizeSvgAst(ast, { ...rest, nextNodeId: options.nextNodeId ?? uuidV7, geometry }), options);
 }
 
 /** Synchronous variant without a Boolean engine: a `clipPath` reference is rejected with `import.clip-unsupported`. */
 export function prepareSvgImportSync(originalSvg: Uint8Array, options: NodeImportOptions): NodeSvgImport {
-  const ast = parseSource(originalSvg);
-  return finish(originalSvg, canonicalizeSvgAst(ast, { ...options, nextNodeId: options.nextNodeId ?? uuidV7 }), options);
+  const { strict, ...rest } = options;
+  const ast = parseSource(originalSvg, strict);
+  return finish(originalSvg, canonicalizeSvgAst(ast, { ...rest, nextNodeId: options.nextNodeId ?? uuidV7 }), options);
 }
 
 export { uuidV7 };

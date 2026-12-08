@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" pointer-events="none">
+  <linearGradient id="edge" gradientTransform="rotate(45)"><stop offset="0" stop-color="black"/><stop offset="1" stop-color="#ff0000"/></linearGradient>
+  <rect x="4" y="4" width="16" height="16" fill="none" stroke="url('#edge')" stroke-width="2" cursor="pointer"/>
+  <path d="M8 10 L16 14" stroke="url(#edge)" stroke-width="2" style="pointer-events: stroke"/>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">
+  <linearGradient id="base">
+    <stop offset="10%" stop-color="#1e88e5"/>
+    <stop offset="60%" style="stop-color: rgb(255 193 7); stop-opacity: 0.8"/>
+    <stop offset="100%" stop-color="color(srgb 0.2 0.6 0.4)"/>
+  </linearGradient>
+  <radialGradient id="glow" xlink:href="#base" cx="12" cy="12" r="10" gradientUnits="userSpaceOnUse" spreadMethod="pad"/>
+  <g fill="url(#glow)">
+    <circle cx="12" cy="12" r="9"/>
+    <rect x="2" y="2" width="5" height="5" rx="1"/>
+  </g>
+</svg>

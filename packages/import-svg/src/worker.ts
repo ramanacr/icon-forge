@@ -3,6 +3,7 @@ import { canonicalizeSvgAst } from './canonicalize.js';
 import type { ImportLimits, SvgElement } from './xml-reader.js';
 import { ImportError } from './errors.js';
 import type { CanvasFit } from './fit-canvas.js';
+import { lossyConversionCodes, withConversionNotes } from './conversions.js';
 
 function uuidV7(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -37,7 +38,7 @@ function canvasFit(value: unknown): CanvasFit | undefined {
 const MAX_EDITOR_SOURCE = 256 * 1024;
 
 self.addEventListener('message', async (event: MessageEvent<{ kind?: string; source?: unknown;
-  limits?: Partial<ImportLimits>; bytes?: unknown; iconId?: string; provenanceId?: string; name?: string; hintIds?: unknown; fit?: unknown }>) => {
+  limits?: Partial<ImportLimits>; bytes?: unknown; iconId?: string; provenanceId?: string; name?: string; hintIds?: unknown; fit?: unknown; strict?: unknown }>) => {
   const start = performance.now();
   try {
     if (event.data?.kind === 'source') {
@@ -50,8 +51,8 @@ self.addEventListener('message', async (event: MessageEvent<{ kind?: string; sou
       const geometry = referencesClip(ast)
         ? new (await import('@iconforge/geometry-paper')).PaperGeometryEngine() : undefined;
       const known = new Set<string>(hintIds as string[]);
-      const canonical = canonicalizeSvgAst(ast, { iconId, provenanceId, name: 'source', nextNodeId: uuidV7,
-        tokenPaint: true, hintIds: known, geometry });
+      const canonical = withConversionNotes(canonicalizeSvgAst(ast, { iconId, provenanceId, name: 'source', nextNodeId: uuidV7,
+        tokenPaint: true, hintIds: known, geometry }));
       const kept: string[] = [];
       const walk = (nodes: typeof canonical.icon.nodes): void => {
         for (const node of nodes) {
@@ -70,17 +71,19 @@ self.addEventListener('message', async (event: MessageEvent<{ kind?: string; sou
         || typeof event.data.name !== 'string') throw new TypeError('import.source-invalid');
       const fit = canvasFit(event.data.fit);
       const source = new TextDecoder('utf-8', { fatal: true }).decode(event.data.bytes);
-      const ast = parseSvgAst(source);
+      const ast = parseSvgAst(source, {}, { strict: event.data.strict === true });
       // The Paper.js Boolean engine (S-02) is a lazy chunk, fetched only when the SVG references a clip path.
       const geometry = referencesClip(ast)
         ? new (await import('@iconforge/geometry-paper')).PaperGeometryEngine() : undefined;
-      const canonical = canonicalizeSvgAst(ast, { iconId: event.data.iconId,
+      const canonical = withConversionNotes(canonicalizeSvgAst(ast, { iconId: event.data.iconId,
         provenanceId: event.data.provenanceId, name: event.data.name, nextNodeId: uuidV7, geometry,
-        ...(fit ? { fit } : {}) });
+        ...(fit ? { fit } : {}) }));
       const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(event.data.bytes));
       const originalSha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+      const conversions = lossyConversionCodes(canonical.conversions);
       self.postMessage({ ok: true, result: { ...canonical, provenance: {
         id: event.data.provenanceId, originalSha256, license: 'UNKNOWN', modified: false,
+        ...(conversions.length ? { conversions } : {}),
       } } });
     } else {
       if (typeof event.data?.source !== 'string') throw new TypeError('import.source-invalid');

@@ -4,8 +4,8 @@ import { describeImportError, importFailure, importMessage } from './messages.js
 import { prepareSvgImportSync } from './node.js';
 import { parseSvgAst } from './safe-ast.js';
 
-function failure(source: string): ImportError {
-  try { parseSvgAst(source); } catch (error) { return error as ImportError; }
+function failure(source: string, strict = false): ImportError {
+  try { parseSvgAst(source, {}, { strict }); } catch (error) { return error as ImportError; }
   throw new Error('expected the import to fail');
 }
 
@@ -25,9 +25,9 @@ describe('named import errors', () => {
     expect(describeImportError(error)).not.toContain('hunter2');
   });
 
-  it.each(['linearGradient', 'radialGradient'])('gives the flat-colour hint for <%s>', name => {
+  it.each(['linearGradient', 'radialGradient'])('gives the flat-colour hint for <%s> under strict import', name => {
     const error = failure(`<svg viewBox="0 0 24 24"><defs><${name} id="g"><stop offset="0" stop-color="red"/></${name}></defs>`
-      + '<path d="M0 0 L2 2" fill="url(#g)"/></svg>');
+      + '<path d="M0 0 L2 2" fill="url(#g)"/></svg>', true);
     expect(error.message).toBe('import.element-unsupported');
     expect(error.detail.element).toBe(name);
     const text = describeImportError(error)!;
@@ -54,7 +54,7 @@ describe('named import errors', () => {
   });
 
   it('reports every unsupported item in one file, in document order, with a cap', () => {
-    const error = failure('<svg viewBox="0 0 24 24"><linearGradient id="a"/>\n<filter id="f"/><rect width="1" height="1" onclick="x()" class="a"/><radialGradient id="b"/></svg>');
+    const error = failure('<svg viewBox="0 0 24 24"><linearGradient id="a"/>\n<filter id="f"/><rect width="1" height="1" onclick="x()" class="a"/><radialGradient id="b"/></svg>', true);
     expect(error.message).toBe('import.element-unsupported');
     expect(error.detail.items?.map(item => `${item.kind}:${item.name}`)).toEqual([
       'element:linearGradient', 'element:filter', 'attribute:onclick', 'attribute:class', 'element:radialGradient']);

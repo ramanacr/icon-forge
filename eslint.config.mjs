@@ -39,7 +39,9 @@ export default [
   },
   {
     // CAI rule 6: transcendental math is forbidden in compiler-*, rules, export-* (determinism).
-    files: ['packages/compiler-*/**/*.ts', 'packages/rules/**/*.ts', 'packages/export-*/**/*.ts', 'packages/recipes/**/*.ts'],
+    files: ['packages/compiler-*/**/*.ts', 'packages/rules/**/*.ts', 'packages/export-*/**/*.ts', 'packages/recipes/**/*.ts',
+      // ADR-028: gradient flattening must give byte-identical colours in every engine.
+      'packages/import-svg/src/color.ts', 'packages/import-svg/src/gradient.ts', 'packages/import-svg/src/conversions.ts'],
     ignores: ['**/*.d.ts'],
     languageOptions: { parser, parserOptions: { ecmaVersion: 2022, sourceType: 'module' } },
     rules: {
@@ -48,6 +50,15 @@ export default [
       }))],
       // ADR-007: recipes are declarative; nothing in the evaluator may execute strings.
       'no-eval': 'error', 'no-implied-eval': 'error', 'no-new-func': 'error',
+    },
+  },
+  {
+    // ADR-028: `**` is Math.pow in disguise (not correctly rounded for non-integer exponents) in the colour transfer code.
+    files: ['packages/import-svg/src/color.ts', 'packages/import-svg/src/gradient.ts', 'packages/import-svg/src/conversions.ts'],
+    languageOptions: { parser, parserOptions: { ecmaVersion: 2022, sourceType: 'module' } },
+    rules: {
+      'no-restricted-syntax': ['error', { selector: "BinaryExpression[operator='**'], AssignmentExpression[operator='**=']",
+        message: 'Exponentiation is forbidden in the deterministic colour code (CODING_AGENT_INSTRUCTIONS rule 6).' }],
     },
   },
 ];

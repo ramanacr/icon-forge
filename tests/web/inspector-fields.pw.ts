@@ -48,7 +48,9 @@ test('empty number fields keep their validation messages', async ({ page }) => {
 test('the keyboard steps and commits a number field, and every field is reachable by label', async ({ page }) => {
   await withShape(page);
   const width = page.getByRole('spinbutton', { name: 'Stroke width', exact: true });
+  await expect(width).toBeEnabled();
   await width.focus();
+  await expect(width).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(width).toHaveValue('1.751');
   await width.fill('2.5');

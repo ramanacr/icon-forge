@@ -4,6 +4,12 @@ import type { IconV1, ProjectV1 } from '@iconforge/project-model';
 import { MAX_INSTRUCTION_CHARS, MAX_PROPOSAL_BYTES, ProposalError, RecipeError, assertRecipe, evaluateRecipe, proposalRequest, reviewProposal,
   type IconRecipeV1, type ProposalProvider, type ProposalReview } from '@iconforge/recipes';
 import type { PanelHost } from './component-panels.js';
+import { StarButton } from '@star-ng/ui/button';
+import { StarCheckbox } from '@star-ng/ui/checkbox';
+import { StarIconTemplate } from '@star-ng/ui/core';
+import { StarField, StarInput } from '@star-ng/ui/field';
+import { IconForgeIcon } from './icons.generated.js';
+import { LazyIcon } from './icons-lazy.generated.js';
 import { FocusReturn } from './focus-return.js';
 import { uuidV7, type RecipeConfirmation, type RecipeSpec } from './workspace.js';
 
@@ -47,14 +53,16 @@ const literal = (value: unknown): value is number => typeof value === 'number';
  */
 @Component({
   selector: 'iconforge-recipe-panel',
+  imports: [StarButton, StarCheckbox, StarIconTemplate, StarField, StarInput, IconForgeIcon, LazyIcon],
   template: `
     <section class="recipe-panel" aria-label="Recipe editor" data-recipe-panel>
       @if (!project()) { <p class="hint">Open a project to use recipes.</p> } @else {
         <p class="hint" id="recipe-intro">A recipe describes an icon with named parameters. Changing a parameter regenerates only the geometry that uses it.
           {{ hasRecipe() ? 'This icon was made from a recipe.' : 'This icon is plain geometry; a recipe creates a separate icon.' }}</p>
-        <label for="recipe-source">Recipe (JSON)</label>
-        <textarea id="recipe-source" class="recipe-source" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off"
-          [value]="text()" [attr.aria-invalid]="problem() !== ''" aria-describedby="recipe-status recipe-intro" (input)="onText($event)"></textarea>
+        <star-field label="Recipe (JSON)" for="recipe-source">
+          <textarea id="recipe-source" starInput class="recipe-source" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off"
+            [value]="text()" [invalid]="problem() !== ''" [touched]="true" ariaDescribedBy="recipe-status recipe-intro" (input)="onText($event)"></textarea>
+        </star-field>
         <div id="recipe-status" role="status" aria-live="polite">
           @if (problem(); as message) { <p class="hint recipe-problem">{{ message }}</p> } @else { <p class="hint">The recipe is valid.</p> }
         </div>
@@ -63,12 +71,13 @@ const literal = (value: unknown): value is number => typeof value === 'number';
             <legend>Parameters</legend>
             @for (row of rows(); track row.name) {
               @if (row.kind === 'boolean') {
-                <label class="check"><input type="checkbox" [checked]="row.value === true" [attr.data-param]="row.name"
-                  (change)="setParameter(row.name, $any($event.target).checked)"> {{ row.name }}</label>
+                <star-checkbox size="sm" [pt]="{ input: { attrs: { 'data-param': row.name } } }" [checked]="row.value === true"
+                  (change)="setParameter(row.name, $any($event.target).checked)">{{ row.name }}</star-checkbox>
               } @else {
-                <label>{{ row.name }}
-                  <input type="number" step="any" [attr.min]="row.min ?? null" [attr.max]="row.max ?? null" [value]="row.value" [attr.data-param]="row.name"
-                    (change)="setParameter(row.name, $any($event.target).valueAsNumber)"></label>
+                <star-field [label]="row.name">
+                  <input starInput size="sm" type="number" step="any" [attr.min]="row.min ?? null" [attr.max]="row.max ?? null" [value]="row.value" [attr.data-param]="row.name"
+                    (change)="setParameter(row.name, $any($event.target).valueAsNumber)">
+                </star-field>
               }
             }
           </fieldset>
@@ -79,11 +88,11 @@ const literal = (value: unknown): value is number => typeof value === 'number';
           }
         </div>
         <div class="panel-row">
-          <button type="button" (click)="update()" [disabled]="!editable() || !valid() || !hasRecipe() || !changed()"
-            [attr.aria-describedby]="hasRecipe() ? null : 'recipe-update-reason'">Update this icon</button>
-          <label>New icon name <input #newName type="text" maxlength="64" autocomplete="off" value="recipe-icon"></label>
-          <button type="button" (click)="create(newName.value)" [disabled]="!editable() || !valid()">Create icon from recipe</button>
-          <button type="button" (click)="reset()" [disabled]="!dirty()">Revert edits</button>
+          <star-button variant="primary" (pressed)="update()" [disabled]="!editable() || !valid() || !hasRecipe() || !changed()"
+            [pt]="{ nativeButton: { attrs: { 'aria-describedby': hasRecipe() ? null : 'recipe-update-reason' } } }"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Update this icon</star-button>
+          <star-field label="New icon name"><input starInput size="sm" #newName type="text" maxlength="64" autocomplete="off" value="recipe-icon"></star-field>
+          <star-button variant="secondary" (pressed)="create(newName.value)" [disabled]="!editable() || !valid()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Create icon from recipe</star-button>
+          <star-button variant="secondary" (pressed)="reset()" [disabled]="!dirty()"><ng-template starIcon="icon"><if-icon name="arrow-counter-clockwise" /></ng-template>Revert edits</star-button>
         </div>
         @if (!hasRecipe()) { <p class="hint" id="recipe-update-reason">Update is available for icons that were created from a recipe.</p> }
 
@@ -91,28 +100,31 @@ const literal = (value: unknown): value is number => typeof value === 'number';
           <legend>AI proposal</legend>
           <p class="hint" id="recipe-ai-help">Proposals are data. Paste a proposal below (a JSON recipe, or an envelope with a rationale). It is validated and
             previewed here first; nothing changes until you apply it, and applying is one undo step. Nothing is sent anywhere unless you choose a provider.</p>
-          <label for="recipe-proposal">Proposal text</label>
-          <textarea id="recipe-proposal" rows="5" spellcheck="false" autocomplete="off" aria-describedby="recipe-ai-help" [value]="proposalText()"
-            (input)="proposalText.set($any($event.target).value)"></textarea>
+          <star-field label="Proposal text" for="recipe-proposal">
+            <textarea id="recipe-proposal" starInput rows="5" spellcheck="false" autocomplete="off" ariaDescribedBy="recipe-ai-help" [value]="proposalText()"
+              (input)="proposalText.set($any($event.target).value)"></textarea>
+          </star-field>
           @if (!hasRecipe()) {
-            <label>Name if the proposal creates an icon <input type="text" maxlength="64" autocomplete="off" [value]="proposalName()"
-              (input)="proposalName.set($any($event.target).value)"></label>
+            <star-field label="Name if the proposal creates an icon"><input starInput size="sm" type="text" maxlength="64" autocomplete="off" [value]="proposalName()"
+              (input)="proposalName.set($any($event.target).value)"></star-field>
           }
           <div class="panel-row">
-            <button type="button" (click)="review($event)" [disabled]="!proposalText().trim()">Review proposal</button>
-            @if (pending()) { <button type="button" (click)="discard()">Discard proposal</button> }
+            <star-button variant="primary" (pressed)="review($event)" [disabled]="!proposalText().trim()"><ng-template starIcon="icon"><if-lazy-icon name="magnifying-glass" /></ng-template>Review proposal</star-button>
+            @if (pending()) { <star-button variant="secondary" (pressed)="discard()"><ng-template starIcon="icon"><if-icon name="x" /></ng-template>Discard proposal</star-button> }
           </div>
           @if (providers().length) {
             <fieldset class="recipe-provider">
               <legend>Ask a provider</legend>
-              <label>Provider <select #providerChoice (change)="provider.set(providerChoice.value)">
-                @for (item of providers(); track item.id) { <option [value]="item.id" [selected]="item.id === provider()">{{ item.label }}</option> }
-              </select></label>
-              <label>What should change? <input #instruction type="text" [maxLength]="instructionLimit" autocomplete="off"
-                (input)="asked.set(instruction.value)"></label>
+              <star-field label="Provider" for="recipe-provider">
+                <select id="recipe-provider" class="star-input star-input--sm" #providerChoice (change)="provider.set(providerChoice.value)">
+                  @for (item of providers(); track item.id) { <option [value]="item.id" [selected]="item.id === provider()">{{ item.label }}</option> }
+                </select>
+              </star-field>
+              <star-field label="What should change?"><input starInput size="sm" #instruction type="text" [maxLength]="instructionLimit" autocomplete="off"
+                (input)="asked.set(instruction.value)"></star-field>
               <p class="hint">This exact request is what the provider receives:</p>
               <pre class="recipe-request" tabindex="0" aria-label="Request that will be sent to the provider">{{ request() }}</pre>
-              <button type="button" (click)="ask()" [disabled]="asking() || !asked().trim()">{{ asking() ? 'Waiting for the provider…' : 'Send request' }}</button>
+              <star-button variant="primary" (pressed)="ask()" [disabled]="asking() || !asked().trim()"><ng-template starIcon="icon"><if-lazy-icon name="paper-plane-tilt" /></ng-template>{{ asking() ? 'Waiting for the provider…' : 'Send request' }}</star-button>
             </fieldset>
           } @else {
             <p class="hint">No AI provider is configured. IconForge sends nothing to any service by default.</p>
@@ -131,7 +143,7 @@ const literal = (value: unknown): value is number => typeof value === 'number';
               <p class="hint">{{ geometrySummary(item) }}</p>
               <p class="hint">{{ item.spec.target.kind === 'update' ? 'Applying updates this icon.' : 'Applying creates a new icon named ' + createdName(item) + '.' }}</p>
               <div class="panel-row">
-                <button type="button" (click)="apply(item)" [disabled]="!editable() || !item.confirmation">Apply proposal</button>
+                <star-button variant="primary" (pressed)="apply(item)" [disabled]="!editable() || !item.confirmation"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply proposal</star-button>
               </div>
             </section>
           }

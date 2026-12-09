@@ -27,8 +27,12 @@ import { IconForgeIcon } from './icons.generated.js';
 import { StarField, StarInput } from '@star-ng/ui/field';
 import { StarInputNumber } from '@star-ng/ui/input-number';
 import { IfTooltip } from './tooltip.js';
+import { ExpertTools } from './expert-tools.js';
 import { setThemePreference, storedThemePreference, type ThemePreference } from './theme.js';
 import type { IconName } from './icons.generated.js';
+
+interface ToolButton { label: () => string; icon: IconName; run: () => void; off: () => boolean; keys?: string;
+  pt: { nativeButton: { attrs: Record<string, string> } } | null }
 
 @Component({
   selector: 'iconforge-root',
@@ -56,11 +60,11 @@ import type { IconName } from './icons.generated.js';
           <star-button variant="secondary" (pressed)="runRecover()" [disabled]="busy() || readOnly() || previewOnly()"><ng-template starIcon="icon"><if-icon name="arrow-counter-clockwise" /></ng-template>{{ checkpointRecovery() ? 'Recover as copy' : 'Recover valid edits' }}</star-button>
           <star-button variant="secondary" (pressed)="runDownloadRecoveryData()" [disabled]="busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download recovery data</star-button>
         }
-        <label class="grid-preset">Grid preset
-          <select #gridPreset [disabled]="busy() || previewOnly()">
+        <star-field class="grid-preset" label="Grid preset" for="grid-preset">
+          <select id="grid-preset" class="star-input star-input--sm" #gridPreset [disabled]="busy() || previewOnly()">
             <option value="16">16 × 16</option><option value="24" selected>24 × 24</option><option value="32">32 × 32</option>
           </select>
-        </label>
+        </star-field>
         <star-button variant="secondary" (pressed)="runCreate(gridPreset.value)" [disabled]="busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Create project</star-button>
         <label class="open-file">Open project file
           <input #openProjectInput type="file" accept=".iconproj,application/zip" (click)="onOpenProjectClick($event)" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
@@ -228,38 +232,32 @@ import type { IconName } from './icons.generated.js';
         </aside>
         <section class="studio" aria-label="Icon editor">
           <div class="toolbar">
-            <button type="button" (click)="toggleOverview()" [disabled]="!hasProject()">{{ showOverview() ? 'Return to editor' : 'Set overview' }}</button>
+            <star-button variant="secondary" (pressed)="toggleOverview()" [disabled]="!hasProject()"><ng-template starIcon="icon">@if (showOverview()) { <if-icon name="pencil-simple" /> } @else { <if-icon name="stack" /> }</ng-template>{{ showOverview() ? 'Return to editor' : 'Set overview' }}</star-button>
             @if (!showOverview()) {
-            <button type="button" (click)="runAddRectangle()" [disabled]="!canEdit() || !hasIcon()">Add rectangle</button>
-            <button type="button" (click)="runAddRoundedRectangle()" [disabled]="!canEdit() || !hasIcon()">Add rounded rectangle</button>
-            <button type="button" (click)="runAddEllipse()" [disabled]="!canEdit() || !hasIcon()">Add ellipse</button>
-            <button type="button" (click)="runAddRectangle(true)" [disabled]="!canEdit() || !hasIcon()">Add outlined rectangle</button>
-            <button type="button" (click)="runAddEllipse(true)" [disabled]="!canEdit() || !hasIcon()">Add outlined ellipse</button>
-            <button type="button" (click)="runAddLine()" [disabled]="!canEdit() || !hasIcon()">Add line</button>
-            <button type="button" (click)="runAddPolygon()" [disabled]="!canEdit() || !hasIcon()">Add polygon</button>
-            <button type="button" (click)="runAddPolyline()" [disabled]="!canEdit() || !hasIcon()">Add polyline</button>
-            @if (expert()) {
-              <button type="button" (click)="runAddPath()" [disabled]="!canEdit() || !hasIcon()">Add path</button>
-              @for (op of booleanOps; track op[0]) {
-                <button type="button" (click)="runBoolean(op[0])" [disabled]="!canEdit() || !!booleanReason()" aria-describedby="expert-op-reason">{{ op[1] }}</button>
+              @for (group of toolGroups(); track group.label) {
+                <div class="tool-group" role="group" [attr.aria-label]="group.label">
+                  @for (tool of group.tools; track tool.label) {
+                    <star-button variant="secondary" iconOnly [ariaLabel]="tool.label()" [ifTooltip]="tool.label()" [ifTooltipKeys]="tool.keys ?? ''" [pt]="tool.pt"
+                      (pressed)="tool.run()" [disabled]="tool.off()"><ng-template starIcon="icon"><if-icon [name]="tool.icon" /></ng-template></star-button>
+                  }
+                </div>
+                @if ($first && expert()) {
+                  @defer (on immediate) {
+                    <iconforge-expert-tools [canEdit]="canEdit()" [hasIcon]="hasIcon()" [booleanReason]="booleanReason()" [outlineReason]="outlineReason()"
+                      [reason]="canEdit() && selected() && booleanReason() && outlineReason() ? booleanReason()! : ''"
+                      (addPath)="runAddPath()" (boolean)="runBoolean($event)" (outline)="runOutline()" />
+                  }
+                }
               }
-              <button type="button" (click)="runOutline()" [disabled]="!canEdit() || !!outlineReason()" aria-describedby="expert-op-reason">Outline stroke</button>
-              <span id="expert-op-reason" class="hint" role="status">{{ canEdit() && selected() && booleanReason() && outlineReason() ? booleanReason() : '' }}</span>
-            }
-            <button type="button" (click)="runMoveRight()" [disabled]="!canEdit() || !selected()">Move right</button>
-            <button type="button" (click)="runUndo()" [disabled]="!canEdit()">Undo</button>
-            <button type="button" (click)="runRedo()" [disabled]="!canEdit()">Redo</button>
-            <button type="button" (click)="runGroup()" [disabled]="!canEdit() || !canGroup()">Group selection</button>
-            <button type="button" (click)="runUngroup()" [disabled]="!canEdit() || !canUngroup()">Ungroup selection</button>
-            <button type="button" (click)="runDeleteSelection()" [disabled]="!canEdit() || !selected()">Delete selection</button>
-            <button type="button" (click)="toggleGrid()" [disabled]="!hasIcon()">{{ showGrid() ? 'Hide grid' : 'Show grid' }}</button>
             }
           </div>
           <section class="set-overview" aria-label="Set overview" [hidden]="!showOverview()">
             <div class="overview-heading">
               <h2>Set overview</h2>
-              <label>Find icons <input type="search" [value]="overviewQuery()" (input)="setOverviewQuery($event)"></label>
-              <button type="button" (click)="runMakeConsistent()" [disabled]="!canEdit() || !hasIcon()">Make consistent{{ selectedIconCount() ? ' (' + selectedIconCount() + ' selected)' : '' }}</button>
+              <star-field label="Find icons">
+                <input starInput size="sm" type="search" [value]="overviewQuery()" (input)="setOverviewQuery($event)">
+              </star-field>
+              <star-button variant="secondary" (pressed)="runMakeConsistent()" [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="sliders-horizontal" /></ng-template>Make consistent{{ selectedIconCount() ? ' (' + selectedIconCount() + ' selected)' : '' }}</star-button>
             </div>
             <p class="overview-count" role="status">{{ overviewSummary() }}</p>
             <div #overviewViewport class="overview-viewport" tabindex="0" role="group" aria-label="Icon grid"
@@ -584,12 +582,13 @@ import type { IconName } from './icons.generated.js';
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <ng-container #paletteHost />
     </main>`,
-  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon, StarField, StarInput, StarInputNumber, IfTooltip],
+  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon, StarField, StarInput, StarInputNumber, IfTooltip, ExpertTools],
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('canvas') canvas?: ElementRef<HTMLElement>;
   @ViewChild('expertInspectorHost', { read: ViewContainerRef }) expertInspectorHost?: ViewContainerRef;
   @ViewChild('expertDockHost', { read: ViewContainerRef }) expertDockHost?: ViewContainerRef;
+  private pendingDockTab: DockTabName | null = null;
   private expertPanels: { inspector: ComponentRef<ExpertInspector>; dock: ComponentRef<ExpertDock> } | null = null;
   private expertLoading = false;
   @ViewChild('paletteHost', { read: ViewContainerRef }) paletteHost?: ViewContainerRef;
@@ -656,7 +655,39 @@ export class App implements OnInit, OnDestroy {
   readonly confirmUpdateReload = signal(false);
   private fileReminderTimer: ReturnType<typeof setTimeout> | null = null;
   readonly canEdit = signal(false);
-  readonly booleanOps = [['union', 'Union'], ['subtract', 'Subtract'], ['intersect', 'Intersect'], ['exclude', 'Exclude']] as const;
+  /** The editing toolbar (ADR-029 R3): data, so one template renders every icon-only button. `label` is a function because the grid toggle's text follows its state. */
+  private tool(label: string | (() => string), icon: IconName, run: () => void, off: () => boolean,
+    options: { keys?: string; attrs?: Record<string, string> } = {}): ToolButton {
+    return { label: typeof label === 'string' ? () => label : label, icon, run, off, ...(options.keys ? { keys: options.keys } : {}),
+      pt: options.attrs ? { nativeButton: { attrs: options.attrs } } : null };
+  }
+  private readonly editOff = (): boolean => !this.canEdit() || !this.hasIcon();
+  readonly toolGroups = computed((): { label: string; tools: ToolButton[] }[] => {
+    const mod = this.mod;
+    const key = (...codes: string[]): Record<string, string> => ({ 'aria-keyshortcuts': codes.join(' ') });
+    const shapes = [
+      this.tool('Add rectangle', 'rectangle-fill', () => this.runAddRectangle(), this.editOff),
+      this.tool('Add rounded rectangle', 'square-fill', () => this.runAddRoundedRectangle(), this.editOff),
+      this.tool('Add ellipse', 'circle-fill', () => this.runAddEllipse(), this.editOff),
+      this.tool('Add outlined rectangle', 'rectangle', () => this.runAddRectangle(true), this.editOff),
+      this.tool('Add outlined ellipse', 'circle', () => this.runAddEllipse(true), this.editOff),
+      this.tool('Add line', 'line-segment', () => this.runAddLine(), this.editOff),
+      this.tool('Add polygon', 'hexagon', () => this.runAddPolygon(), this.editOff),
+      this.tool('Add polyline', 'line-segments', () => this.runAddPolyline(), this.editOff),
+    ];
+    const edit = [
+      this.tool('Move right', 'arrow-right', () => this.runMoveRight(), () => !this.canEdit() || !this.selected()),
+      this.tool('Undo', 'arrow-u-up-left', () => this.runUndo(), () => !this.canEdit(), { keys: `${mod}+Z`, attrs: key('Control+Z', 'Meta+Z') }),
+      this.tool('Redo', 'arrow-u-up-right', () => this.runRedo(), () => !this.canEdit(), { keys: `${mod}+Shift+Z`, attrs: key('Control+Shift+Z', 'Meta+Shift+Z') }),
+      this.tool('Group selection', 'plus-square', () => this.runGroup(), () => !this.canEdit() || !this.canGroup(), { keys: `${mod}+G`, attrs: key('Control+G', 'Meta+G') }),
+      this.tool('Ungroup selection', 'minus-square', () => this.runUngroup(), () => !this.canEdit() || !this.canUngroup(), { keys: `${mod}+Shift+G`, attrs: key('Control+Shift+G', 'Meta+Shift+G') }),
+      this.tool('Delete selection', 'trash', () => this.runDeleteSelection(), () => !this.canEdit() || !this.selected(), { keys: 'Delete' }),
+      this.tool(() => this.showGrid() ? 'Hide grid' : 'Show grid', 'grid-four', () => this.toggleGrid(), () => !this.hasIcon()),
+    ];
+    return [{ label: 'Add shapes', tools: shapes }, { label: 'Edit', tools: edit }];
+  });
+  /** The modifier key named in shortcut tooltips (the shortcut itself accepts both Ctrl and Cmd). */
+  readonly mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
   readonly booleanReason = signal<string | null>(null);
   readonly outlineReason = signal<string | null>(null);
   readonly canGroup = signal(false);
@@ -1365,7 +1396,8 @@ export class App implements OnInit, OnDestroy {
   /** Switch the Expert dock to a tab and focus it (Expert mode only). */
   showDockTab(tab: DockTabName): void {
     const dock = this.expertPanels?.dock.instance;
-    if (!dock) return;
+    if (!dock) { if (this.expert()) this.pendingDockTab = tab; return; } // the lazy panels are still loading: open the tab as soon as they exist
+    this.pendingDockTab = null;
     dock.active.set(tab);
     this.appRef.tick();
     document.getElementById(`dock-tab-${tab}`)?.focus();
@@ -1386,6 +1418,7 @@ export class App implements OnInit, OnDestroy {
       this.expertPanels?.inspector.destroy();
       this.expertPanels?.dock.destroy();
       this.expertPanels = null;
+      this.pendingDockTab = null;
       return;
     }
     if (this.expertPanels) { this.updateExpertPanels(); return; }
@@ -1412,6 +1445,7 @@ export class App implements OnInit, OnDestroy {
       dock.setInput('host', { run: (action: (workspace: BrowserWorkspace) => Promise<void>) => { void this.run(() => action(this.workspace)); } });
       this.expertPanels = { inspector, dock };
       this.updateExpertPanels();
+      if (this.pendingDockTab) this.showDockTab(this.pendingDockTab);
     }, error => { this.expertLoading = false; this.error.set(this.message(error)); });
   }
 

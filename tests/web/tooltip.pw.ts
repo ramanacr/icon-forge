@@ -17,6 +17,8 @@ async function withLayer(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Add icon' }).click();
   await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Hide Rectangle' })).toBeVisible();
+  // The click on the toolbar's (icon-only, tooltip-bearing) Add rectangle button leaves the mouse resting on it, which would open its own tooltip.
+  await page.mouse.move(2, 2);
 }
 
 test.describe('pointer and keyboard', () => {

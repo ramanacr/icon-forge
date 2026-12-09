@@ -1,4 +1,8 @@
 import { Component, computed, effect, input, output, signal } from '@angular/core';
+import { StarButton } from '@star-ng/ui/button';
+import { StarIconTemplate } from '@star-ng/ui/core';
+import { StarField, StarInput } from '@star-ng/ui/field';
+import { IconForgeIcon } from './icons.generated.js';
 import { ImportError, parseSvgSourceInWorker, type ParsedSvgSource } from '@iconforge/import-svg';
 import { serializeIconSource } from '@iconforge/export-svg';
 import type { IconV1, ProjectV1 } from '@iconforge/project-model';
@@ -17,17 +21,19 @@ const DEBOUNCE_MS = 300;
  */
 @Component({
   selector: 'iconforge-svg-editor',
+  imports: [StarButton, StarIconTemplate, StarField, StarInput, IconForgeIcon],
   template: `
     <section class="svg-editor" aria-label="SVG source editor">
       @if (unavailable(); as reason) { <p class="hint" role="status">{{ reason }}</p> }
       @else {
-        <label for="svg-source">SVG source</label>
-        <textarea id="svg-source" #box class="svg-source" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off"
-          [value]="text()" [readOnly]="!editable()" [attr.aria-invalid]="state() === 'invalid'"
-          aria-describedby="svg-source-status svg-source-help" (input)="onInput($event)"></textarea>
+        <star-field label="SVG source" for="svg-source">
+          <textarea id="svg-source" starInput #box class="svg-source" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off"
+            [value]="text()" [readOnly]="!editable()" [invalid]="state() === 'invalid'" [touched]="true"
+            ariaDescribedBy="svg-source-status svg-source-help" (input)="onInput($event)"></textarea>
+        </star-field>
         <div class="svg-actions">
-          <button type="button" (click)="applyNow()" [disabled]="!canApply()">Apply to icon</button>
-          <button type="button" (click)="reset()" [disabled]="!dirty() && !stale()">Revert to icon</button>
+          <star-button variant="primary" (pressed)="applyNow()" [disabled]="!canApply()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply to icon</star-button>
+          <star-button variant="secondary" (pressed)="reset()" [disabled]="!dirty() && !stale()"><ng-template starIcon="icon"><if-icon name="arrow-counter-clockwise" /></ng-template>Revert to icon</star-button>
         </div>
         <div id="svg-source-status" role="status" aria-live="polite">
           @switch (state()) {
@@ -40,7 +46,7 @@ const DEBOUNCE_MS = 300;
             @for (finding of findings(); track $index) {
               <li [attr.data-severity]="finding.severity">
                 @if (finding.line) {
-                  <button type="button" class="link" (click)="goTo(finding)">Line {{ finding.line }}, column {{ finding.column }}</button>:
+                  <star-button variant="ghost" size="sm" class="link" (pressed)="goTo(finding)">Line {{ finding.line }}, column {{ finding.column }}</star-button>:
                 }
                 {{ finding.text }} ({{ finding.code }})
               </li>

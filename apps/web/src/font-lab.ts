@@ -8,6 +8,13 @@ import { FONT_FORMATS, IOU_GATE, UNITS_PER_EM_CHOICES, VERIFY_SIZE, defaultTestT
   glyphReferenceSvg, hexOf, maskIou, parseCodepoint, pendingCodepoints, type FontFormat, type FontOptions, type FontRow, type IconFont } from './font-lab-model.js';
 import type { PanelHost } from './component-panels.js';
 import { FocusReturn } from './focus-return.js';
+import { StarButton } from '@star-ng/ui/button';
+import { StarCheckbox } from '@star-ng/ui/checkbox';
+import { StarIconTemplate } from '@star-ng/ui/core';
+import { StarField, StarInput } from '@star-ng/ui/field';
+import { IconForgeIcon } from './icons.generated.js';
+import { LazyIcon } from './icons-lazy.generated.js';
+import { IfTooltip } from './tooltip.js';
 
 const SEVERITY_MARK = { error: '✕', warning: '▲', info: 'ℹ' } as const;
 const SEVERITY_LABEL = { error: 'Error', warning: 'Warning', info: 'Info' } as const;
@@ -49,37 +56,39 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
  */
 @Component({
   selector: 'iconforge-font-lab',
+  imports: [StarButton, StarCheckbox, StarIconTemplate, StarField, StarInput, IconForgeIcon, LazyIcon, IfTooltip],
   template: `
     <section class="font-lab" aria-label="Font Lab" data-font-lab>
       <fieldset class="font-settings">
         <legend>Font settings</legend>
-        <label>Family name <input #family type="text" maxlength="31" autocomplete="off" [value]="options().family" [disabled]="!editable()"></label>
-        <label>Class prefix <input #prefix type="text" maxlength="32" autocomplete="off" [value]="options().cssPrefix" [disabled]="!editable()"></label>
-        <label>Units per em
-          <select #upem [disabled]="!editable()">
+        <star-field label="Family name"><input starInput size="sm" #family type="text" maxlength="31" autocomplete="off" [value]="options().family" [disabled]="!editable()"></star-field>
+        <star-field label="Class prefix"><input starInput size="sm" #prefix type="text" maxlength="32" autocomplete="off" [value]="options().cssPrefix" [disabled]="!editable()"></star-field>
+        <star-field label="Units per em" for="font-upem">
+          <select id="font-upem" class="star-input star-input--sm" #upem [disabled]="!editable()">
             @for (choice of unitsChoices; track choice) { <option [value]="choice" [selected]="options().unitsPerEm === choice">{{ choice }}</option> }
           </select>
-        </label>
-        <label>First private-use codepoint (hex) <input #pua type="text" maxlength="8" autocomplete="off" [value]="hex(options().puaStart)" [disabled]="!editable()"></label>
+        </star-field>
+        <star-field label="First private-use codepoint (hex)"><input starInput size="sm" #pua type="text" maxlength="8" autocomplete="off" [value]="hex(options().puaStart)" [disabled]="!editable()"></star-field>
         <fieldset class="inline-choices">
           <legend>Flavours</legend>
           @for (format of formatChoices; track format) {
-            <label class="check"><input type="checkbox" [attr.data-format]="format" [checked]="options().formats.includes(format)" [disabled]="!editable()"> {{ format.toUpperCase() }}</label>
+            <star-checkbox size="sm" [pt]="{ input: { attrs: { 'data-format': format } } }" [checked]="options().formats.includes(format)" [disabled]="!editable()">{{ format.toUpperCase() }}</star-checkbox>
           }
         </fieldset>
-        <label class="check"><input #ligatures type="checkbox" [checked]="options().ligatures" [disabled]="!editable()"> Ligatures (type the icon name to get the icon)</label>
-        <label class="check"><input #merge type="checkbox" [checked]="options().mergeLayers === true" [disabled]="!editable()"> Merge duotone and translucent layers into one solid glyph</label>
+        <star-checkbox size="sm" #ligatures [checked]="options().ligatures" [disabled]="!editable()">Ligatures (type the icon name to get the icon)</star-checkbox>
+        <star-checkbox size="sm" #merge [checked]="options().mergeLayers === true" [disabled]="!editable()">Merge duotone and translucent layers into one solid glyph</star-checkbox>
         <div class="panel-row">
-          <button type="button" data-save-font (click)="saveSettings(family.value, prefix.value, upem.value, pua.value, ligatures.checked, merge.checked, $any($event.target).closest('fieldset'))"
-            [disabled]="!editable()">Save font settings</button>
+          <star-button variant="primary" [pt]="{ nativeButton: { attrs: { 'data-save-font': '' } } }"
+            (pressed)="saveSettings(family.value, prefix.value, upem.value, pua.value, ligatures.checked(), merge.checked(), $any($event.target).closest('fieldset'))"
+            [disabled]="!editable()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Save font settings</star-button>
         </div>
       </fieldset>
       @if (message()) { <p class="export-error" role="alert">{{ message() }}</p> }
 
       <h3>Glyphs</h3>
       <div class="panel-row">
-        <label>Search glyphs <input type="search" autocomplete="off" [value]="search()" (input)="search.set($any($event.target).value)"></label>
-        <button type="button" data-assign (click)="assign()" [disabled]="!editable() || !pendingCount()">Assign codepoints (<span>{{ pendingCount() }}</span>)</button>
+        <star-field label="Search glyphs"><input starInput size="sm" type="search" autocomplete="off" [value]="search()" (input)="search.set($any($event.target).value)"></star-field>
+        <star-button variant="secondary" [pt]="{ nativeButton: { attrs: { 'data-assign': '' } } }" (pressed)="assign()" [disabled]="!editable() || !pendingCount()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Assign codepoints (<span>{{ pendingCount() }}</span>)</star-button>
       </div>
       <p class="hint">Codepoints are assigned once, saved with the icon and never renumbered when icons are added. Variants get a fixed codepoint at build time only (the project format stores font metadata per icon).</p>
       <div class="font-table-wrap" tabindex="0" role="region" aria-label="Glyph table">
@@ -90,19 +99,19 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
             @for (row of visibleRows(); track row.iconId) {
               <tr [attr.data-row]="row.name" [attr.data-conflict]="conflicts().has(row.iconId) ? 'true' : null">
                 <th scope="row">{{ row.name }}@if (row.variants) { <span class="hint"> (+{{ row.variants }} {{ row.variants === 1 ? 'variant' : 'variants' }})</span> }</th>
-                <td><input #gname type="text" maxlength="63" [attr.aria-label]="'Glyph name for ' + row.name" [value]="row.glyphName" [disabled]="!editable()"></td>
-                <td><input #cp type="text" maxlength="8" placeholder="auto" [attr.aria-label]="'Codepoint for ' + row.name" [value]="row.persisted && row.codepoint !== null ? hex(row.codepoint) : ''" [disabled]="!editable()"></td>
-                <td><input #lig type="text" maxlength="64" [attr.aria-label]="'Ligature for ' + row.name" [value]="row.ligature" [disabled]="!editable() || !options().ligatures"></td>
-                <td><input #adv type="number" step="1" min="1" [attr.aria-label]="'Advance width for ' + row.name" [value]="row.advance ?? ''" placeholder="auto" [disabled]="!editable()"></td>
-                <td><input #lsb type="number" step="1" [attr.aria-label]="'Left bearing for ' + row.name" [value]="row.lsb ?? ''" placeholder="auto" [disabled]="!editable()"></td>
+                <td><input starInput size="sm" #gname type="text" maxlength="63" [attr.aria-label]="'Glyph name for ' + row.name" [value]="row.glyphName" [disabled]="!editable()"></td>
+                <td><input starInput size="sm" #cp type="text" maxlength="8" placeholder="auto" [attr.aria-label]="'Codepoint for ' + row.name" [value]="row.persisted && row.codepoint !== null ? hex(row.codepoint) : ''" [disabled]="!editable()"></td>
+                <td><input starInput size="sm" #lig type="text" maxlength="64" [attr.aria-label]="'Ligature for ' + row.name" [value]="row.ligature" [disabled]="!editable() || !options().ligatures"></td>
+                <td><input starInput size="sm" #adv type="number" step="1" min="1" [attr.aria-label]="'Advance width for ' + row.name" [value]="row.advance ?? ''" placeholder="auto" [disabled]="!editable()"></td>
+                <td><input starInput size="sm" #lsb type="number" step="1" [attr.aria-label]="'Left bearing for ' + row.name" [value]="row.lsb ?? ''" placeholder="auto" [disabled]="!editable()"></td>
                 <td class="font-status">
                   @if (conflicts().has(row.iconId)) { <span><span aria-hidden="true">✕</span> Conflict</span> }
                   @else if (row.persisted) { <span>Saved U+{{ hex(row.codepoint!) }}</span> }
                   @else if (row.codepoint !== null) { <span>Auto U+{{ hex(row.codepoint) }} (not saved)</span> }
                   @else { <span>No free codepoint</span> }
                 </td>
-                <td><button type="button" [attr.aria-label]="'Save glyph mapping for ' + row.name" [disabled]="!editable()"
-                  (click)="saveRow(row, gname.value, cp.value, lig.value, adv.value, lsb.value)">Save</button></td>
+                <td><star-button variant="secondary" size="sm" iconOnly [ariaLabel]="'Save glyph mapping for ' + row.name" [ifTooltip]="'Save glyph mapping for ' + row.name" [disabled]="!editable()"
+                  (pressed)="saveRow(row, gname.value, cp.value, lig.value, adv.value, lsb.value)"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template></star-button></td>
               </tr>
             } @empty { <tr><td colspan="8">No icons match.</td></tr> }
           </tbody>
@@ -125,8 +134,8 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
 
       <h3>Preview and verification</h3>
       <div class="panel-row">
-        <button type="button" data-build-preview (click)="buildPreview($event)" [disabled]="building() || !project()?.icons?.length"><span [hidden]="building()">Build preview font</span><span hidden [hidden]="!building()">Building…</span></button>
-        <button type="button" data-verify (click)="verify($event)" [disabled]="!preview() || verifying()"><span [hidden]="verifying()">Run verification</span><span hidden [hidden]="!verifying()">Verifying…</span></button>
+        <star-button variant="primary" [pt]="{ nativeButton: { attrs: { 'data-build-preview': '' } } }" (pressed)="buildPreview($event)" [disabled]="building() || !project()?.icons?.length"><ng-template starIcon="icon"><if-lazy-icon name="package" /></ng-template><span [hidden]="building()">Build preview font</span><span hidden [hidden]="!building()">Building…</span></star-button>
+        <star-button variant="secondary" [pt]="{ nativeButton: { attrs: { 'data-verify': '' } } }" (pressed)="verify($event)" [disabled]="!preview() || verifying()"><ng-template starIcon="icon"><if-lazy-icon name="check-circle" /></ng-template><span [hidden]="verifying()">Run verification</span><span hidden [hidden]="!verifying()">Verifying…</span></star-button>
       </div>
       <p class="hint" role="status" aria-live="polite" data-font-status>{{ status() }}</p>
       @if (preview(); as built) {
@@ -143,9 +152,9 @@ async function loadImage(url: string): Promise<HTMLImageElement> {
           }
         </ul>
         <p class="hint">Source icon (left) and the outlined glyph the font contains (right). {{ built.format.toUpperCase() }}, {{ size(built.bytes) }}.</p>
-        <label>Test text (codepoints and ligature names)
-          <textarea #test rows="2" data-test-text [value]="testText() ?? defaultText()" (input)="testText.set(test.value)"></textarea>
-        </label>
+        <star-field label="Test text (codepoints and ligature names)" for="font-test-text">
+          <textarea id="font-test-text" starInput #test rows="2" data-test-text [value]="testText() ?? defaultText()" (input)="testText.set(test.value)"></textarea>
+        </star-field>
         <div class="font-test-output" role="group" data-test-output aria-label="Test text rendered in the built font" [style.fontFamily]="quoted(built.family)">{{ testText() ?? defaultText() }}</div>
         @for (item of built.info; track item.code + item.path + (item.nodeId ?? '')) {
           <p class="hint" data-build-info><code>{{ item.code }}</code> {{ item.path }}: {{ item.message }}</p>

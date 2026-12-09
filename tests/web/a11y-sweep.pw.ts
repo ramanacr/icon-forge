@@ -96,6 +96,11 @@ for (const scheme of ['light', 'dark'] as const) {
       await scan(page, 'expert mode, inspector and dock', found, states);
       for (const tab of ['SVG', 'Paths', 'Components', 'Variants', 'Font', 'Preview', 'Validation', 'Recipe']) {
         await page.getByRole('tab', { name: tab, exact: true }).click();
+        // A deferred panel is created in one pass and its bindings (star-field labels among them) are filled in the next one, a frame later:
+        // wait until the panel has loaded and every form control in it has its label. A control that never gets one still times out here.
+        await expect(page.getByRole('tabpanel')).not.toContainText(/^Loading/);
+        await page.waitForFunction(() => [...document.querySelectorAll('#dock-panel input, #dock-panel select, #dock-panel textarea')]
+          .every(control => (control as HTMLInputElement).labels?.length || control.hasAttribute('aria-label') || control.hasAttribute('aria-labelledby')));
         await scan(page, `expert dock, ${tab} tab`, found, states);
       }
       await page.getByRole('switch', { name: 'Expert mode' }).click();

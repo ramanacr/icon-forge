@@ -1,5 +1,9 @@
 import { Component, computed, input, output } from '@angular/core';
 import type { RuleDiagnostic } from '@iconforge/rules';
+import { StarButton } from '@star-ng/ui/button';
+import { StarIconTemplate } from '@star-ng/ui/core';
+import { IconForgeIcon } from './icons.generated.js';
+import { LazyIcon } from './icons-lazy.generated.js';
 
 /** `dismiss`: the fix only dismisses an info note on this icon (ADR-028), so the button reads Dismiss. */
 export type DockDiagnostic = RuleDiagnostic & { fixable: boolean; fixReason?: string; dismiss?: true };
@@ -22,6 +26,7 @@ export function diagnosticSummary(items: readonly Pick<RuleDiagnostic, 'severity
  */
 @Component({
   selector: 'iconforge-validation-dock',
+  imports: [StarButton, StarIconTemplate, IconForgeIcon, LazyIcon],
   template: `
     <section class="validation-dock" aria-label="Validation diagnostics" data-validation-dock>
       <p class="hint" role="status" aria-live="polite">{{ items().length ? summary() : 'No current rule warnings for this icon.' }}</p>
@@ -33,11 +38,11 @@ export function diagnosticSummary(items: readonly Pick<RuleDiagnostic, 'severity
               <span class="rule-text"><code>{{ item.code }}</code> {{ item.message }}
                 <span class="remediation">{{ item.remediation }}</span></span>
               <span class="rule-actions">
-                <button type="button" [attr.aria-label]="'Select layer for ' + item.code" [disabled]="!item.nodeId"
-                  (click)="select.emit(item)">{{ item.nodeId ? 'Select layer' : 'Whole icon' }}</button>
+                <star-button variant="secondary" size="sm" [ariaLabel]="'Select layer for ' + item.code" [disabled]="!item.nodeId"
+                  (pressed)="select.emit(item)"><ng-template starIcon="icon"><if-lazy-icon name="crosshair-simple" /></ng-template>{{ item.nodeId ? 'Select layer' : 'Whole icon' }}</star-button>
                 @if (item.fixable) {
-                  <button type="button" [attr.aria-label]="(item.dismiss ? 'Dismiss ' : 'Fix ') + item.code" [disabled]="!editable()"
-                    (click)="fix.emit(item)">{{ item.dismiss ? 'Dismiss' : 'Fix' }}</button>
+                  <star-button variant="secondary" size="sm" [ariaLabel]="(item.dismiss ? 'Dismiss ' : 'Fix ') + item.code" [disabled]="!editable()"
+                    (pressed)="fix.emit(item)"><ng-template starIcon="icon">@if (item.dismiss) { <if-icon name="x" /> } @else { <if-lazy-icon name="wrench" /> }</ng-template>{{ item.dismiss ? 'Dismiss' : 'Fix' }}</star-button>
                 } @else { <span class="fix-reason hint" data-fix-reason>{{ item.fixReason ?? 'No automatic fix for this one.' }}</span> }
               </span>
             </li>

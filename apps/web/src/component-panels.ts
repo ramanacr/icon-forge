@@ -1,5 +1,12 @@
 import { Component, computed, input, signal } from '@angular/core';
 import type { ComponentV1, IconV1, ParamValueV1, ProjectV1, SceneNodeV1, VariantV1 } from '@iconforge/project-model';
+import { StarButton } from '@star-ng/ui/button';
+import { StarCheckbox } from '@star-ng/ui/checkbox';
+import { StarIconTemplate } from '@star-ng/ui/core';
+import { StarField, StarInput } from '@star-ng/ui/field';
+import { IconForgeIcon } from './icons.generated.js';
+import { LazyIcon } from './icons-lazy.generated.js';
+import { IfTooltip } from './tooltip.js';
 import type { BrowserWorkspace } from './workspace.js';
 import { FIELD_LABEL, addBinding, addParameter, bindableNodes, componentMessage, freeFields, instancesOf, overrideSummary, parseArgument,
   removeBinding, removeParameter, setParameterDefault, slugName, unboundParameters, variantLabel, type BindingField, type ComponentParameter } from './components-model.js';
@@ -8,6 +15,9 @@ import { FIELD_LABEL, addBinding, addParameter, bindableNodes, componentMessage,
 export interface PanelHost { run(action: (workspace: BrowserWorkspace) => Promise<void>): void }
 
 const STYLES = ['', 'outline', 'filled', 'duotone'] as const;
+/** The star-ng controls, icon component and tooltip the Expert dock panels share (ADR-029 R3). */
+const PANEL_CONTROLS = [StarButton, StarIconTemplate, StarField, StarInput, StarCheckbox, IconForgeIcon, LazyIcon, IfTooltip] as const;
+const VARIANT_CONTROLS = [StarButton, StarIconTemplate, StarField, StarInput, IconForgeIcon, IfTooltip] as const;
 
 /**
  * Components dock (SC §4). Every button is one journalled command: `component.add`, `component.update`,
@@ -16,33 +26,37 @@ const STYLES = ['', 'outline', 'filled', 'duotone'] as const;
  */
 @Component({
   selector: 'iconforge-components-panel',
+  imports: [PANEL_CONTROLS],
   template: `
     <section class="component-panel" aria-label="Components" data-components-panel>
       <div class="panel-row">
-        <label>New component name <input #newName type="text" maxlength="64" autocomplete="off"></label>
-        <button type="button" (click)="create(newName)" [disabled]="!editable() || !selectedCount()">Create from selection</button>
+        <star-field label="New component name">
+          <input starInput size="sm" #newName type="text" maxlength="64" autocomplete="off">
+        </star-field>
+        <star-button variant="primary" (pressed)="create(newName)" [disabled]="!editable() || !selectedCount()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Create from selection</star-button>
       </div>
       <p class="hint" id="component-create-hint">{{ selectedCount() ? 'Copies the selected layers into a new component; the icon is unchanged.' : 'Select one or more layers to create a component.' }}</p>
       @if (instanceNode(); as instance) {
         <fieldset class="instance-args">
           <legend>Selected instance of {{ nameOf(instance.componentId) }}</legend>
           @for (parameter of parametersOf(instance.componentId); track parameter.name) {
-            <label>{{ parameter.name }}
-              @if (parameter.type === 'boolean') {
-                <input type="checkbox" [attr.data-arg]="parameter.name" [checked]="argOf(instance, parameter) === true" [disabled]="!editable()">
-              } @else {
-                <input type="text" inputmode="decimal" [attr.data-arg]="parameter.name" [value]="argOf(instance, parameter)" [disabled]="!editable()">
-              }
-            </label>
+            @if (parameter.type === 'boolean') {
+              <star-checkbox size="sm" [pt]="{ input: { attrs: { 'data-arg': parameter.name } } }" [checked]="argOf(instance, parameter) === true" [disabled]="!editable()">{{ parameter.name }}</star-checkbox>
+            } @else {
+              <star-field [label]="parameter.name">
+                <input starInput size="sm" type="text" inputmode="decimal" [attr.data-arg]="parameter.name" [value]="argOf(instance, parameter)" [disabled]="!editable()">
+              </star-field>
+            }
           }
-          <button type="button" (click)="applyArguments(instance)" [disabled]="!editable() || !parametersOf(instance.componentId).length">Apply arguments</button>
+          <star-button variant="primary" (pressed)="applyArguments(instance)" [disabled]="!editable() || !parametersOf(instance.componentId).length"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply arguments</star-button>
         </fieldset>
       }
       @if (components().length) {
         <div class="component-picker" role="group" aria-label="Components in this project">
           @for (item of components(); track item.id) {
-            <button type="button" [attr.aria-pressed]="item.id === current()?.id" (click)="choose(item.id)">{{ item.name }}
-              ({{ count(item.id) }} {{ count(item.id) === 1 ? 'instance' : 'instances' }})</button>
+            <star-button size="sm" variant="secondary" [class.active]="item.id === current()?.id" [pt]="{ nativeButton: { attrs: { 'aria-pressed': item.id === current()?.id ? 'true' : 'false' } } }"
+              (pressed)="choose(item.id)">{{ item.name }}
+              ({{ count(item.id) }} {{ count(item.id) === 1 ? 'instance' : 'instances' }})</star-button>
           }
         </div>
       } @else { <p class="hint">No components yet.</p> }
@@ -50,10 +64,12 @@ const STYLES = ['', 'outline', 'filled', 'duotone'] as const;
         <fieldset class="component-edit">
           <legend>Component {{ component.name }}</legend>
           <div class="panel-row">
-            <label>Name <input #renameField type="text" maxlength="64" [value]="component.name" [disabled]="!editable()"></label>
-            <button type="button" (click)="rename(component, renameField.value)" [disabled]="!editable()">Rename</button>
-            <button type="button" (click)="remove(component)" [disabled]="!editable() || count(component.id) > 0"
-              [attr.aria-describedby]="count(component.id) ? 'component-remove-reason' : null">Remove component</button>
+            <star-field label="Name">
+              <input starInput size="sm" #renameField type="text" maxlength="64" [value]="component.name" [disabled]="!editable()">
+            </star-field>
+            <star-button variant="secondary" (pressed)="rename(component, renameField.value)" [disabled]="!editable()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Rename</star-button>
+            <star-button variant="secondary" (pressed)="remove(component)" [disabled]="!editable() || count(component.id) > 0"
+              [pt]="{ nativeButton: { attrs: { 'aria-describedby': count(component.id) ? 'component-remove-reason' : null } } }"><ng-template starIcon="icon"><if-icon name="trash" /></ng-template>Remove component</star-button>
           </div>
           @if (count(component.id)) { <p class="hint" id="component-remove-reason">Placed instances use this component; delete them to remove it.</p> }
           <h4>Parameters</h4>
@@ -63,14 +79,16 @@ const STYLES = ['', 'outline', 'filled', 'duotone'] as const;
                 <li>
                   <span class="param-name">{{ parameter.name }} ({{ parameter.type }}{{ limits(parameter) }})</span>
                   @if (parameter.type === 'boolean') {
-                    <label>Default <input type="checkbox" [checked]="parameter.default === true" [disabled]="!editable()"
-                      (change)="setDefault(component, parameter, $any($event.target).checked)"></label>
+                    <star-checkbox size="sm" [checked]="parameter.default === true" [disabled]="!editable()"
+                      (change)="setDefault(component, parameter, $any($event.target).checked)">Default</star-checkbox>
                   } @else {
-                    <label>Default <input type="text" inputmode="decimal" [value]="parameter.default" [disabled]="!editable()"
-                      (change)="setDefault(component, parameter, $any($event.target).value)"></label>
+                    <star-field label="Default">
+                      <input starInput size="sm" type="text" inputmode="decimal" [value]="parameter.default" [disabled]="!editable()"
+                        (change)="setDefault(component, parameter, $any($event.target).value)">
+                    </star-field>
                   }
-                  <button type="button" [attr.aria-label]="'Remove parameter ' + parameter.name" [disabled]="!editable()"
-                    (click)="dropParameter(component, parameter)">Remove</button>
+                  <star-button variant="secondary" size="sm" iconOnly [ariaLabel]="'Remove parameter ' + parameter.name" [ifTooltip]="'Remove parameter ' + parameter.name" [disabled]="!editable()"
+                    (pressed)="dropParameter(component, parameter)"><ng-template starIcon="icon"><if-icon name="trash" /></ng-template></star-button>
                 </li>
               }
             </ul>
@@ -78,63 +96,68 @@ const STYLES = ['', 'outline', 'filled', 'duotone'] as const;
             <ul class="binding-list">
               @for (binding of component.bindings ?? []; track binding.parameter + binding.nodeId + binding.field) {
                 <li>{{ binding.parameter }} → {{ nodeLabel(component, binding.nodeId) }} · {{ fieldLabel(binding.field) }}
-                  <button type="button" [attr.aria-label]="'Remove binding of ' + binding.parameter + ' to ' + nodeLabel(component, binding.nodeId)"
-                    [disabled]="!editable()" (click)="dropBinding(component, binding)">Remove</button></li>
+                  <star-button variant="secondary" size="sm" iconOnly [ariaLabel]="'Remove binding of ' + binding.parameter + ' to ' + nodeLabel(component, binding.nodeId)"
+                    [ifTooltip]="'Remove binding of ' + binding.parameter + ' to ' + nodeLabel(component, binding.nodeId)"
+                    [disabled]="!editable()" (pressed)="dropBinding(component, binding)"><ng-template starIcon="icon"><if-icon name="trash" /></ng-template></star-button></li>
               }
             </ul>
           } @else { <p class="hint">No parameters: every instance looks the same. Add one to vary a stroke width, a radius or visibility.</p> }
           <fieldset class="parameter-form">
             <legend>Add parameter</legend>
-            <label>Parameter name <input #paramName type="text" maxlength="32" autocomplete="off"></label>
-            <label>Type
-              <select (change)="newType.set($any($event.target).value)"><option value="number">Number</option><option value="boolean">Boolean</option></select>
-            </label>
-            <label>Target layer
-              <select #target (change)="newTarget.set(target.value)">
+            <star-field label="Parameter name">
+              <input starInput size="sm" #paramName type="text" maxlength="32" autocomplete="off">
+            </star-field>
+            <star-field label="Type" for="component-param-type">
+              <select id="component-param-type" class="star-input star-input--sm" (change)="newType.set($any($event.target).value)"><option value="number">Number</option><option value="boolean">Boolean</option></select>
+            </star-field>
+            <star-field label="Target layer" for="component-param-target">
+              <select id="component-param-target" class="star-input star-input--sm" #target (change)="newTarget.set(target.value)">
                 @for (item of targets(); track item.id) { <option [value]="item.id" [selected]="item.id === targetId()">{{ item.label }}</option> }
               </select>
-            </label>
-            <label>Target field
-              <select #field>@for (item of fields(); track item) { <option [value]="item">{{ fieldLabel(item) }}</option> }</select>
-            </label>
-            <label [hidden]="newType() !== 'number'">Default <input #def type="text" inputmode="decimal" value="1"></label>
-            <label [hidden]="newType() !== 'number'">Minimum <input #min type="text" inputmode="decimal" placeholder="none"></label>
-            <label [hidden]="newType() !== 'number'">Maximum <input #max type="text" inputmode="decimal" placeholder="none"></label>
-            <label [hidden]="newType() !== 'boolean'">Default on <input #flag type="checkbox" checked></label>
-            <button type="button" [disabled]="!editable() || !targets().length"
-              (click)="newParameter(component, paramName, field.value, newType() === 'number' ? def.value : flag.checked, min.value, max.value)">Add parameter</button>
+            </star-field>
+            <star-field label="Target field" for="component-param-field">
+              <select id="component-param-field" class="star-input star-input--sm" #field>@for (item of fields(); track item) { <option [value]="item">{{ fieldLabel(item) }}</option> }</select>
+            </star-field>
+            <star-field label="Default" [hidden]="newType() !== 'number'"><input starInput size="sm" #def type="text" inputmode="decimal" value="1"></star-field>
+            <star-field label="Minimum" [hidden]="newType() !== 'number'"><input starInput size="sm" #min type="text" inputmode="decimal" placeholder="none"></star-field>
+            <star-field label="Maximum" [hidden]="newType() !== 'number'"><input starInput size="sm" #max type="text" inputmode="decimal" placeholder="none"></star-field>
+            <star-checkbox size="sm" #flag [hidden]="newType() !== 'boolean'" [checked]="true">Default on</star-checkbox>
+            <star-button variant="primary" [disabled]="!editable() || !targets().length"
+              (pressed)="newParameter(component, paramName, field.value, newType() === 'number' ? def.value : flag.checked(), min.value, max.value)"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Add parameter</star-button>
             @if (!targets().length) { <p class="hint">No layer in this component can take a {{ newType() }} parameter yet.</p> }
           </fieldset>
           @if (component.parameters.length) {
             <fieldset class="parameter-form">
               <legend>Bind a parameter to another layer</legend>
-              <label>Parameter
-                <select #bindParam (change)="bindName.set(bindParam.value)">
+              <star-field label="Parameter" for="component-bind-param">
+                <select id="component-bind-param" class="star-input star-input--sm" #bindParam (change)="bindName.set(bindParam.value)">
                   @for (parameter of component.parameters; track parameter.name) { <option [value]="parameter.name" [selected]="parameter.name === bindingName()">{{ parameter.name }}</option> }
                 </select>
-              </label>
-              <label>Target layer
-                <select #bindTarget (change)="bindNode.set(bindTarget.value)">
+              </star-field>
+              <star-field label="Target layer" for="component-bind-target">
+                <select id="component-bind-target" class="star-input star-input--sm" #bindTarget (change)="bindNode.set(bindTarget.value)">
                   @for (item of bindTargets(); track item.id) { <option [value]="item.id" [selected]="item.id === bindingNodeId()">{{ item.label }}</option> }
                 </select>
-              </label>
-              <label>Target field
-                <select #bindField>@for (item of bindFields(); track item) { <option [value]="item">{{ fieldLabel(item) }}</option> }</select>
-              </label>
-              <button type="button" [disabled]="!editable() || !bindTargets().length"
-                (click)="bind(component, bindParam.value, bindTarget.value, bindField.value)">Bind</button>
+              </star-field>
+              <star-field label="Target field" for="component-bind-field">
+                <select id="component-bind-field" class="star-input star-input--sm" #bindField>@for (item of bindFields(); track item) { <option [value]="item">{{ fieldLabel(item) }}</option> }</select>
+              </star-field>
+              <star-button variant="secondary" [disabled]="!editable() || !bindTargets().length"
+                (pressed)="bind(component, bindParam.value, bindTarget.value, bindField.value)"><ng-template starIcon="icon"><if-lazy-icon name="link-simple" /></ng-template>Bind</star-button>
             </fieldset>
           }
           <fieldset class="parameter-form">
             <legend>Insert into {{ icon()?.name ?? 'the icon' }}</legend>
             @for (parameter of component.parameters; track parameter.name) {
-              <label>{{ parameter.name }}
-                @if (parameter.type === 'boolean') { <input type="checkbox" [attr.data-insert]="parameter.name" [checked]="parameter.default === true"> }
-                @else { <input type="text" inputmode="decimal" [attr.data-insert]="parameter.name" [value]="parameter.default"> }
-              </label>
+              @if (parameter.type === 'boolean') { <star-checkbox size="sm" [pt]="{ input: { attrs: { 'data-insert': parameter.name } } }" [checked]="parameter.default === true">{{ parameter.name }}</star-checkbox> }
+              @else {
+                <star-field [label]="parameter.name">
+                  <input starInput size="sm" type="text" inputmode="decimal" [attr.data-insert]="parameter.name" [value]="parameter.default">
+                </star-field>
+              }
             }
-            <button type="button" (click)="insert(component)" [disabled]="!editable() || !icon() || !!insertReason(component)"
-              [attr.aria-describedby]="insertReason(component) ? 'component-insert-reason' : null">Insert instance</button>
+            <star-button variant="primary" (pressed)="insert(component)" [disabled]="!editable() || !icon() || !!insertReason(component)"
+              [pt]="{ nativeButton: { attrs: { 'aria-describedby': insertReason(component) ? 'component-insert-reason' : null } } }"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Insert instance</star-button>
             @if (insertReason(component); as reason) { <p class="hint" id="component-insert-reason">{{ reason }}</p> }
           </fieldset>
         </fieldset>
@@ -300,26 +323,28 @@ export class ComponentsPanel {
  */
 @Component({
   selector: 'iconforge-variants-panel',
+  imports: [VARIANT_CONTROLS],
   template: `
     <section class="variant-panel" aria-label="Variants" data-variants-panel>
       <fieldset class="parameter-form">
         <legend>Add variant</legend>
-        <label>Name <input #name type="text" maxlength="64" autocomplete="off"></label>
-        <label>Style <select #style>@for (item of styles; track item) { <option [value]="item">{{ item || 'Any' }}</option> }</select></label>
-        <label>Size <input #size type="text" inputmode="numeric" placeholder="none"></label>
-        <label>State <input #state type="text" maxlength="32" placeholder="none"></label>
-        <button type="button" (click)="add(name, style.value, size.value, state.value)"
-          [disabled]="!editable() || !icon() || editing()">Add variant</button>
+        <star-field label="Name"><input starInput size="sm" #name type="text" maxlength="64" autocomplete="off"></star-field>
+        <star-field label="Style" for="variant-add-style"><select id="variant-add-style" class="star-input star-input--sm" #style>@for (item of styles; track item) { <option [value]="item">{{ item || 'Any' }}</option> }</select></star-field>
+        <star-field label="Size"><input starInput size="sm" #size type="text" inputmode="numeric" placeholder="none"></star-field>
+        <star-field label="State"><input starInput size="sm" #state type="text" maxlength="32" placeholder="none"></star-field>
+        <star-button variant="primary" (pressed)="add(name, style.value, size.value, state.value)"
+          [disabled]="!editable() || !icon() || editing()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Add variant</star-button>
       </fieldset>
       @if (!icon()?.variants?.length) { <p class="hint">This icon has no variants. A variant overrides layers of the base icon.</p> }
       <ul class="variant-list">
         @for (variant of icon()?.variants ?? []; track variant.id) {
           <li [attr.data-variant]="variant.name">
             <span class="variant-name">{{ label(variant) }}</span>
-            <button type="button" [attr.aria-pressed]="variant.id === editing()?.id" [attr.aria-label]="(variant.id === editing()?.id ? 'Stop editing ' : 'Edit geometry of ') + variant.name"
-              [disabled]="!writable()" (click)="toggle(variant)">{{ variant.id === editing()?.id ? 'Done editing' : 'Edit geometry' }}</button>
-            <button type="button" [attr.aria-label]="'Remove variant ' + variant.name" [disabled]="!editable() || (!!editing() && variant.id !== editing()?.id)"
-              (click)="remove(variant)">Remove</button>
+            <star-button variant="secondary" size="sm" [pt]="{ nativeButton: { attrs: { 'aria-pressed': variant.id === editing()?.id ? 'true' : 'false' } } }"
+              [ariaLabel]="(variant.id === editing()?.id ? 'Stop editing ' : 'Edit geometry of ') + variant.name"
+              [disabled]="!writable()" (pressed)="toggle(variant)"><ng-template starIcon="icon">@if (variant.id === editing()?.id) { <if-icon name="check" /> } @else { <if-icon name="pencil-simple" /> }</ng-template>{{ variant.id === editing()?.id ? 'Done editing' : 'Edit geometry' }}</star-button>
+            <star-button variant="secondary" size="sm" iconOnly [ariaLabel]="'Remove variant ' + variant.name" [ifTooltip]="'Remove variant ' + variant.name" [disabled]="!editable() || (!!editing() && variant.id !== editing()?.id)"
+              (pressed)="remove(variant)"><ng-template starIcon="icon"><if-icon name="trash" /></ng-template></star-button>
           </li>
         }
       </ul>
@@ -329,24 +354,24 @@ export class ComponentsPanel {
           <p class="hint">The canvas shows this variant. Select a layer and use the exact values in the inspector; only this variant changes.
             Path nodes and the Beginner controls are unavailable until you finish.</p>
           <div class="panel-row">
-            <label>Name <input #renameField type="text" maxlength="64" [value]="variant.name" [disabled]="!editable()"></label>
-            <label>Style <select #restyle [disabled]="!editable()">@for (item of styles; track item) { <option [value]="item" [selected]="item === (variant.dimensions.style ?? '')">{{ item || 'Any' }}</option> }</select></label>
-            <label>Size <input #resize type="text" inputmode="numeric" [value]="variant.dimensions.size ?? ''" [disabled]="!editable()"></label>
-            <label>State <input #restate type="text" maxlength="32" [value]="variant.dimensions.state ?? ''" [disabled]="!editable()"></label>
-            <button type="button" (click)="update(variant, renameField.value, restyle.value, resize.value, restate.value)" [disabled]="!editable()">Save details</button>
+            <star-field label="Name"><input starInput size="sm" #renameField type="text" maxlength="64" [value]="variant.name" [disabled]="!editable()"></star-field>
+            <star-field label="Style" for="variant-edit-style"><select id="variant-edit-style" class="star-input star-input--sm" #restyle [disabled]="!editable()">@for (item of styles; track item) { <option [value]="item" [selected]="item === (variant.dimensions.style ?? '')">{{ item || 'Any' }}</option> }</select></star-field>
+            <star-field label="Size"><input starInput size="sm" #resize type="text" inputmode="numeric" [value]="variant.dimensions.size ?? ''" [disabled]="!editable()"></star-field>
+            <star-field label="State"><input starInput size="sm" #restate type="text" maxlength="32" [value]="variant.dimensions.state ?? ''" [disabled]="!editable()"></star-field>
+            <star-button variant="primary" (pressed)="update(variant, renameField.value, restyle.value, resize.value, restate.value)" [disabled]="!editable()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Save details</star-button>
           </div>
           <h4>Overrides</h4>
           @if (overrides().length) {
             <ul class="override-list">
               @for (item of overrides(); track item.nodeId) {
                 <li>{{ item.label }}: {{ item.ops }}
-                  <button type="button" [attr.aria-label]="'Reset ' + item.label + ' to base'" [disabled]="!editable()" (click)="reset(variant, item.nodeId)">Reset to base</button></li>
+                  <star-button variant="secondary" size="sm" [ariaLabel]="'Reset ' + item.label + ' to base'" [disabled]="!editable()" (pressed)="reset(variant, item.nodeId)"><ng-template starIcon="icon"><if-icon name="arrow-counter-clockwise" /></ng-template>Reset to base</star-button></li>
               }
             </ul>
           } @else { <p class="hint">No overrides yet: this variant matches the base icon.</p> }
-          <div class="panel-row">
-            <button type="button" (click)="undo()" [disabled]="!writable()">Undo</button>
-            <button type="button" (click)="redo()" [disabled]="!writable()">Redo</button>
+          <div class="panel-row" role="group" aria-label="Variant history">
+            <star-button variant="secondary" iconOnly ariaLabel="Undo" ifTooltip="Undo" (pressed)="undo()" [disabled]="!writable()"><ng-template starIcon="icon"><if-icon name="arrow-u-up-left" /></ng-template></star-button>
+            <star-button variant="secondary" iconOnly ariaLabel="Redo" ifTooltip="Redo" (pressed)="redo()" [disabled]="!writable()"><ng-template starIcon="icon"><if-icon name="arrow-u-up-right" /></ng-template></star-button>
           </div>
         </fieldset>
       }

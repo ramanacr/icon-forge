@@ -1,0 +1,78 @@
+// Expert dock, inspector and panel styles (ADR-029 R3). They load with the lazy Expert chunk (`styleUrl` on ExpertDock, no encapsulation) instead of
+// the initial stylesheet: Beginner never downloads them, and the shell stays inside its 500 kB initial budget. The `choice` partial is the
+// checkbox and radio the dock panels use. Rules are unlayered, as in styles.css, so they still win over the `starng` layer.
+@use '@star-ng/ui/styles/controls/choice';
+
+.expert-inspector { margin-top: var(--space-4); border-top: 1px solid var(--border-subtle); padding-top: var(--space-3); }
+.expert-inspector h3 { font-size: 13px; margin: var(--space-3) 0 var(--space-1); }
+.numeric-fields { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: var(--space-2); }
+.numeric-fields star-field:has(select) { grid-column: 1 / -1; }
+.numeric-fields star-field { min-width: 0; }
+.numeric-fields .star-input, .numeric-fields .color-input { min-height: 32px; }
+.dock { border-top: 1px solid var(--border-subtle); background: var(--surface); }
+.dock-tabs { display: flex; gap: var(--space-1); padding: var(--space-1) var(--space-2); overflow-x: auto; }
+.dock-tabs [role="tab"][aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+.dock-panel { padding: var(--space-2) var(--space-3); max-height: min(320px, 45vh); overflow: auto; }
+.dock-panel:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.svg-editor { display: grid; gap: var(--space-2); }
+.svg-source { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.svg-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.svg-findings { margin: 0; padding-left: var(--space-4); font-size: 13px; }
+.svg-findings .link { display: inline-block; }
+.path-editor { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: var(--space-3); }
+.path-nodes { display: flex; flex-direction: column; gap: var(--space-1); max-height: 168px; overflow: auto; }
+.path-node { display: block; }
+.path-node .star-btn { width: 100%; justify-content: flex-start; }
+.path-node.active .star-btn { background: var(--selection-surface); border-color: var(--selection-border); }
+.path-tools { display: grid; gap: var(--space-2); align-content: start; }
+.path-part { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.path-part-label, .dock star-field label { font-size: 12px; }
+.path-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.rule-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.rule-row { display: grid; grid-template-columns: 92px 1fr auto; gap: var(--space-2); align-items: start; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); font-size: 13px; }
+.rule-row[data-severity="error"] { border-left: 4px solid var(--danger-text); }
+.rule-row[data-severity="warning"] { border-left: 4px solid var(--warning); }
+.rule-row[data-severity="info"] { border-left: 4px solid var(--accent); }
+.rule-row .severity { font-weight: 600; }
+.rule-row .remediation { display: block; color: var(--text-muted); }
+.rule-row .rule-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.component-panel, .variant-panel { display: grid; gap: var(--space-2); font-size: 13px; }
+.component-panel fieldset, .variant-panel fieldset { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-2); }
+.dock star-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.dock star-field[hidden], .dock star-checkbox[hidden] { display: none; }
+.dock select.star-input { min-height: 32px; }
+.dock .star-btn { white-space: nowrap; }
+.component-panel h4, .variant-panel h4 { margin: var(--space-1) 0 0; font-size: 13px; }
+.component-panel ul, .variant-panel ul { margin: 0; padding-left: var(--space-4); }
+.component-panel li, .variant-panel li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-1); }
+.panel-row, .component-picker, .parameter-form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
+.parameter-form legend { font-size: 12px; }
+.component-picker star-button.active .star-btn { background: var(--selection-surface); border-color: var(--selection-border); }
+.font-lab { display: grid; gap: var(--space-2); font-size: 13px; }
+.font-lab h3 { margin: var(--space-2) 0 0; font-size: 14px; }
+.font-lab fieldset { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+.font-lab .inline-choices { border: 0; padding: 0; }
+.font-table-wrap { overflow: auto; max-height: 260px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.font-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.font-table th, .font-table td { padding: 2px var(--space-2); text-align: left; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+.font-table .star-input { width: 9em; }
+.font-table input[type="number"] { width: 6em; }
+.font-table tr[data-conflict="true"] { background: var(--danger-surface); }
+.glyph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
+.glyph-cell { display: grid; gap: 2px; justify-items: center; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface); }
+.glyph-pair { display: flex; align-items: center; gap: var(--space-3); }
+.glyph-font { font-size: 48px; line-height: 1; min-width: 48px; text-align: center; color: var(--text); }
+.glyph-source { display: block; }
+.font-test-output { font-size: 32px; line-height: 1.3; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); overflow-wrap: anywhere; min-height: 1.3em; }
+.recipe-panel { display: grid; gap: var(--space-2); font-size: 13px; }
+.recipe-panel fieldset { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+.recipe-panel .recipe-ai, .recipe-panel .recipe-provider { display: grid; align-items: stretch; }
+.recipe-source, .recipe-request { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; width: 100%; box-sizing: border-box; }
+.recipe-request { margin: 0; padding: var(--space-2); max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.recipe-problem { color: var(--danger-text); }
+.recipe-shots { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.recipe-shots figure { margin: 0; display: grid; justify-items: center; gap: 2px; font-size: 12px; }
+.recipe-shots img { background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.recipe-changes { margin: 0; padding-left: var(--space-4); }
+.rule-diagnostics .fix-reason { display: block; }
+.rule-row .fix-reason { max-width: 30ch; }

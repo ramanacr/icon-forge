@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, ViewEncapsulation, computed, input, output, signal } from '@angular/core';
 import type { NodeUpdateOp, PathSegmentEditV1 } from '@iconforge/commands';
 import { quantize, type PathDataV1, type SceneNodeV1, type SegmentV1, type StrokeV1 } from '@iconforge/project-model';
 import { convertSegmentEdits, deleteNodeEdits, insertNodeEdits, movePointEdits, pathAnchors, setClosedEdits, setPointEdits,
@@ -12,6 +12,12 @@ import { RecipePanel } from './recipe-panel.js';
 import { ComponentsPanel, VariantsPanel, type PanelHost } from './component-panels.js';
 import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './expert-inspector.js';
 import { StarField, StarInput } from '@star-ng/ui/field';
+import { StarButton } from '@star-ng/ui/button';
+import { StarIconTemplate } from '@star-ng/ui/core';
+import { StarRadio, StarRadioGroup } from '@star-ng/ui/radio';
+import { IconForgeIcon } from './icons.generated.js';
+import { LazyIcon } from './icons-lazy.generated.js';
+import { IfTooltip } from './tooltip.js';
 
 /**
  * Expert mode panels. Loaded through `@defer`, so the shell stays inside its budget and Beginner never downloads them.
@@ -159,7 +165,9 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
 
 @Component({
   selector: 'iconforge-expert-dock',
-  imports: [SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel, FontLab, RecipePanel],
+  styleUrl: './expert-panels.scss',
+  encapsulation: ViewEncapsulation.None,
+  imports: [SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel, FontLab, RecipePanel, StarButton, StarIconTemplate, StarField, StarInput, StarRadio, StarRadioGroup, IconForgeIcon, LazyIcon, IfTooltip],
   template: `
     <section class="dock" aria-label="Playground dock">
       <div class="dock-tabs" role="tablist" aria-label="Playground panels" (keydown)="onKeydown($event)">
@@ -209,41 +217,52 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
               <div class="path-editor">
                 <div class="path-nodes" role="group" aria-label="Path nodes" aria-describedby="path-keys">
                   @for (view of anchors(); track view.subpath + ':' + view.anchor) {
-                    <button type="button" class="path-node" [attr.data-anchor]="view.subpath + ',' + view.anchor"
-                      [attr.aria-pressed]="isChosen(view)" (click)="choose(view)" (keydown)="onNodeKeydown(view, $event)">
+                    <star-button class="path-node" [class.active]="isChosen(view)" variant="secondary" size="sm" [attr.data-anchor]="view.subpath + ',' + view.anchor"
+                      [pt]="{ nativeButton: { attrs: { 'aria-pressed': isChosen(view) ? 'true' : 'false' } } }"
+                      (pressed)="choose(view)" (keydown)="onNodeKeydown(view, $event)">
                       {{ data.length > 1 ? 'Subpath ' + (view.subpath + 1) + ' · ' : '' }}Node {{ view.anchor + 1 }} ({{ view.at[0] }}, {{ view.at[1] }})
-                    </button>
+                    </star-button>
                   }
                 </div>
                 <div class="path-tools">
                   @if (chosen(); as ref) {
-                    <fieldset class="path-part">
-                      <legend>Edit</legend>
-                      @for (part of parts; track part) {
-                        <label><input type="radio" name="path-part" [value]="part" [checked]="ref.part === part"
-                          [disabled]="!hasPart(part)" (change)="choosePart(part)"> {{ partLabel[part] }}</label>
-                      }
-                    </fieldset>
+                    <div class="path-part">
+                      <span id="path-part-label" class="path-part-label">Edit</span>
+                      <star-radio-group ariaLabelledBy="path-part-label" name="path-part" orientation="horizontal" size="sm" [value]="ref.part" (valueChange)="onPart($event)">
+                        @for (part of parts; track part) {
+                          <star-radio [value]="part" [disabled]="!hasPart(part)">{{ partLabel[part] }}</star-radio>
+                        }
+                      </star-radio-group>
+                    </div>
                     <div class="numeric-fields">
-                      <label>{{ partLabel[ref.part] }} X <input type="text" inputmode="decimal" autocomplete="off" [value]="point()?.[0]"
-                        [disabled]="!editable()" (change)="setCoordinate(0, $event)" (keydown.enter)="setCoordinate(0, $event)"></label>
-                      <label>{{ partLabel[ref.part] }} Y <input type="text" inputmode="decimal" autocomplete="off" [value]="point()?.[1]"
-                        [disabled]="!editable()" (change)="setCoordinate(1, $event)" (keydown.enter)="setCoordinate(1, $event)"></label>
-                      <label>Segment after this node
-                        <select [disabled]="!editable() || !segmentAfter()" (change)="convert($event)">
+                      <star-field [label]="partLabel[ref.part] + ' X'">
+                        <input starInput size="sm" type="text" inputmode="decimal" autocomplete="off" [value]="point()?.[0]"
+                          [disabled]="!editable()" (change)="setCoordinate(0, $event)" (keydown.enter)="setCoordinate(0, $event)">
+                      </star-field>
+                      <star-field [label]="partLabel[ref.part] + ' Y'">
+                        <input starInput size="sm" type="text" inputmode="decimal" autocomplete="off" [value]="point()?.[1]"
+                          [disabled]="!editable()" (change)="setCoordinate(1, $event)" (keydown.enter)="setCoordinate(1, $event)">
+                      </star-field>
+                      <star-field label="Segment after this node" for="path-segment-kind">
+                        <select id="path-segment-kind" class="star-input star-input--sm" [disabled]="!editable() || !segmentAfter()" (change)="convert($event)">
                           @if (!segmentAfter()) { <option value="">None (last node)</option> }
                           @for (kind of kinds; track kind) {
                             <option [value]="kind" [selected]="segmentAfter()?.k === kind">{{ segmentLabel[kind] }}</option>
                           }
                         </select>
-                      </label>
+                      </star-field>
                     </div>
-                    <div class="path-actions">
-                      <button type="button" (click)="addNode()" [disabled]="!editable() || !segmentAfter()">Add node after</button>
-                      <button type="button" (click)="deleteNode()" [disabled]="!editable() || nodeCount() < 3">Delete node</button>
+                    <div class="path-actions" role="group" aria-label="Path node actions">
+                      <star-button variant="secondary" iconOnly ariaLabel="Add node after" ifTooltip="Add node after" ifTooltipKeys="+" (pressed)="addNode()" [disabled]="!editable() || !segmentAfter()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template></star-button>
+                      <star-button variant="secondary" iconOnly ariaLabel="Delete node" ifTooltip="Delete node" ifTooltipKeys="Delete" (pressed)="deleteNode()" [disabled]="!editable() || nodeCount() < 3"><ng-template starIcon="icon"><if-icon name="trash" /></ng-template></star-button>
+                      <star-button variant="secondary" iconOnly [ariaLabel]="closed() ? 'Open path' : 'Close path'" [ifTooltip]="closed() ? 'Open path' : 'Close path'" (pressed)="toggleClosed()" [disabled]="!editable()"><ng-template starIcon="icon">@if (closed()) { <if-lazy-icon name="link-simple-break" /> } @else { <if-lazy-icon name="link-simple" /> }</ng-template></star-button>
                     </div>
-                  } @else { <p class="hint">Choose a node to edit it.</p> }
-                  <button type="button" (click)="toggleClosed()" [disabled]="!editable()">{{ closed() ? 'Open path' : 'Close path' }}</button>
+                  } @else {
+                    <p class="hint">Choose a node to edit it.</p>
+                    <div class="path-actions" role="group" aria-label="Path node actions">
+                      <star-button variant="secondary" iconOnly [ariaLabel]="closed() ? 'Open path' : 'Close path'" [ifTooltip]="closed() ? 'Open path' : 'Close path'" (pressed)="toggleClosed()" [disabled]="!editable()"><ng-template starIcon="icon">@if (closed()) { <if-lazy-icon name="link-simple-break" /> } @else { <if-lazy-icon name="link-simple" /> }</ng-template></star-button>
+                    </div>
+                  }
                   @if (locked()) { <p class="hint">Unlock this layer to edit its nodes.</p> }
                   <p class="hint" id="path-keys">On a chosen node: arrow keys move it by 0.5 (Shift: 5), Delete removes it,
                     Plus adds a node after it. Drag nodes and handles on the canvas; each drag is one undo step.</p>
@@ -315,6 +334,8 @@ export class ExpertDock {
   hasPart(part: PathPointRef['part']): boolean { return part === 'anchor' || Boolean(this.view()?.[part]); }
 
   choose(view: PathAnchorView): void { this.pointChange.emit({ subpath: view.subpath, anchor: view.anchor, part: 'anchor' }); }
+
+  onPart(value: unknown): void { if (value === 'anchor' || value === 'in' || value === 'out') this.choosePart(value); }
 
   choosePart(part: PathPointRef['part']): void {
     const ref = this.chosen();

@@ -13,10 +13,10 @@ import { previewBatchInWorker } from './batch-preview.js';
 import { assertComponentRenders, cloneWithFreshIds, findNode, overridesForEdit, slugName, unboundParameters, variantScene } from './components-model.js';
 import { compileInWorker } from './compiler-client.js';
 import { fontOptionsOf, fontProfileFor, fontProfileOf, type FontOptions, type IconFont } from './font-lab-model.js';
+import { endedUncleanly, exitMarker, SESSION_PREFIX } from './session-marker.js';
 import { planExportWith, type ExportAdvanced, type ExportPlan, type ExportTarget } from './export-wizard.js';
 
 const POINTER = 'iconforge:last-project';
-const SESSION_PREFIX = 'iconforge:session:';
 /** Expert mode is a per-project UI preference kept outside the document, so switching never changes project bytes. */
 const MODE_PREFIX = 'iconforge:mode:';
 const READ_ONLY_STATUS = 'Read-only (open in another tab)';
@@ -25,7 +25,7 @@ const RECENT_LIMIT = 12;
 export interface RecentProject { id: string; name: string; icons: number }
 export interface StartStyle { style: 'outline' | 'filled' | 'duotone'; strokeWidth: number; cornerRadius: number }
 
-function sessionMarker(projectId: string, value: 'open' | 'clean'): void {
+function sessionMarker(projectId: string, value: string): void {
   try { localStorage.setItem(SESSION_PREFIX + projectId, value); } catch { /* best effort */ }
 }
 
@@ -223,10 +223,16 @@ export class BrowserWorkspace {
   }
 
   private pageHide: (() => void) | null = null;
+  private pageShow: ((event: PageTransitionEvent) => void) | null = null;
   private watchPageHide(projectId: string): void {
     if (this.pageHide) window.removeEventListener('pagehide', this.pageHide);
-    this.pageHide = () => { if (this.writable && !this.pendingSave) sessionMarker(projectId, 'clean'); };
+    if (this.pageShow) window.removeEventListener('pageshow', this.pageShow);
+    // An orderly exit is always recorded, with the revision a still-pending save will reach (see session-marker.ts).
+    this.pageHide = () => { if (this.writable) sessionMarker(projectId, exitMarker(this.pendingSave ? this.dispatcher.revision : null)); };
     window.addEventListener('pagehide', this.pageHide);
+    // A page restored from the back/forward cache is live again after its pagehide wrote the exit marker.
+    this.pageShow = (event: PageTransitionEvent) => { if (event.persisted && this.writable) sessionMarker(projectId, 'open'); };
+    window.addEventListener('pageshow', this.pageShow);
   }
 
   dismissRecovered(): void { this.recoveredChanges = null; }
@@ -322,7 +328,7 @@ export class BrowserWorkspace {
       let previous: string | null = null;
       try { previous = localStorage.getItem(SESSION_PREFIX + row.id); } catch { /* ignore */ }
       const journal = this.dispatcher.journal;
-      if (previous === 'open' && journal.length) {
+      if (endedUncleanly(previous, row.revision) && journal.length) {
         this.recoveredChanges = { count: journal.length, items: journal.map(entry => entry.command.type) };
       }
       sessionMarker(row.id, 'open');

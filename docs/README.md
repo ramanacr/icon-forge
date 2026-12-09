@@ -20,6 +20,18 @@
 | [adr/README.md](adr/README.md) | Spike and decision notes (S-01 to S-06, B-12, WU-38) |
 | [S02_BOOLEAN_GATE.md](S02_BOOLEAN_GATE.md), [S03_CURVE_DIAGNOSIS.md](S03_CURVE_DIAGNOSIS.md), [S04_S09_GATES.md](S04_S09_GATES.md), [S05_FONT_GATE.md](S05_FONT_GATE.md), [S08_WOFF2.md](S08_WOFF2.md) | Spike gate evidence |
 
+## Human verification kits
+
+The remaining V1 items need people, hardware or credentials. Each kit makes one of them turnkey and says how to record the result that closes it.
+
+| Kit | Closes |
+| --- | --- |
+| [human-verification/usability-study.md](human-verification/usability-study.md) | M2 moderated usability study (5 of 6 participants, median at most 15 minutes) |
+| [human-verification/reference-hardware-timings.md](human-verification/reference-hardware-timings.md) | Performance budgets on the reference laptop (`pnpm perf:report`) |
+| [human-verification/at-audit.md](human-verification/at-audit.md) | Manual assistive-technology and WCAG 2.2 AA audit |
+| [human-verification/pentest-brief.md](human-verification/pentest-brief.md) | External penetration test |
+| [human-verification/release-runbook.md](human-verification/release-runbook.md) | First signed release, with a dry-run path |
+
 ## Design authority
 
 [`../icon-platform-engineering/`](../icon-platform-engineering/) holds the product requirements, specifications, UX flows, security requirements and ADRs. It is the source of truth; the files above record how the implementation meets it. Do not rewrite it to match the code.

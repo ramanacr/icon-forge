@@ -7,6 +7,18 @@ Phase 0 is still open. This log records work deferred because the current worksp
 | B-01 | S-01, S-02, S-04, S-05, S-06 cross-engine verification (resolved 2026-11-29 for Linux) | Playwright 1.55.1 Firefox (firefox-1490) and WebKit (webkit-2203) now download and run in this container (`PLAYWRIGHT_BROWSERS_PATH=/root/.cache/iconforge-pw`, `playwright install-deps` for WebKit); the earlier HTTP 403 no longer reproduces. WU-02 ran the non-perf suite in all three engines: 292 passed, 2 skipped (Chromium-only quota test), 0 unexpected failures. The B-06 curve fixture, then an expected failure in every engine, was resolved by WU-04. | Still run the suite on the Windows 11 local environment (real Edge/Chrome plus Windows Firefox) when available, and see B-04 for native file picker behavior. |
 | B-04 | S-06 real native file picker (resolved 2026-12-08) | Manual verification on Windows 11, desktop Chrome 158, production build of main `a12b38e` served by `deploy/web/serve.mjs`: (1) first Save to file opened the native Save As with the project name + `.iconproj` suggested and the chip read "Saved to file"; (2) rename + Save rewrote the same file in place with no dialog; (3) Save then Cancel produced no error, lost nothing and the chip returned to "Saved in browser only"; (4) Download project gave a normal browser download; (5) after reload, Open project file showed the native Open dialog with no permission prompt; because the project id was still in IndexedDB it opened as a copy, and a later Save to file asked for a new file, leaving the original untouched (by design). Not run by hand: opening a file whose id is absent from browser storage (covered by the automated mocked-handle test) and Firefox (no picker API; download fallback covered by automated tests). Findings A-C from this run (unbound-copy chip, silent picker refusal, no Save as) were fixed afterwards. | None. |
 
+## Open: needs people, hardware or credentials
+
+These cannot be closed from the development container. Each has a turnkey kit in [human-verification/](human-verification/) that says what to run and how to record the result.
+
+| ID | Item | Kit | Closes when |
+| --- | --- | --- | --- |
+| H-01 | M2 moderated usability study | [usability-study.md](human-verification/usability-study.md) | At least 5 of 6 participants complete empty project, 5 icons, SVG/sprite export without docs, and the median time is at most 15 minutes |
+| H-02 | Performance timings on reference hardware (4-core, 8 GB laptop) | [reference-hardware-timings.md](human-verification/reference-hardware-timings.md) | `pnpm perf:report` passes in Chromium three times on that machine and the results are submitted |
+| H-03 | Manual assistive-technology and WCAG 2.2 AA audit | [at-audit.md](human-verification/at-audit.md) | Every criterion row is Pass or Not applicable across the listed configurations |
+| H-04 | External penetration test | [pentest-brief.md](human-verification/pentest-brief.md) | No Critical or High finding is open after retest |
+| H-05 | Exercised release signing and publishing | [release-runbook.md](human-verification/release-runbook.md) | A signed tag release is verified with cosign, npm provenance and the recorded evidence |
+
 ## Resolved setup and specification blockers
 
 | ID | Resolution | Still to implement or verify |

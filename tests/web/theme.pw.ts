@@ -15,6 +15,21 @@ const pageColor = (page: import('@playwright/test').Page): Promise<string> => pa
 const LIGHT = 'rgb(245, 247, 251)';
 const DARK = 'rgb(14, 19, 32)';
 
+/**
+ * Changes the emulated OS scheme and returns once the page itself reports it. `emulateMedia` reaches Firefox's content process
+ * over a different channel than `evaluate`, so nothing orders the two: wait for the page to observe the change, then assert.
+ */
+async function setOsScheme(page: import('@playwright/test').Page, scheme: 'light' | 'dark'): Promise<void> {
+  await page.emulateMedia({ colorScheme: scheme });
+  await page.waitForFunction(value => matchMedia(`(prefers-color-scheme: ${value})`).matches, scheme);
+}
+
+/** Reloads and returns once the app has booted. `load` only means the scripts ran; the controls under test render afterwards. */
+async function reload(page: import('@playwright/test').Page): Promise<void> {
+  await page.reload();
+  await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible();
+}
+
 const choice = (page: import('@playwright/test').Page, name: 'System theme' | 'Light theme' | 'Dark theme') => page.getByRole('group', { name: 'Theme' }).getByRole('button', { name });
 const stored = (page: import('@playwright/test').Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('iconforge:theme'));
 
@@ -28,7 +43,7 @@ test.describe('follows the system', () => {
     await expect(choice(page, 'Dark theme')).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => document.documentElement.dataset['theme'])).toBeUndefined();
     expect(await stored(page)).toBeNull();
-    await page.emulateMedia({ colorScheme: 'light' });
+    await setOsScheme(page, 'light');
     expect(await pageColor(page)).toBe(LIGHT);
   });
 });
@@ -43,17 +58,17 @@ test.describe('explicit choice', () => {
     await expect(choice(page, 'System theme')).toHaveAttribute('aria-pressed', 'false');
     expect(await pageColor(page)).toBe(DARK);
     expect(await stored(page)).toBe('dark');
-    await page.reload();
+    await reload(page);
     expect(await pageColor(page)).toBe(DARK);
     await expect(choice(page, 'Dark theme')).toHaveAttribute('aria-pressed', 'true');
-    await page.emulateMedia({ colorScheme: 'light' });
+    await setOsScheme(page, 'light');
     expect(await pageColor(page)).toBe(DARK);
     await choice(page, 'Light theme').click();
     expect(await pageColor(page)).toBe(LIGHT);
     expect(await stored(page)).toBe('light');
-    await page.emulateMedia({ colorScheme: 'dark' });
+    await setOsScheme(page, 'dark');
     expect(await pageColor(page)).toBe(LIGHT);
-    await page.reload();
+    await reload(page);
     expect(await pageColor(page)).toBe(LIGHT);
     await expect(choice(page, 'Light theme')).toHaveAttribute('aria-pressed', 'true');
     // Back to System: the stored choice is removed, nothing is pinned, and the page follows the OS (dark here) again, also after a reload.
@@ -62,9 +77,9 @@ test.describe('explicit choice', () => {
     expect(await stored(page)).toBeNull();
     expect(await page.evaluate(() => document.documentElement.dataset['theme'])).toBeUndefined();
     expect(await pageColor(page)).toBe(DARK);
-    await page.emulateMedia({ colorScheme: 'light' });
+    await setOsScheme(page, 'light');
     expect(await pageColor(page)).toBe(LIGHT);
-    await page.reload();
+    await reload(page);
     await expect(choice(page, 'System theme')).toHaveAttribute('aria-pressed', 'true');
     expect(await pageColor(page)).toBe(LIGHT);
   });

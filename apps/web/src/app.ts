@@ -785,7 +785,9 @@ export class App implements OnInit, OnDestroy {
     this.variantName.set(this.workspace.activeVariant?.name ?? '');
     this.canEdit.set(Boolean(project) && this.workspace.writable && !this.workspace.needsRecovery
       && !this.busy() && !this.previewOnly() && !this.variantName());
-    this.status.set(this.workspace.saveStatus);
+    // While an action is in flight the chip keeps saying so: a refresh triggered by something else (storage durability, lock events)
+    // must not show the previous "Saved ..." text next to an edit whose write has not completed.
+    this.status.set(this.activity || this.workspace.saveStatus);
     this.notice.set(this.workspace.notice);
     this.recovered.set(this.workspace.recoveredChanges ? {
       count: this.workspace.recoveredChanges.count,
@@ -944,11 +946,15 @@ export class App implements OnInit, OnDestroy {
     svg.insertBefore(group, svg.querySelector('[data-node-id]'));
   }
 
+  /** Status text of the action currently in flight; empty when idle. */
+  private activity = '';
+
   private async run(action: () => Promise<void>, failureStatus = 'Save failed'): Promise<void> {
     if (this.busy() || this.previewOnly()) return;
     this.busy.set(true);
     this.canEdit.set(false);
-    this.status.set('Saving…');
+    this.activity = 'Saving…';
+    this.status.set(this.activity);
     // Render the disabled state before the click returns: otherwise the next click or edit can reach controls
     // that are about to be replaced, or be dropped by the busy guard above.
     this.appRef.tick();
@@ -957,7 +963,7 @@ export class App implements OnInit, OnDestroy {
       this.workspace.error = this.message(error);
       this.workspace.saveStatus = failureStatus;
     }
-    finally { this.busy.set(false); this.refresh(); }
+    finally { this.activity = ''; this.busy.set(false); this.refresh(); }
   }
 
   private async loadRecent(): Promise<void> {
@@ -1127,14 +1133,15 @@ export class App implements OnInit, OnDestroy {
     if (this.busy() || this.previewOnly()) return;
     this.busy.set(true);
     this.canEdit.set(false);
-    this.status.set('Preparing preview…');
+    this.activity = 'Preparing preview…';
+    this.status.set(this.activity);
     void this.workspace.previewBatchStyle(kind, subsetIconIds, selected).then(preview => {
       this.batchPreview.set(preview);
       this.workspace.error = '';
     }).catch(error => {
       this.batchPreview.set(null);
       this.workspace.error = this.message(error);
-    }).finally(() => { this.busy.set(false); this.refresh(); });
+    }).finally(() => { this.activity = ''; this.busy.set(false); this.refresh(); });
   }
   /** Make Consistent: dry-run the combined stroke, corner and paint policy for the selected icons, else the whole set. */
   runMakeConsistent(): void {

@@ -18,6 +18,7 @@ node_modules/
 dist/
 .pnpm-store/
 test-results/
+perf-results/
 playwright-report/
 iconforge.cdx.json
 

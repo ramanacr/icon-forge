@@ -17,6 +17,7 @@
     "test:parity": "playwright test --grep-invert @perf",
     "test:devserver": "playwright test -c playwright.devserver.config.ts",
     "test:perf": "playwright test --grep @perf --workers=1",
+    "perf:report": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-perf-report.mjs",
     "typecheck": "tsc --noEmit",
     "lint:boundaries": "node scripts/lint-boundaries.mjs",
     "nx": "nx"

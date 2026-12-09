@@ -134,7 +134,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.addInitScript(() => {
         const set = Storage.prototype.setItem;
         Storage.prototype.setItem = function (key: string, value: string) {
-          if (key.startsWith('iconforge:session:') && value === 'clean') return;
+          if (key.startsWith('iconforge:session:') && value.startsWith('clean')) return;
           set.call(this, key, value);
         };
       });

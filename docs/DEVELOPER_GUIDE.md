@@ -23,6 +23,7 @@ Browsers for Playwright: `pnpm exec playwright install --with-deps chromium fire
 | `pnpm test` | `vitest run` (unit, property, fuzz, conformance, timezone) |
 | `pnpm test:parity` | `playwright test --grep-invert @perf` on Chromium, Firefox, WebKit |
 | `pnpm test:perf` | `playwright test --grep @perf --workers=1` (budget timings) |
+| `pnpm perf:report` | Same suite via `scripts/run-perf-report.mjs`; writes `perf-results/perf-<time>.json` and `.md` (machine, commit, budgets, per-test results) for [reference-hardware timings](human-verification/reference-hardware-timings.md) |
 | `pnpm test:devserver` | Starts `ng serve` and checks the app loads (no Vite error overlay) |
 | `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm lint:boundaries` | Builds the Nx graph, then ESLint over `packages/**` and `apps/**` (module boundaries, deterministic-math rule) |
@@ -182,4 +183,4 @@ Serve over HTTPS (or `localhost`): the service worker, offline mode and HSTS dep
 3. `image` builds the web image with SBOM and provenance attestations; with `RELEASE_PUBLISH=true` it pushes to GHCR and signs the digest with keyless cosign, otherwise it builds and runs the Trivy scan.
 4. `release` creates the GitHub release with generated notes.
 
-No credentials live in the repository. Release signing has not been exercised yet.
+No credentials live in the repository. Release signing has not been exercised yet; follow [the release runbook](human-verification/release-runbook.md) (it includes dry runs).

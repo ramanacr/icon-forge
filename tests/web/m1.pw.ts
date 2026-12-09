@@ -1858,7 +1858,7 @@ test('WU-15 reopening after a crash reports recovered changes with an inspector'
     const set = Storage.prototype.setItem;
     // Simulate a crash: the clean-exit marker never reaches storage.
     Storage.prototype.setItem = function (key: string, value: string) {
-      if (key.startsWith('iconforge:session:') && value === 'clean') return;
+      if (key.startsWith('iconforge:session:') && value.startsWith('clean')) return;
       set.call(this, key, value);
     };
   });
@@ -1893,6 +1893,70 @@ test('WU-15 a clean reload shows no recovered-changes banner and the exact save 
   await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
   await expect(page.getByText(/Recovered \d+ change/)).toHaveCount(0);
   await expect(page.locator('.status')).toHaveText('Saved in browser only');
+});
+
+/** The stored revision of the open project, read straight from IndexedDB. */
+const storedRevision = (page: import('@playwright/test').Page): Promise<number> => page.evaluate(async () => {
+  const id = localStorage.getItem('iconforge:last-project')!;
+  const request = indexedDB.open('iconforge-web-v1');
+  const db = await new Promise<IDBDatabase>((done, fail) => { request.onsuccess = () => done(request.result); request.onerror = () => fail(request.error); });
+  const get = db.transaction('projects', 'readonly').objectStore('projects').get(id);
+  const row = await new Promise<{ revision: number } | undefined>((done, fail) => { get.onsuccess = () => done(get.result); get.onerror = () => fail(get.error); });
+  db.close();
+  return row?.revision ?? 0;
+});
+
+// The pagehide marker used to be skipped while a save was pending, so a reload that landed on an in-flight save (slow runner, UI already
+// showing the edit) was reported as a crash. The orderly exit is now recorded with the revision the save will reach and judged against storage.
+test('WU-15 an orderly exit with a save still in flight is not a crash, and the save lands', async ({ page }) => {
+  await page.addInitScript(() => {
+    // Once armed, the app is never told that an IndexedDB transaction completed: its save stays pending, while the write itself commits.
+    const original = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete')!;
+    Object.defineProperty(IDBTransaction.prototype, 'oncomplete', { configurable: true, get() { return original.get!.call(this); },
+      set(handler: ((event: Event) => void) | null) {
+        original.set!.call(this, typeof handler === 'function'
+          ? (event: Event) => { if (!(window as unknown as { __holdSaves?: boolean }).__holdSaves) handler.call(this, event); }
+          : handler);
+      } });
+  });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add rectangle', exact: true })).toBeEnabled();
+  const before = await storedRevision(page);
+  await page.evaluate(() => { (window as unknown as { __holdSaves: boolean }).__holdSaves = true; });
+  await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
+  await expect.poll(() => storedRevision(page)).toBe(before + 1);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await expect(page.locator('svg [data-node-id]')).toHaveCount(1);
+  await expect(page.getByText(/Recovered \d+ change/)).toHaveCount(0);
+  await expect(page.locator('.status')).toHaveText('Saved in browser only');
+});
+
+test('WU-15 an exit marker whose save never reached storage is still reported as recovered changes', async ({ page }) => {
+  await page.addInitScript(() => {
+    // The real exit marker is dropped (as in a crash); the test plants its own with the unpatched setter.
+    const set = Storage.prototype.setItem;
+    (window as unknown as { __rawSet: typeof set }).__rawSet = set;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('iconforge:session:') && value.startsWith('clean')) return;
+      set.call(this, key, value);
+    };
+  });
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await expect(page.locator('.status')).toHaveText('Saved in browser only');
+  const revision = await storedRevision(page);
+  await page.evaluate(async rev => {
+    const id = localStorage.getItem('iconforge:last-project')!;
+    (window as unknown as { __rawSet: Storage['setItem'] }).__rawSet.call(localStorage, `iconforge:session:${id}`, `clean@${rev + 1}`);
+  }, revision);
+  await page.reload();
+  await expect(page.getByText(/Recovered \d+ changes/)).toBeVisible();
 });
 
 test('WU-15 storage cleared: the project is restored from its saved file', async ({ page, browser }) => {

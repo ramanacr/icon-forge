@@ -214,6 +214,8 @@ test('every control is reachable and operable by keyboard alone, with a visible 
   await expect(page.getByRole('combobox', { name: 'Search commands' })).toBeFocused();
   await press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The palette returns focus to the control that was focused when it opened on a deferred tick; wait for it so it cannot take the focus back from the switch below.
+  await expect(exportButton).toBeFocused();
 
   // Expert dock tabs follow the WAI-ARIA tabs pattern: arrows move, Home/End jump, only the active tab is in the Tab order.
   await page.getByRole('switch', { name: 'Expert mode' }).focus();

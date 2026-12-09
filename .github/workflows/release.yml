@@ -81,6 +81,13 @@ jobs:
       - name: Sign the image by digest
         if: ${{ vars.RELEASE_PUBLISH == 'true' }}
         run: cosign sign --yes "${IMAGE}@${{ steps.build.outputs.digest }}"
+      - name: GitHub artifact attestation (build provenance)
+        if: ${{ vars.RELEASE_PUBLISH == 'true' }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
 
   release:
     needs: [cli, image]

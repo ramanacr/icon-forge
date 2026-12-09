@@ -15,16 +15,7 @@ A push of a tag matching `v[0-9]+.[0-9]+.[0-9]+*` starts four jobs:
 
 Consequences: do not use a tag on the real repository as a dry run unless you are prepared to delete the release and tag afterwards. Use the local and fork dry runs below first.
 
-Known gap to decide before the real run: the `image` job grants `attestations: write` but has no `actions/attest-build-provenance` step. The registry therefore holds BuildKit SBOM and provenance attestations and a cosign signature, but **no GitHub artifact attestation**, so `gh attestation verify` for the image will find nothing. Either accept that (verify with `cosign` and `docker buildx imagetools inspect`, section 5) or add the step (after `Sign the image by digest`, only when `RELEASE_PUBLISH == 'true'`):
-
-```yaml
-      - uses: actions/attest-build-provenance@v2
-        if: ${{ vars.RELEASE_PUBLISH == 'true' }}
-        with:
-          subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-```
+GitHub artifact attestation: after `Sign the image by digest`, the `image` job runs `actions/attest-build-provenance@v2` (only when `RELEASE_PUBLISH == 'true'`). It attests the pushed image digest and pushes the attestation to GHCR, so `gh attestation verify oci://$IMAGE:$TAG --repo ramanacr/icon-forge` (section 5) works alongside the cosign signature and the BuildKit SBOM/provenance.
 
 Test any workflow change through the fork dry run before the real tag.
 
@@ -123,7 +114,7 @@ docker buildx imagetools inspect $IMAGE:$TAG --format '{{json .SBOM}}' | head -c
 
 The provenance `buildType` should be the BuildKit/GitHub Actions one and its source should be this repository at the tagged commit.
 
-**GitHub artifact attestation (only if you added the attest step from the gap above):**
+**GitHub artifact attestation:**
 
 ```bash
 gh attestation verify oci://$IMAGE:$TAG --repo ramanacr/icon-forge

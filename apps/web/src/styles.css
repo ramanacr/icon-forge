@@ -80,25 +80,15 @@ button:focus-visible, input:focus-visible, .inspector:focus-visible { outline: 3
 .rule-diagnostics { padding-left: var(--space-4); font-size: 12px; overflow-wrap: anywhere; }
 .rule-diagnostics li { margin-bottom: var(--space-2); }
 h2 { margin: 0 0 18px; font-size: 15px; }
-.sidebar > star-button, .starter-list star-button { display: block; margin-bottom: var(--space-2); }
+.sidebar > star-button { display: block; margin-bottom: var(--space-2); }
 .sidebar .star-btn { justify-content: flex-start; text-align: left; }
-.starter-picker { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
-.starter-pages { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.starter-pages star-button { margin: 0; }
-.starter-list { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
-.starter-list star-button { margin: 0; }
-.starter-list .star-btn { min-height: 44px; }
-/* Import SVG keeps its native file input (label text names it, and the label is the click target on every engine); the label wears the
-   star-ng button classes, so it matches the buttons around it. The input is stretched over it and transparent, as for .open-file. */
-.import-file { position: relative; margin: var(--space-2) 0 var(--space-4); }
-.import-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.import-file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
-.import-file:has(input:disabled) { opacity: .48; cursor: default; }
-.open-file { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px;
-  border: 1px solid var(--border); border-radius: var(--radius-control); cursor: pointer; white-space: nowrap; font-size: 13px; }
-.open-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.open-file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
-.open-file:has(input:disabled) { opacity: .48; cursor: default; }
+/* File pickers (Import SVG, Open project file, Import existing set) keep a native file input: the label is the accessible name and the click
+   target on every engine, no programmatic click is needed. The label wears the star-ng button classes; the input is stretched over it and transparent. */
+.file-pick { position: relative; cursor: pointer; }
+.import-file { margin: var(--space-2) 0 var(--space-4); }
+.file-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-pick:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.file-pick:has(input:disabled) { opacity: .48; cursor: default; }
 .sidebar [role="status"] { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
 .layers-heading { margin-top: 28px; }
 .layer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; margin-bottom: var(--space-2); }
@@ -114,28 +104,11 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .tool-group + .tool-group, .toolbar > star-button + .tool-group { padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--border-subtle); }
 .toolbar > .hint { margin: 0; }
 .stage { flex: 1; display: grid; place-items: center; position: relative; min-height: 400px; background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-size: 20px 20px; }
-.stage[hidden], .set-overview[hidden] { display: none; }
-.set-overview { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5); background: var(--surface-page); }
-.overview-heading { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.overview-heading h2 { margin: 0; }
-.overview-heading star-field { display: flex; flex-direction: column; gap: var(--space-1); }
-.overview-count { color: var(--text-muted); font-size: 13px; }
-.overview-viewport { height: min(62vh, 640px); overflow-y: auto; overflow-x: hidden; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-2); }
-.overview-grid { display: grid; grid-template-columns: repeat(auto-fill, 116px); gap: 12px; justify-content: start; align-content: start; }
-.overview-item { display: flex; flex-direction: column; gap: 0; height: 232px; min-width: 0; }
-.overview-item .overview-card { width: 100%; flex: none; }
-.overview-select { display: flex; align-items: center; justify-content: center; height: 32px; flex: none; }
-.overview-select input { margin: 0; width: 20px; height: 20px; }
+.stage[hidden] { display: none; }
 .remediation { color: var(--text-muted); }
-.overview-card { height: 200px; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
-.overview-card img { display: block; width: 72px; height: 72px; object-fit: contain; }
-.overview-warning { color: var(--warning); font-size: 12px; line-height: 1.3; text-align: center; }
-.overview-warning.error { color: var(--danger-text); }
-.overview-pages { display: flex; gap: var(--space-2); margin-top: var(--space-4); }
 .size-preview[hidden] { display: none; }
 .size-preview h3 { font-size: 13px; margin: var(--space-3) 0; }
-.preview-context-picker { display: block; margin-bottom: var(--space-3); font-size: 13px; }
-.preview-context-picker select { display: block; width: 100%; min-height: 44px; margin-top: var(--space-1); padding: 7px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: inherit; }
+.preview-context-picker { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-3); }
 .size-preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .size-preview-tile { display: flex; min-height: 90px; flex-direction: column; align-items: center; justify-content: center;
   gap: var(--space-2); padding: var(--space-2); background: #fff; border: 1px solid var(--border); border-radius: var(--radius-control);
@@ -170,42 +143,17 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .position-fields > .hint, .appearance-fields > .hint, .layout-fields > .hint { margin: 0; }
 .inspector select.star-input { min-height: 36px; }
 .inspector .color-input { width: 100%; height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
-.theme-group { display: inline-flex; gap: 2px; }
-.theme-group { flex: none; }
+.theme-group { display: inline-flex; flex: none; gap: 2px; }
 .theme-group star-button { flex: none; margin: 0; }
 .theme-group .star-btn { border-radius: 0; }
 .theme-group star-button:first-child .star-btn { border-start-start-radius: var(--radius-control); border-end-start-radius: var(--radius-control); }
 .theme-group star-button:last-child .star-btn { border-start-end-radius: var(--radius-control); border-end-end-radius: var(--radius-control); }
-.error { margin: 0; padding: 10px var(--space-5); background: var(--danger-surface); color: var(--danger-text); }
 .mobile-preview { margin: 0; padding: var(--space-2) var(--space-5); background: var(--selection-surface); color: var(--text); font-weight: 600; }
 @media (max-width: 850px) { .layout { grid-template-columns: 155px minmax(0, 1fr); } .inspector { display: none; } .topbar { flex-wrap: wrap; height: auto; padding: 12px; } .toolbar { flex-wrap: wrap; } }
-@media (pointer: coarse) { button, input, .import-file { min-width: 44px; min-height: 44px; } }
+@media (pointer: coarse) { button, input, .file-pick { min-width: 44px; min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 
 .layout[hidden] { display: none; }
-.home { flex: 1; overflow-y: auto; padding: var(--space-5) 22px; background: var(--surface-page); }
-.home h1 { margin: 0 0 var(--space-4); font-size: 22px; }
-.home-style { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface); }
-.home-style legend { padding: 0 var(--space-1); font-size: 13px; font-weight: 600; }
-.home-style label { display: grid; gap: var(--space-1); font-size: 13px; }
-.home-style select, .home-style input { min-height: 44px; padding: 7px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: inherit; color: var(--text); }
-.home-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
-.home-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
-.home-card h2 { margin: 0; }
-.home-card p { margin: 0; font-size: 13px; }
-.home-card button { min-height: 44px; margin-top: auto; font-weight: 600; }
-.home-secondary { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-5); }
-.home-secondary button { min-height: 44px; }
-.recent-projects { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.recent-projects button { min-height: 44px; }
-.notice { font-size: 13px; color: var(--success); }
-.recovered { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: 0; padding: var(--space-2) 22px; background: var(--selection-surface); border-bottom: 1px solid var(--selection-border); }
-.update-banner { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: 0; padding: var(--space-2) 22px; background: var(--selection-surface); border-bottom: 1px solid var(--selection-border); }
-.update-banner p { margin: 0; font-weight: 600; }
-.update-banner button { min-height: 44px; }
-.recovered p { margin: 0; font-weight: 600; }
-.recovered button { min-height: 44px; }
-.recovered-list { flex-basis: 100%; margin: 0; padding-left: var(--space-5); font-size: 13px; max-height: 160px; overflow: auto; }
 
 /* The export dialog is a star-dialog anchored to the top (`position="top"`), not centred: the plan list arrives after the dialog opens and
    changes its height, and a centred modal would slide the target radios (up to ~90 px) under the pointer mid-click, so a click could land
@@ -229,12 +177,6 @@ dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
 .export-card:has(input:checked) { border-color: var(--selection-border); background: var(--selection-surface); }
 .export-card input[type="radio"] { align-self: start; margin: 0; }
 .export-card.disabled { color: var(--text-muted); }
-.export-advanced { margin: 0 0 var(--space-4); }
-.export-advanced label { display: grid; gap: var(--space-1); font-size: 13px; margin-bottom: var(--space-2); }
-.export-advanced fieldset { border: 0; padding: 0; margin: 0 0 var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: 13px; }
-.export-advanced legend { padding: 0; margin-bottom: var(--space-1); }
-.export-size-choice { display: inline-flex !important; align-items: center; gap: 6px; min-height: 44px; margin: 0 !important; }
-.export-advanced select, .export-advanced input { min-height: 36px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-control); font: inherit; color: var(--text); background: var(--surface); }
 .export-files { margin: 0 0 var(--space-3); padding-left: var(--space-5); max-height: 180px; overflow: auto; font-size: 13px; }
 .export-files span { color: var(--text-muted); }
 .export-warning { color: var(--warning); font-size: 13px; }
@@ -246,7 +188,6 @@ dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
 .path-handles .path-anchor, .path-handles .path-control { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: move; }
 .path-handles .path-control { fill: var(--selection-surface); }
 .path-handles [data-selected="true"] { fill: var(--accent); }
-.mode-switch { transition: none; }
 .variant-banner { margin: 0; padding: var(--space-2) var(--space-3); background: var(--selection-surface); border-bottom: 1px solid var(--selection-border); font-size: 13px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
@@ -306,8 +247,7 @@ dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
 
 .if-icon { display: inline-flex; flex: none; width: 1.25em; height: 1.25em; }
 .if-icon svg { width: 100%; height: 100%; display: block; }
-.mode-switch, .open-file { gap: .4rem; font-size: .875rem; font-weight: 600; }
-.mode-switch { display: inline-flex; align-items: center; padding: .5rem .75rem; }
+.mode-switch { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .75rem; font-size: .875rem; font-weight: 600; transition: none; }
 .topbar star-button { flex: none; }
 /* Behind the modal the page cannot scroll. html and body both: the page already overflows the viewport at 720 px high, and with only html
    hidden axe still reports the root as a scrollable region with no focusable content (scrollable-region-focusable). */

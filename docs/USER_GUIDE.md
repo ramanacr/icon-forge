@@ -9,7 +9,7 @@ Contents: [Start a project](#start-a-project) · [Modes](#beginner-and-expert-mo
 With no project open (or via the **Projects** button) the home screen asks "What do you want to make?".
 
 1. Choose the visual language for the set: **Icon grid size** (16, 24 or 32 square; 24 is the default), **Starting style** (Outline, Filled or Duotone), **Starting stroke weight** (default 1.75) and **Starting roundness** (default 2).
-2. Pick a start:
+2. Pick a start (every start has an icon next to its name; the buttons are disabled while a project is being opened or saved):
    - **Pick & modify** creates the project and opens the starter picker.
    - **Build from shapes** creates the project with a blank icon.
    - **Import existing set** takes several SVG files (up to 500 at once) and imports each one.
@@ -152,7 +152,7 @@ The sidebar also has quick **Export SVG** and **Download sprite** buttons for th
 - **Save to file** (Ctrl/Cmd+S) writes a `.iconproj`. Browsers with a native file picker reuse the chosen file for the session; others download. A reminder appears after 30 minutes of browser-only changes. Because browser storage can be cleared, save a file for anything that matters. If persistent storage is denied you see a warning with a Save to file button.
 - **Open a saved .iconproj** restores a project (also into a fresh browser profile). Older files are migrated; files from a newer major or unsupported version open read-only.
 - **Another tab** opens read-only; **Take over editing** moves the writer lock.
-- **Crash recovery**: after an unclean exit the next load shows "Recovered N changes" with an inspectable list; Dismiss when done. A damaged journal tail offers **Recover valid edits**. A damaged checkpoint opens a read-only reconstruction; **Download recovery data** saves the raw stored row as JSON and **Recover as copy** creates a separate editable project (new history).
+- **Crash recovery**: after an unclean exit the next load shows a "Recovered N changes" banner below the top bar with **Inspect changes** (a list) and **Dismiss**. A damaged journal tail offers **Recover valid edits**. A damaged checkpoint opens a read-only reconstruction; **Download recovery data** saves the raw stored row as JSON and **Recover as copy** creates a separate editable project (new history).
 - Project files are limited to 16 MiB of project JSON and are checked on open against size, ratio and path rules (zip-bomb and path-traversal protections).
 
 ## Offline and install

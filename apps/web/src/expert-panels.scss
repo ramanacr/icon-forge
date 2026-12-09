@@ -1,7 +1,6 @@
 // Expert dock, inspector and panel styles (ADR-029 R3). They load with the lazy Expert chunk (`styleUrl` on ExpertDock, no encapsulation) instead of
-// the initial stylesheet: Beginner never downloads them, and the shell stays inside its 500 kB initial budget. The `choice` partial is the
-// checkbox and radio the dock panels use. Rules are unlayered, as in styles.css, so they still win over the `starng` layer.
-@use '@star-ng/ui/styles/controls/choice';
+// the initial stylesheet: Beginner never downloads them, and the shell stays inside its 500 kB initial budget. The checkbox and radio styles
+// the dock panels use come from `<iconforge-choice-styles>` (one shared copy). Rules are unlayered, as in styles.css, so they still win over the `starng` layer.
 
 .expert-inspector { margin-top: var(--space-4); border-top: 1px solid var(--border-subtle); padding-top: var(--space-3); }
 .expert-inspector h3 { font-size: 13px; margin: var(--space-3) 0 var(--space-1); }

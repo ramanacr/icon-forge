@@ -46,6 +46,9 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), 'the emulated OS scheme').toBe(scheme === 'dark');
       expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor === 'rgb(14, 19, 32)'), 'the page follows the OS scheme').toBe(scheme === 'dark');
 
+      // The home screen is a lazy chunk: scan it once its form is there, not the empty shell.
+      await expect(page.getByRole('heading', { name: 'What do you want to make?' })).toBeVisible();
+      await expect(page.getByLabel('Starting roundness')).toBeVisible();
       await scan(page, 'home, no project', found, states);
       await page.getByRole('button', { name: 'Create project' }).click();
       await scan(page, 'editor, empty project', found, states);
@@ -61,6 +64,8 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Show Ellipse', exact: true }).click();
       await page.getByRole('button', { name: 'Unlock Line', exact: true }).click();
       await page.getByRole('button', { name: 'Pick starter' }).click();
+      await expect(page.getByRole('searchbox', { name: 'Search starters' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Starter category' })).toBeVisible();
       await scan(page, 'starter library open', found, states);
       await page.getByRole('button', { name: 'Hide starters' }).click();
       await page.getByRole('button', { name: 'Hide grid' }).click().catch(() => undefined);
@@ -72,6 +77,8 @@ for (const scheme of ['light', 'dark'] as const) {
 
       await page.getByRole('button', { name: 'Set overview' }).click();
       await expect(page.getByRole('region', { name: 'Set overview' })).toBeVisible();
+      await expect(page.getByRole('checkbox', { name: /^Select / }).first()).toBeVisible();
+      await page.getByRole('checkbox', { name: /^Select / }).first().check();
       await scan(page, 'set overview', found, states);
       await page.getByRole('button', { name: 'Return to editor' }).click();
 
@@ -80,7 +87,15 @@ for (const scheme of ['light', 'dark'] as const) {
       await scan(page, 'export wizard (default target)', found, states);
       for (const label of ['Sprite', 'PNG', 'ICO', 'Icon font', 'Project']) {
         const card = page.getByRole('dialog').getByRole('radio', { name: new RegExp(label, 'i') }).first();
-        if (await card.count() && await card.isEnabled()) { await card.check(); await scan(page, `export wizard, ${label}`, found, states); }
+        if (await card.count() && await card.isEnabled()) {
+          await card.check();
+          if (['Sprite', 'PNG', 'ICO'].includes(label)) {
+            // The Advanced settings fields are a lazy chunk: open them and scan the fields, not the closed summary.
+            await page.getByRole('dialog').getByText('Advanced settings').click();
+            await expect(page.getByRole('dialog').getByRole('combobox').first()).toBeVisible();
+          }
+          await scan(page, `export wizard, ${label}`, found, states);
+        }
       }
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);

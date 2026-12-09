@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 export const WEIGHT = 'bold';
 /** Every icon the web app may render; `IconName` in the generated file is exactly this list. Keep it sorted. */
 export const ICON_NAMES = [
-  'arrow-counter-clockwise', 'arrow-right', 'arrow-u-up-left', 'arrow-u-up-right', 'books', 'caret-left', 'caret-right', 'caret-up', 'check',
+  'arrow-counter-clockwise', 'arrow-right', 'arrow-u-up-left', 'arrow-u-up-right', 'books', 'caret-up', 'check',
   'circle', 'circle-fill', 'command', 'desktop', 'download-simple', 'export', 'eye', 'eye-slash', 'file-svg', 'flip-horizontal', 'flip-vertical',
   'floppy-disk', 'floppy-disk-back', 'folder-open', 'grid-four', 'hexagon', 'line-segment', 'line-segments', 'lock-simple', 'lock-simple-open',
   'minus-square', 'moon', 'pencil-simple', 'plus', 'plus-square', 'rectangle', 'rectangle-fill', 'sliders-horizontal', 'square-fill', 'stack', 'sun',
@@ -21,8 +21,8 @@ export const ICON_NAMES = [
 ];
 /** Icons that only the lazy Expert chunks draw (`<if-lazy-icon>`): they are bundled with those chunks, not the initial bundle (500 kB budget). Keep it sorted. */
 export const LAZY_ICON_NAMES = [
-  'bezier-curve', 'check-circle', 'crosshair-simple', 'exclude', 'intersect', 'link-simple', 'link-simple-break', 'magnifying-glass', 'package',
-  'paper-plane-tilt', 'path', 'subtract', 'union', 'wrench',
+  'arrow-clockwise', 'arrow-left', 'bezier-curve', 'caret-left', 'caret-right', 'check-circle', 'crosshair-simple', 'exclude', 'info', 'intersect', 'link-simple', 'link-simple-break', 'magnifying-glass', 'package',
+  'paper-plane-tilt', 'path', 'shapes', 'sparkle', 'subtract', 'union', 'warning-circle', 'wrench',
 ];
 
 const ELEMENTS = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);

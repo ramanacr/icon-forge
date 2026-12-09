@@ -1,0 +1,12 @@
+// Notices and banners (ADR-029 R4). Loads with the lazy `iconforge-notices` chunk, with the library's message partial, not the initial stylesheet.
+// Rules are unlayered, like styles.css, so they win over the `starng` layer.
+@use '@star-ng/ui/styles/controls/message';
+
+.update-banner, .recovered { border-bottom: 1px solid var(--selection-border); background: var(--selection-surface); }
+.update-banner .star-message, .recovered .star-message { border-radius: 0; padding-inline: 22px; }
+.banner-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.banner-body p { margin: 0; font-weight: 600; }
+.banner-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.recovered-list { flex-basis: 100%; margin: 0; padding-left: var(--space-5); font-size: 13px; max-height: 160px; overflow: auto; }
+.star-message.notice, .star-message.error { margin: var(--space-2) 22px 0; }
+.star-message.error { margin-bottom: var(--space-2); }

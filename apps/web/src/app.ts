@@ -6,7 +6,7 @@ import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.
 import { assertBrowserCapabilities } from './browser-capabilities.js';
 import type { IconConsistencyWarning } from './consistency.js';
 import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
-import { DEFAULT_ADVANCED, ICO_SIZE_CHOICES, PNG_SIZE_CHOICES, exportCards, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportTarget } from './export-cards.js';
+import { DEFAULT_ADVANCED, exportCards, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportTarget } from './export-cards.js';
 import type { ExportPlan } from './export-wizard.js';
 import { overviewWindow } from './overview-window.js';
 import { validateSetInWorker, type SetValidation } from './validate-set.js';
@@ -28,6 +28,11 @@ import { StarField, StarInput } from '@star-ng/ui/field';
 import { StarInputNumber } from '@star-ng/ui/input-number';
 import { IfTooltip } from './tooltip.js';
 import { ExpertTools } from './expert-tools.js';
+import { Home, type StartChoices } from './home.js';
+import { SetOverview } from './set-overview.js';
+import { ExportOptions } from './export-options.js';
+import { Notices } from './notices.js';
+import { StarterPicker } from './starter-picker.js';
 import { setThemePreference, storedThemePreference, type ThemePreference } from './theme.js';
 import type { IconName } from './icons.generated.js';
 
@@ -47,7 +52,6 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
         }
         @if (hasProject()) { <star-button variant="secondary" (pressed)="openHome()" [disabled]="busy()"><ng-template starIcon="icon"><if-icon name="folder-open" /></ng-template>Projects</star-button> }
         <span class="status" role="status">{{ status() }}</span>
-        @if (notice()) { <span class="notice" role="status">{{ notice() }}</span> }
         @if (storageWarning()) {
           <span class="storage-warning" role="status">Browser storage may be cleared</span>
           <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save to file</star-button>
@@ -66,7 +70,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           </select>
         </star-field>
         <star-button variant="secondary" (pressed)="runCreate(gridPreset.value)" [disabled]="busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Create project</star-button>
-        <label class="open-file">Open project file
+        <label class="file-pick star-btn star-btn--secondary star-btn--md"><if-icon name="upload-simple" />Open project file
           <input #openProjectInput type="file" accept=".iconproj,application/zip" (click)="onOpenProjectClick($event)" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
         </label>
         <star-button variant="primary" (pressed)="openExportWizard($event)" [disabled]="!hasProject() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
@@ -84,93 +88,18 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
         </div>
       </header>
       @if (previewOnly()) { <p class="mobile-preview" role="status">Mobile preview only</p> }
-      @if (updateReady()) {
-        <section class="update-banner" aria-label="App update">
-          @if (!confirmUpdateReload()) {
-            <p role="status">A new version of IconForge is ready. It also works offline once loaded.</p>
-            <button type="button" (click)="runApplyUpdate()">Reload now</button>
-            <button type="button" (click)="dismissUpdate()">Later</button>
-          } @else {
-            <p role="alert">This project has changes that are not saved to a file. They stay in this browser, but save a project file first if you want a backup. Reload anyway?</p>
-            <button type="button" (click)="runSaveProject()" [disabled]="!canEdit()">Save project</button>
-            <button type="button" (click)="reloadForUpdate()">Reload anyway</button>
-            <button type="button" (click)="confirmUpdateReload.set(false)">Not now</button>
-          }
-        </section>
-      }
-      @if (recovered(); as recoveredChanges) {
-        <section class="recovered" aria-label="Recovered changes">
-          <p role="status">Recovered {{ recoveredChanges.count }} {{ recoveredChanges.count === 1 ? 'change' : 'changes' }}</p>
-          <button type="button" (click)="showRecovered.set(!showRecovered())" [attr.aria-expanded]="showRecovered()">
-            {{ showRecovered() ? 'Hide changes' : 'Inspect changes' }}</button>
-          <button type="button" (click)="dismissRecovered()">Dismiss</button>
-          @if (showRecovered()) {
-            <ol class="recovered-list" aria-label="Recovered changes list">
-              @for (item of recoveredChanges.items; track $index) { <li>{{ item }}</li> }
-            </ol>
-          }
-        </section>
+      @defer (when updateReady() || !!recovered() || !!notice() || !!error()) {
+        <iconforge-notices [updateReady]="updateReady()" [confirmUpdate]="confirmUpdateReload()" [canEdit]="canEdit()" [recovered]="recovered()"
+          [showRecovered]="showRecovered()" [notice]="notice()" [error]="error()"
+          (applyUpdate)="runApplyUpdate()" (dismissUpdate)="dismissUpdate()" (saveProject)="runSaveProject()" (reloadAnyway)="reloadForUpdate()"
+          (notNow)="confirmUpdateReload.set(false)" (toggleRecovered)="showRecovered.set(!showRecovered())" (dismissRecovered)="dismissRecovered()" />
       }
       @if (showHomeScreen()) {
-        <section class="home" aria-labelledby="home-title">
-          <h1 id="home-title">What do you want to make?</h1>
-          <fieldset class="home-style">
-            <legend>Visual language for this set</legend>
-            <label>Icon grid size
-              <select #homeGrid [disabled]="busy() || previewOnly()">
-                <option value="16">16 × 16</option><option value="24" selected>24 × 24</option><option value="32">32 × 32</option>
-              </select>
-            </label>
-            <label>Starting style
-              <select #homeStyle [disabled]="busy() || previewOnly()">
-                <option value="outline">Outline</option><option value="filled">Filled</option><option value="duotone">Duotone</option>
-              </select>
-            </label>
-            <label>Starting stroke weight
-              <input #homeWeight type="number" min="0.001" max="24" step="0.001" value="1.75" [disabled]="busy() || previewOnly()">
-            </label>
-            <label>Starting roundness
-              <input #homeRound type="number" min="0" max="12" step="0.001" value="2" [disabled]="busy() || previewOnly()">
-            </label>
-          </fieldset>
-          <div class="home-starts">
-            <div class="home-card">
-              <h2>Describe</h2>
-              <p>Tell us what you need and get a draft set.</p>
-              <button type="button" disabled aria-describedby="describe-reason">Describe</button>
-              <p id="describe-reason" class="hint">Describing icons with AI is not available yet: no provider is built in or configured, and nothing is sent anywhere. In Expert mode, the Recipe tab can review a proposal you paste.</p>
-            </div>
-            <div class="home-card">
-              <h2>Pick &amp; modify</h2>
-              <p>Start from the starter library and adjust.</p>
-              <button type="button" (click)="runStart('pick', homeGrid.value, homeStyle.value, homeWeight.value, homeRound.value)"
-                [disabled]="busy() || previewOnly()">Pick &amp; modify</button>
-            </div>
-            <div class="home-card">
-              <h2>Build from shapes</h2>
-              <p>Draw with rectangles, ellipses, lines and polygons.</p>
-              <button type="button" (click)="runStart('shapes', homeGrid.value, homeStyle.value, homeWeight.value, homeRound.value)"
-                [disabled]="busy() || previewOnly()">Build from shapes</button>
-            </div>
-          </div>
-          <div class="home-secondary">
-            <label class="open-file">Import existing set
-              <input type="file" multiple accept=".svg,image/svg+xml"
-                (change)="runImportSet($event, homeGrid.value, homeStyle.value, homeWeight.value, homeRound.value)"
-                [disabled]="busy() || previewOnly()">
-            </label>
-            <button type="button" (click)="openProjectInput.click()" [disabled]="busy() || previewOnly()">Open a saved .iconproj</button>
-            @if (hasProject()) { <button type="button" (click)="showHome.set(false)">Back to editor</button> }
-          </div>
-          <h2>Your projects</h2>
-          @if (recent().length) {
-            <ul class="recent-projects">
-              @for (item of recent(); track item.id) {
-                <li><button type="button" (click)="runOpenRecent(item.id)" [disabled]="busy() || previewOnly()">{{ item.name }} · {{ item.icons }} {{ item.icons === 1 ? 'icon' : 'icons' }}</button></li>
-              }
-            </ul>
-          } @else { <p class="hint">No saved projects in this browser yet.</p> }
-        </section>
+        @defer (on immediate) {
+          <iconforge-home [disabled]="busy() || previewOnly()" [hasProject]="hasProject()" [recent]="recent()"
+            (start)="runStart($event.kind, $event.choices)" (importSet)="runImportSet($event.event, $event.choices)"
+            (openSaved)="openProjectInput.click()" (openRecent)="runOpenRecent($event)" (back)="showHome.set(false)" />
+        }
       }
       <div class="layout" [hidden]="showHomeScreen()">
         <aside class="sidebar" aria-label="Project assets">
@@ -178,27 +107,13 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           <star-button class="rail-action" variant="secondary" fullWidth (pressed)="runAddIcon()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Add icon</star-button>
           <star-button class="rail-action" variant="secondary" fullWidth (pressed)="toggleStarters()" [disabled]="!hasProject()"><ng-template starIcon="icon">@if (showStarters()) { <if-icon name="caret-up" /> } @else { <if-icon name="books" /> }</ng-template>{{ showStarters() ? 'Hide starters' : 'Pick starter' }}</star-button>
           @if (showStarters()) {
-            <div class="starter-picker">
-              <label>Search starters <input type="search" [value]="starterQuery()" (input)="setStarterQuery($event)"></label>
-              <label>Starter category
-                <select (change)="setStarterCategory($event)">
-                  <option value="">All categories</option>
-                  @for (category of starterCategoryList(); track category) { <option [value]="category">{{ category }}</option> }
-                </select>
-              </label>
-              <p role="status">{{ starterSummary() }}</p>
-              <div class="starter-list" role="group" aria-label="Starter icons">
-                @for (starter of starterPageItems(); track starter.name) {
-                  <star-button variant="secondary" fullWidth (pressed)="runAddStarter(starter.name)" [disabled]="!canEdit()">{{ starter.label }}</star-button>
-                }
-              </div>
-              <div class="starter-pages">
-                <star-button variant="secondary" size="sm" (pressed)="changeStarterPage(-1)" [disabled]="!starterHasPrevious()"><ng-template starIcon="icon"><if-icon name="caret-left" /></ng-template>Previous starters</star-button>
-                <star-button variant="secondary" size="sm" (pressed)="changeStarterPage(1)" [disabled]="!starterHasNext()"><ng-template starIcon="icon"><if-icon name="caret-right" /></ng-template>Next starters</star-button>
-              </div>
-            </div>
+            @defer (on immediate) {
+              <iconforge-starter-picker [query]="starterQuery()" [categories]="starterCategoryList()" [summary]="starterSummary()" [items]="starterPageItems()"
+                [hasPrevious]="starterHasPrevious()" [hasNext]="starterHasNext()" [canEdit]="canEdit()"
+                (search)="setStarterQuery($event)" (category)="setStarterCategory($event)" (page)="changeStarterPage($event)" (add)="runAddStarter($event)" />
+            }
           }
-          <label class="import-file star-btn star-btn--secondary star-btn--md star-btn--full"><if-icon name="upload-simple" />Import SVG
+          <label class="file-pick import-file star-btn star-btn--secondary star-btn--md star-btn--full"><if-icon name="upload-simple" />Import SVG
             <input type="file" accept=".svg,image/svg+xml" (change)="runImportSvg($event)" [disabled]="!canEdit()">
           </label>
           @if (importMessages().length) {
@@ -251,36 +166,12 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
               }
             }
           </div>
-          <section class="set-overview" aria-label="Set overview" [hidden]="!showOverview()">
-            <div class="overview-heading">
-              <h2>Set overview</h2>
-              <star-field label="Find icons">
-                <input starInput size="sm" type="search" [value]="overviewQuery()" (input)="setOverviewQuery($event)">
-              </star-field>
-              <star-button variant="secondary" (pressed)="runMakeConsistent()" [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="sliders-horizontal" /></ng-template>Make consistent{{ selectedIconCount() ? ' (' + selectedIconCount() + ' selected)' : '' }}</star-button>
-            </div>
-            <p class="overview-count" role="status">{{ overviewSummary() }}</p>
-            <div #overviewViewport class="overview-viewport" tabindex="0" role="group" aria-label="Icon grid"
-              (scroll)="renderOverviewWindow()" (keydown)="onOverviewKeydown($event)">
-              <div class="overview-grid" [style.paddingTop.px]="overviewPadTop()" [style.paddingBottom.px]="overviewPadBottom()">
-                @for (item of overviewItems(); track item.id) {
-                  <div class="overview-item">
-                  <label class="overview-select"><input type="checkbox" [attr.aria-label]="'Select ' + item.name"
-                    [checked]="selectedIcons().has(item.id)" (change)="toggleIconSelection(item.id)"></label>
-                  <button type="button" class="overview-card" [attr.aria-label]="'Open ' + item.name" (click)="chooseIcon(item.id)">
-                    <img [src]="item.preview" [alt]="item.name + ' preview'" decoding="async">
-                    <span>{{ item.name }}</span>
-                    @for (warning of item.warnings; track warning.code) {
-                      <span class="overview-warning" [class.error]="warning.severity === 'error'">{{ warning.message }}</span>
-                    }
-                    @if (item.moreWarnings) { <span class="overview-warning">+{{ item.moreWarnings }} more</span> }
-                  </button>
-                  </div>
-                }
-              </div>
-            </div>
-            <p class="hint">Scroll or use Page Up, Page Down, Home and End. Search to jump to an icon.</p>
-          </section>
+          @defer (when showOverview()) {
+            <iconforge-set-overview [shown]="showOverview()" [query]="overviewQuery()" [summary]="overviewSummary()" [items]="overviewItems()"
+              [padTop]="overviewPadTop()" [padBottom]="overviewPadBottom()" [selected]="selectedIcons()" [canMakeConsistent]="canEdit() && hasIcon()"
+              (search)="setOverviewQuery($event)" (makeConsistent)="runMakeConsistent()" (scrolled)="renderOverviewWindow()" (toggle)="toggleIconSelection($event)"
+              (open)="chooseIcon($event)" (viewport)="attachOverviewViewport($event)" />
+          }
           @if (variantName()) {
             <p class="variant-banner" role="status">Editing variant {{ variantName() }}: edits change only this variant. Finish in the Variants dock.</p>
           }
@@ -476,12 +367,12 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           <star-button variant="secondary" fullWidth (pressed)="toggleSizePreview()" [disabled]="!hasIcon()">{{ showSizePreview() ? 'Hide size preview' : 'Preview sizes' }}</star-button>
           <section class="size-preview" aria-label="Icon size and theme preview" [hidden]="!showSizePreview()">
             <h3>Sizes and themes</h3>
-            <label class="preview-context-picker">Preview in
-              <select class="star-input star-input--sm" [value]="previewContext()" (change)="setPreviewContext($event)">
+            <star-field class="preview-context-picker" label="Preview in" for="preview-context">
+              <select id="preview-context" class="star-input star-input--sm" [value]="previewContext()" (change)="setPreviewContext($event)">
                 <option value="Button">Button</option><option value="Navigation">Navigation</option>
                 <option value="Toolbar">Toolbar</option>
               </select>
-            </label>
+            </star-field>
             <div class="size-preview-grid">
               @for (sample of previewSamples(); track sample.theme + sample.size) {
                 <div class="size-preview-tile" [class.dark]="sample.theme === 'Dark'">
@@ -521,44 +412,11 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
               </label>
             }
           </fieldset>
-          @if (exportTarget() === 'svg' || exportTarget() === 'sprite') {
-            <details class="export-advanced">
-              <summary>Advanced settings</summary>
-              <p class="hint">Applies to this export only.</p>
-              <label>Coordinate precision
-                <select (change)="setExportPrecision($event)">
-                  @for (digits of [0, 1, 2, 3]; track digits) {
-                    <option [value]="digits" [selected]="exportAdvanced().precision === digits">{{ digits }} decimals</option>
-                  }
-                </select>
-              </label>
-              @if (exportTarget() === 'sprite') {
-                <label>Symbol ID prefix <input type="text" maxlength="24" [value]="exportAdvanced().idPrefix" (change)="setExportPrefix($event)"></label>
-              }
-            </details>
-          }
-          @if (exportTarget() === 'png' || exportTarget() === 'ico') {
-            <details class="export-advanced">
-              <summary>Advanced settings</summary>
-              <p class="hint">Applies to this export only.</p>
-              <fieldset>
-                <legend>Sizes (pixels)</legend>
-                @for (size of exportTarget() === 'png' ? pngSizeChoices : icoSizeChoices; track size) {
-                  <label class="export-size-choice"><input type="checkbox" [checked]="sizeSelected(size)" (change)="toggleExportSize(size)"> {{ size }}</label>
-                }
-              </fieldset>
-              <label>Theme
-                <select (change)="setExportTheme($event)">
-                  <option value="light" [selected]="exportAdvanced().theme === 'light'">Light (black icons)</option>
-                  <option value="dark" [selected]="exportAdvanced().theme === 'dark'">Dark (white icons)</option>
-                </select>
-              </label>
-              @if (exportTarget() === 'png') {
-                <label>Padding (percent of width, 0 to 40)
-                  <input type="number" min="0" max="40" step="1" [value]="exportAdvanced().padding" (change)="setExportPadding($event)">
-                </label>
-              }
-            </details>
+          @if (exportTarget() === 'svg' || exportTarget() === 'sprite' || exportTarget() === 'png' || exportTarget() === 'ico') {
+            @defer (on immediate) {
+              <iconforge-export-options [target]="exportTarget()" [advanced]="exportAdvanced()" (precision)="setExportPrecision($event)"
+                (prefix)="setExportPrefix($event)" (toggleSize)="toggleExportSize($event)" (theme)="setExportTheme($event)" (padding)="setExportPadding($event)" />
+            }
           }
           @if (exportPlanning()) { <p class="hint" role="status">Preparing export…</p> }
           @if (exportPlan(); as plan) {
@@ -579,10 +437,9 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           </div>
         </star-dialog>
       }
-      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <ng-container #paletteHost />
     </main>`,
-  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon, StarField, StarInput, StarInputNumber, IfTooltip, ExpertTools],
+  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon, StarField, StarInput, StarInputNumber, IfTooltip, ExpertTools, Home, Notices, StarterPicker, SetOverview, ExportOptions],
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('canvas') canvas?: ElementRef<HTMLElement>;
@@ -598,8 +455,6 @@ export class App implements OnInit, OnDestroy {
   readonly rasterFailed = signal(false);
   readonly exportTargets = computed(() => exportCards(this.rasterFailed()));
   readonly exportPlanning = signal(false);
-  readonly pngSizeChoices = PNG_SIZE_CHOICES;
-  readonly icoSizeChoices = ICO_SIZE_CHOICES;
   private exportPlanSeq = 0;
   readonly exportOpen = signal(false);
   readonly exportTarget = signal<ExportTarget>('svg');
@@ -750,7 +605,7 @@ export class App implements OnInit, OnDestroy {
   readonly overviewSummary = signal('');
   readonly overviewPadTop = signal(0);
   readonly overviewPadBottom = signal(0);
-  @ViewChild('overviewViewport') overviewViewport?: ElementRef<HTMLElement>;
+  private overviewViewport?: HTMLElement;
   private overviewFiltered: IconV1[] = [];
   private overviewFilteredKey = '';
   private overviewValidation: SetValidation | null = null;
@@ -1026,7 +881,7 @@ export class App implements OnInit, OnDestroy {
   renderOverviewWindow(): void {
     const project = this.workspace?.project;
     if (!project || !this.showOverview()) return;
-    const viewport = this.overviewViewport?.nativeElement;
+    const viewport = this.overviewViewport;
     if (viewport && !viewport.clientWidth) { requestAnimationFrame(() => this.renderOverviewWindow()); }
     const filtered = this.overviewFiltered;
     const window = overviewWindow(filtered.length, viewport?.scrollTop ?? 0,
@@ -1052,16 +907,7 @@ export class App implements OnInit, OnDestroy {
       : 'No matching icons');
   }
 
-  onOverviewKeydown(event: KeyboardEvent): void {
-    const viewport = this.overviewViewport?.nativeElement;
-    if (!viewport || event.target !== viewport) return;
-    const page = viewport.clientHeight * 0.9;
-    const target = event.key === 'PageDown' ? viewport.scrollTop + page : event.key === 'PageUp' ? viewport.scrollTop - page
-      : event.key === 'Home' ? 0 : event.key === 'End' ? viewport.scrollHeight : null;
-    if (target === null) return;
-    event.preventDefault();
-    viewport.scrollTop = target;
-  }
+  attachOverviewViewport(viewport: HTMLElement): void { this.overviewViewport = viewport; this.renderOverviewWindow(); }
 
   private addGuides(svg: SVGSVGElement,
     safe: { top: number; right: number; bottom: number; left: number },
@@ -1139,7 +985,7 @@ export class App implements OnInit, OnDestroy {
     return size;
   }
 
-  runStart(kind: 'pick' | 'shapes', grid: string, style: string, weight: string, roundness: string): void {
+  runStart(kind: 'pick' | 'shapes', { grid, style, weight, roundness }: StartChoices): void {
     void this.run(async () => {
       await this.workspace.create(this.gridPreset(grid), this.startStyle(style, weight, roundness));
       this.resetOverview();
@@ -1149,7 +995,7 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  runImportSet(event: Event, grid: string, style: string, weight: string, roundness: string): void {
+  runImportSet(event: Event, { grid, style, weight, roundness }: StartChoices): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
     const files = Array.from(input.files).slice(0, 500);
@@ -1509,9 +1355,6 @@ export class App implements OnInit, OnDestroy {
     this.exportAdvanced.update(value => ({ ...value, idPrefix: event.target instanceof HTMLInputElement ? event.target.value : value.idPrefix }));
     this.refreshExportPlan();
   }
-  sizeSelected(size: number): boolean {
-    return (this.exportTarget() === 'png' ? this.exportAdvanced().pngSizes : this.exportAdvanced().icoSizes).includes(size);
-  }
   toggleExportSize(size: number): void {
     const key = this.exportTarget() === 'png' ? 'pngSizes' : 'icoSizes';
     this.exportAdvanced.update(value => {
@@ -1526,10 +1369,9 @@ export class App implements OnInit, OnDestroy {
     this.exportAdvanced.update(value => ({ ...value, theme }));
     this.refreshExportPlan();
   }
-  setExportPadding(event: Event): void {
-    if (!(event.target instanceof HTMLInputElement)) return;
-    const padding = Number(event.target.value);
-    this.exportAdvanced.update(value => ({ ...value, padding: Number.isFinite(padding) ? Math.min(40, Math.max(0, Math.round(padding))) : 0 }));
+  setExportPadding(value: number | null): void {
+    const padding = value ?? 0;
+    this.exportAdvanced.update(current => ({ ...current, padding: Number.isFinite(padding) ? Math.min(40, Math.max(0, Math.round(padding))) : 0 }));
     this.refreshExportPlan();
   }
   private refreshExportPlan(): void {
@@ -1601,7 +1443,7 @@ export class App implements OnInit, OnDestroy {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
     this.overviewQuery.set(input.value);
-    if (this.overviewViewport) this.overviewViewport.nativeElement.scrollTop = 0;
+    if (this.overviewViewport) this.overviewViewport.scrollTop = 0;
     this.refresh();
   }
 

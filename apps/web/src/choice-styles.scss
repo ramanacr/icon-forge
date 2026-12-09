@@ -1,0 +1,16 @@
+// StarNG checkbox and radio (the `choice` partial). Loaded by `<iconforge-choice-styles>` in lazy components only, never by the initial stylesheet.
+@use '@star-ng/ui/styles/controls/choice';
+
+// The library draws the tick with a web-font glyph (`ph-check`), and the font is not installed (ADR-029), so a checked box would be a plain
+// filled square. A CSS tick in the box's own colour (`--star-on-tone`) covers every star-checkbox, in light and dark.
+.star-check__input:checked + .star-check__box::after {
+  content: '';
+  width: .3rem;
+  height: .55rem;
+  border: solid currentColor;
+  border-width: 0 .14rem .14rem 0;
+  transform: translateY(-.06rem) rotate(45deg);
+}
+// A transformed tick makes the box paint above the transparent input that sits over it, and a click aimed at the input (a test, a screen
+// reader's "activate") would hit the box instead. Keep the input on top, as it is while the box is unchecked.
+.star-check__input { z-index: 1; }

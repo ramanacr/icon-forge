@@ -1,4 +1,5 @@
 import { Component, ViewEncapsulation, computed, input, output, signal } from '@angular/core';
+import { ChoiceStyles } from './choice-styles.js';
 import type { NodeUpdateOp, PathSegmentEditV1 } from '@iconforge/commands';
 import { quantize, type PathDataV1, type SceneNodeV1, type SegmentV1, type StrokeV1 } from '@iconforge/project-model';
 import { convertSegmentEdits, deleteNodeEdits, insertNodeEdits, movePointEdits, pathAnchors, setClosedEdits, setPointEdits,
@@ -167,8 +168,9 @@ const SEGMENT_LABEL = { L: 'Line', Q: 'Quadratic curve', C: 'Cubic curve' } as c
   selector: 'iconforge-expert-dock',
   styleUrl: './expert-panels.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel, FontLab, RecipePanel, StarButton, StarIconTemplate, StarField, StarInput, StarRadio, StarRadioGroup, IconForgeIcon, LazyIcon, IfTooltip],
+  imports: [ChoiceStyles, SvgEditor, ValidationDock, ComponentsPanel, VariantsPanel, FontLab, RecipePanel, StarButton, StarIconTemplate, StarField, StarInput, StarRadio, StarRadioGroup, IconForgeIcon, LazyIcon, IfTooltip],
   template: `
+    <iconforge-choice-styles />
     <section class="dock" aria-label="Playground dock">
       <div class="dock-tabs" role="tablist" aria-label="Playground panels" (keydown)="onKeydown($event)">
         @for (tab of tabs; track tab) {

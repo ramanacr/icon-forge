@@ -1,0 +1,15 @@
+// Home screen and project list (ADR-029 R4). Loads with the lazy `iconforge-home` chunk (`styleUrl`, no encapsulation) instead of the initial
+// stylesheet. Rules are unlayered, like styles.css, so they win over the `starng` layer.
+iconforge-home { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.home { flex: 1; overflow-y: auto; padding: var(--space-5) 22px; background: var(--surface-page); }
+.home h1 { margin: 0 0 var(--space-4); font-size: 22px; }
+.home-style { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface); }
+.home-style legend { padding: 0 var(--space-1); font-size: 13px; font-weight: 600; }
+.home-style star-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.home-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
+.home-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.home-card h2 { margin: 0; }
+.home-card p { margin: 0; font-size: 13px; }
+.home-card star-button { margin-top: auto; }
+.home-secondary { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-5); }
+.recent-projects { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }

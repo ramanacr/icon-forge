@@ -11,6 +11,7 @@ import { FontLab } from './font-lab.js';
 import { RecipePanel } from './recipe-panel.js';
 import { ComponentsPanel, VariantsPanel, type PanelHost } from './component-panels.js';
 import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './expert-inspector.js';
+import { StarField, StarInput } from '@star-ng/ui/field';
 
 /**
  * Expert mode panels. Loaded through `@defer`, so the shell stays inside its budget and Beginner never downloads them.
@@ -18,6 +19,7 @@ import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './
  */
 @Component({
   selector: 'iconforge-expert-inspector',
+  imports: [StarField, StarInput],
   template: `
     <section class="expert-inspector" aria-label="Expert inspector">
       <h2>Exact values</h2>
@@ -27,45 +29,47 @@ import { evaluateNumber, fieldOps, inspectorGroups, type NumericField } from './
           @if (group.reason) { <p class="hint" [id]="'expert-reason-' + gi">{{ group.reason }}</p> }
           <div class="numeric-fields">
             @for (field of group.fields; track field.key) {
-              <label>{{ field.label }}
-                <input type="text" inputmode="decimal" autocomplete="off" [attr.data-field]="field.key" [value]="field.value"
+              <star-field [label]="field.label">
+                <input starInput size="sm" type="text" inputmode="decimal" autocomplete="off" [attr.data-field]="field.key" [value]="field.value"
                   [disabled]="field.disabled || !editable()" [readOnly]="busy()"
-                  [attr.aria-describedby]="group.reason ? 'expert-reason-' + gi + ' expert-help' : 'expert-help'"
+                  [ariaDescribedBy]="group.reason ? 'expert-reason-' + gi + ' expert-help' : 'expert-help'"
                   (keydown)="onKeydown(field, $event)" (change)="onChange(field, $event)">
-              </label>
+              </star-field>
             }
           </div>
         }
         @if (paint(); as p) {
           <div class="numeric-fields">
             @if (p.fillable) {
-              <label>Fill
-                <select [value]="p.fill" (change)="onFill($event)" [disabled]="!editable()">
+              <star-field label="Fill" for="expert-fill">
+                <select id="expert-fill" class="star-input star-input--sm" [value]="p.fill" (change)="onFill($event)" [disabled]="!editable()">
                   <option value="none">None</option><option value="currentColor">Current color</option><option value="color">Colour</option>
                 </select>
-              </label>
+              </star-field>
               @if (p.fill === 'color') {
-                <label>Fill colour <input type="color" [value]="p.fillColor" (change)="onFillColor($event)" [disabled]="!editable()"></label>
+                <star-field label="Fill colour" for="expert-fill-colour">
+                  <input id="expert-fill-colour" class="color-input" type="color" [value]="p.fillColor" (change)="onFillColor($event)" [disabled]="!editable()">
+                </star-field>
               }
             }
             @if (p.stroke) {
-              <label>Stroke cap
-                <select [value]="p.stroke.cap" (change)="onStroke('cap', $event)" [disabled]="!editable()">
+              <star-field label="Stroke cap" for="expert-stroke-cap">
+                <select id="expert-stroke-cap" class="star-input star-input--sm" [value]="p.stroke.cap" (change)="onStroke('cap', $event)" [disabled]="!editable()">
                   <option value="butt">Butt</option><option value="round">Round</option><option value="square">Square</option>
                 </select>
-              </label>
-              <label>Stroke join
-                <select [value]="p.stroke.join" (change)="onStroke('join', $event)" [disabled]="!editable()">
+              </star-field>
+              <star-field label="Stroke join" for="expert-stroke-join">
+                <select id="expert-stroke-join" class="star-input star-input--sm" [value]="p.stroke.join" (change)="onStroke('join', $event)" [disabled]="!editable()">
                   <option value="miter">Miter</option><option value="round">Round</option><option value="bevel">Bevel</option>
                 </select>
-              </label>
+              </star-field>
             }
             @if (p.fillRule) {
-              <label>Fill rule
-                <select [value]="p.fillRule" (change)="onFillRule($event)" [disabled]="!editable()">
+              <star-field label="Fill rule" for="expert-fill-rule">
+                <select id="expert-fill-rule" class="star-input star-input--sm" [value]="p.fillRule" (change)="onFillRule($event)" [disabled]="!editable()">
                   <option value="nonzero">Non-zero</option><option value="evenodd">Even-odd</option>
                 </select>
-              </label>
+              </star-field>
             }
           </div>
         }

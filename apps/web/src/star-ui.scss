@@ -6,3 +6,7 @@
 @use '@star-ng/ui/styles/base';
 @use '@star-ng/ui/styles/controls/button';
 @use '@star-ng/ui/styles/controls/dialog';
+// R2: the inspector and the Set style panel use the field wrapper (label, hint), the text input, the number field and native
+// `select.star-input`; the number field's partial pulls in the select partial for its step-button base.
+@use '@star-ng/ui/styles/controls/field';
+@use '@star-ng/ui/styles/controls/input-number';

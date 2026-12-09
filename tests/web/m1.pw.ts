@@ -1738,8 +1738,9 @@ test('M1 phone preview controls meet the 44 pixel target minimum', async ({ brow
     const controls = page.locator('button:visible');
     for (let index = 0; index < await controls.count(); index++) {
       const rect = await controls.nth(index).boundingBox();
-      expect(rect?.height).toBeGreaterThanOrEqual(44);
-      expect(rect?.width).toBeGreaterThanOrEqual(44);
+      // 0.01 px of slack: bounding boxes are float32 differences, so a 44 px box at a fractional x reads 43.99998 in Firefox.
+      expect(rect?.height).toBeGreaterThanOrEqual(43.99);
+      expect(rect?.width).toBeGreaterThanOrEqual(43.99);
     }
   } finally { await context.close(); }
 });

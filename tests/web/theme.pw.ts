@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { startStaticServer } from '../helpers/static-server.js';
 
-/** ADR-029 theme: follows prefers-color-scheme until the topbar toggle stores an explicit choice, which survives a reload. */
+/** ADR-029 theme: System (default) follows prefers-color-scheme live; Light and Dark are stored per browser and survive a reload; System removes the stored choice. */
 const root = resolve('dist/web/browser');
 let server: Server;
 let baseUrl: string;
@@ -15,43 +15,78 @@ const pageColor = (page: import('@playwright/test').Page): Promise<string> => pa
 const LIGHT = 'rgb(245, 247, 251)';
 const DARK = 'rgb(14, 19, 32)';
 
+const choice = (page: import('@playwright/test').Page, name: 'System theme' | 'Light theme' | 'Dark theme') => page.getByRole('group', { name: 'Theme' }).getByRole('button', { name });
+const stored = (page: import('@playwright/test').Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('iconforge:theme'));
+
 test.describe('follows the system', () => {
   test.use({ colorScheme: 'dark' });
-  test('a dark OS shows the dark theme with the toggle unpressed state matching it', async ({ page }) => {
+  test('System is the default: a dark OS shows the dark theme, pins nothing and follows the OS live', async ({ page }) => {
     await page.goto(baseUrl);
     expect(await pageColor(page)).toBe(DARK);
-    await expect(page.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(choice(page, 'System theme')).toHaveAttribute('aria-pressed', 'true');
+    await expect(choice(page, 'Light theme')).toHaveAttribute('aria-pressed', 'false');
+    await expect(choice(page, 'Dark theme')).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => document.documentElement.dataset['theme'])).toBeUndefined();
+    expect(await stored(page)).toBeNull();
     await page.emulateMedia({ colorScheme: 'light' });
     expect(await pageColor(page)).toBe(LIGHT);
-    await expect(page.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
 test.describe('explicit choice', () => {
   test.use({ colorScheme: 'light' });
-  test('the toggle pins the theme, persists it per browser and wins over the OS setting', async ({ page }) => {
+  test('Light and Dark pin the theme, persist per browser and win over the OS; System releases it again', async ({ page }) => {
     await page.goto(baseUrl);
-    const toggle = page.getByRole('button', { name: 'Dark theme' });
     expect(await pageColor(page)).toBe(LIGHT);
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await choice(page, 'Dark theme').click();
+    await expect(choice(page, 'Dark theme')).toHaveAttribute('aria-pressed', 'true');
+    await expect(choice(page, 'System theme')).toHaveAttribute('aria-pressed', 'false');
     expect(await pageColor(page)).toBe(DARK);
+    expect(await stored(page)).toBe('dark');
     await page.reload();
     expect(await pageColor(page)).toBe(DARK);
-    await expect(page.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(choice(page, 'Dark theme')).toHaveAttribute('aria-pressed', 'true');
     await page.emulateMedia({ colorScheme: 'light' });
     expect(await pageColor(page)).toBe(DARK);
-    await page.getByRole('button', { name: 'Dark theme' }).click();
+    await choice(page, 'Light theme').click();
+    expect(await pageColor(page)).toBe(LIGHT);
+    expect(await stored(page)).toBe('light');
+    await page.emulateMedia({ colorScheme: 'dark' });
     expect(await pageColor(page)).toBe(LIGHT);
     await page.reload();
     expect(await pageColor(page)).toBe(LIGHT);
+    await expect(choice(page, 'Light theme')).toHaveAttribute('aria-pressed', 'true');
+    // Back to System: the stored choice is removed, nothing is pinned, and the page follows the OS (dark here) again, also after a reload.
+    await choice(page, 'System theme').click();
+    await expect(choice(page, 'System theme')).toHaveAttribute('aria-pressed', 'true');
+    expect(await stored(page)).toBeNull();
+    expect(await page.evaluate(() => document.documentElement.dataset['theme'])).toBeUndefined();
+    expect(await pageColor(page)).toBe(DARK);
+    await page.emulateMedia({ colorScheme: 'light' });
+    expect(await pageColor(page)).toBe(LIGHT);
+    await page.reload();
+    await expect(choice(page, 'System theme')).toHaveAttribute('aria-pressed', 'true');
+    expect(await pageColor(page)).toBe(LIGHT);
+  });
+
+  test('the theme buttons are icon-only with an aria-label equal to the tooltip text and no title', async ({ page }) => {
+    await page.goto(baseUrl);
+    for (const name of ['System theme', 'Light theme', 'Dark theme'] as const) await expect(choice(page, name)).not.toHaveAttribute('title', /.+/);
+    await page.getByRole('button', { name: 'Create project' }).focus();
+    // Tab through the (partly disabled) top bar until the first theme button, as a keyboard user does.
+    for (let step = 0; step < 15 && (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) !== 'System theme'; step++) await page.keyboard.press('Tab');
+    for (const name of ['System theme', 'Light theme', 'Dark theme'] as const) {
+      if (name !== 'System theme') await page.keyboard.press('Tab');
+      await expect(choice(page, name)).toBeFocused();
+      await expect(page.getByRole('tooltip')).toHaveText(name);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('tooltip')).toBeHidden();
+    }
   });
 
   test('layer rows keep their names, icons and states in the dark theme', async ({ page }) => {
     await page.goto(baseUrl);
-    await page.getByRole('button', { name: 'Dark theme' }).click();
+    await choice(page, 'Dark theme').click();
     await page.getByRole('button', { name: 'Create project' }).click();
     await page.getByRole('button', { name: 'Add icon' }).click();
     await page.getByRole('button', { name: 'Add ellipse' }).click();

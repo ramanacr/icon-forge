@@ -24,7 +24,11 @@ import { StarButton } from '@star-ng/ui/button';
 import { StarIconTemplate } from '@star-ng/ui/core';
 import { StarDialog, StarDialogHeaderActions } from '@star-ng/ui/dialog';
 import { IconForgeIcon } from './icons.generated.js';
-import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme } from './theme.js';
+import { StarField, StarInput } from '@star-ng/ui/field';
+import { StarInputNumber } from '@star-ng/ui/input-number';
+import { IfTooltip } from './tooltip.js';
+import { setThemePreference, storedThemePreference, type ThemePreference } from './theme.js';
+import type { IconName } from './icons.generated.js';
 
 @Component({
   selector: 'iconforge-root',
@@ -67,7 +71,13 @@ import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme 
         <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save project</star-button>
         <star-button variant="secondary" (pressed)="runSaveProjectAs()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk-back" /></ng-template>Save as…</star-button>
         <star-button variant="secondary" (pressed)="runDownloadProject()" [disabled]="!hasProject() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download project</star-button>
-        <star-button variant="secondary" iconOnly ariaLabel="Dark theme" [pt]="{ nativeButton: { attrs: { 'aria-pressed': theme() === 'dark' ? 'true' : 'false', title: 'Dark theme' } } }" (pressed)="toggleTheme()"><ng-template starIcon="icon"><if-icon name="moon" /></ng-template></star-button>
+        <div class="theme-group" role="group" aria-label="Theme">
+          @for (option of themeOptions; track option.preference) {
+            <star-button [variant]="themePreference() === option.preference ? 'primary' : 'secondary'" iconOnly [ariaLabel]="option.label" [ifTooltip]="option.label"
+              [pt]="{ nativeButton: { attrs: { 'aria-pressed': themePreference() === option.preference ? 'true' : 'false' } } }"
+              (pressed)="chooseTheme(option.preference)"><ng-template starIcon="icon"><if-icon [name]="option.icon" /></ng-template></star-button>
+          }
+        </div>
       </header>
       @if (previewOnly()) { <p class="mobile-preview" role="status">Mobile preview only</p> }
       @if (updateReady()) {
@@ -205,11 +215,11 @@ import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme 
                   [pt]="{ nativeButton: { attrs: { 'aria-pressed': layer.selected ? 'true' : 'false' } } }"
                   (pressed)="chooseLayer(layer.id, $event)" (keydown)="onLayerKeydown(layer.id, $event)">{{ layer.label }}</star-button>
                 <star-button variant="secondary" iconOnly [ariaLabel]="(layer.visible ? 'Hide ' : 'Show ') + layer.label"
-                  [pt]="{ nativeButton: { attrs: { title: (layer.visible ? 'Hide ' : 'Show ') + layer.label } } }"
+                  [ifTooltip]="(layer.visible ? 'Hide ' : 'Show ') + layer.label"
                   [disabled]="!canEdit() || layer.locked"
                   (pressed)="runLayerVisible(layer.id, !layer.visible)"><ng-template starIcon="icon">@if (layer.visible) { <if-icon name="eye" /> } @else { <if-icon name="eye-slash" /> }</ng-template></star-button>
                 <star-button variant="secondary" iconOnly [ariaLabel]="(layer.locked ? 'Unlock ' : 'Lock ') + layer.label"
-                  [pt]="{ nativeButton: { attrs: { title: (layer.locked ? 'Unlock ' : 'Lock ') + layer.label } } }"
+                  [ifTooltip]="(layer.locked ? 'Unlock ' : 'Lock ') + layer.label"
                   [disabled]="!canEdit()"
                   (pressed)="runLayerLocked(layer.id, !layer.locked)"><ng-template starIcon="icon">@if (layer.locked) { <if-icon name="lock-simple" /> } @else { <if-icon name="lock-simple-open" /> }</ng-template></star-button>
               </div>
@@ -288,34 +298,38 @@ import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme 
         <aside class="inspector" aria-label="Selection inspector" tabindex="0">
           <h2>Project</h2>
           <div class="project-name-fields">
-            <label>Project name <input #projectNameInput type="text" maxlength="120"
-              [value]="projectName()" [disabled]="!canEdit()"></label>
-            <button type="button" (click)="runRenameProject(projectNameInput.value)" [disabled]="!canEdit()">Apply project name</button>
+            <star-field label="Project name">
+              <input starInput size="sm" #projectNameInput type="text" maxlength="120" [value]="projectName()" [disabled]="!canEdit()">
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runRenameProject(projectNameInput.value)" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply project name</star-button>
           </div>
           <h2>Set style</h2>
           <div class="set-style-fields">
-            <label>Visual language
-              <select #setStyle [value]="setStyleValue()" [disabled]="!canEdit()">
+            <star-field label="Visual language" for="set-style-language">
+              <select id="set-style-language" class="star-input star-input--sm" #setStyle [value]="setStyleValue()" [disabled]="!canEdit()">
                 <option value="outline">Outline</option><option value="filled">Filled</option>
                 <option value="duotone">Duotone</option><option value="custom">Custom</option>
               </select>
-            </label>
-            <label>Set stroke width <input #setWidth type="number" min="0.001" max="24" step="0.001"
-              [value]="setStrokeWidth()" [disabled]="!canEdit()"></label>
-            <label>Roundness <input #setRoundness type="number" min="0" max="12" step="0.001"
-              [value]="setCornerRadius()" [disabled]="!canEdit()"></label>
-            <button type="button" (click)="runUpdateSetStyle(setStyle.value, setWidth.value, setRoundness.value)"
-              [disabled]="!canEdit()">Apply set style</button>
+            </star-field>
+            <star-field label="Set stroke width">
+              <star-input-number #setWidth size="sm" [value]="setStrokeWidth()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false" [disabled]="!canEdit()" />
+            </star-field>
+            <star-field label="Roundness">
+              <star-input-number #setRoundness size="sm" [value]="setCornerRadius()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false" [disabled]="!canEdit()" />
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runUpdateSetStyle(setStyle.value, num(setWidth.value()), num(setRoundness.value()))"
+              [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply set style</star-button>
           </div>
           <div class="set-style-fields">
-            <label>Padding <input #setPaddingInput type="number" min="0" max="6" step="0.001"
-              [value]="setPadding()" [disabled]="!canEdit()"></label>
-            <button type="button" (click)="runUpdateSetPadding(setPaddingInput.value)" [disabled]="!canEdit()">Apply padding</button>
+            <star-field label="Padding">
+              <star-input-number #setPaddingInput size="sm" [value]="setPadding()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false" [disabled]="!canEdit()" />
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runUpdateSetPadding(num(setPaddingInput.value()))" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply padding</star-button>
           </div>
           <p class="hint">Padding is the safe-area margin around every icon, in grid units.</p>
           <p class="hint">Sets the design policy. Existing icons are not changed.</p>
-          <button type="button" (click)="runPreviewBatch('stroke')"
-            [disabled]="!canEdit() || !hasIcon()">Preview matching stroke policy</button>
+          <star-button variant="secondary" fullWidth (pressed)="runPreviewBatch('stroke')"
+            [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="eye" /></ng-template>Preview matching stroke policy</star-button>
           @if (batchPreview(); as preview) {
             <section class="batch-preview" aria-label="Batch style preview">
               @if (preview.rejected) {
@@ -349,31 +363,35 @@ import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme 
                 </ul>
               }
               @if (preview.rejected && preview.eligibleIconIds.length) {
-                <button type="button" (click)="runPreviewBatch(preview.kind, preview.eligibleIconIds)"
-                  [disabled]="!canEdit()">Preview eligible icons only ({{ preview.eligibleIconIds.length }})</button>
+                <star-button variant="secondary" fullWidth (pressed)="runPreviewBatch(preview.kind, preview.eligibleIconIds)"
+                  [disabled]="!canEdit()">Preview eligible icons only ({{ preview.eligibleIconIds.length }})</star-button>
               }
-              <button type="button" (click)="runApplyBatchStyle()"
-                [disabled]="!canEdit() || preview.rejected || !preview.changes.length">{{ preview.kind === 'stroke' ? 'Apply stroke policy to set' : 'Apply consistency changes' }}</button>
+              <star-button variant="secondary" fullWidth (pressed)="runApplyBatchStyle()"
+                [disabled]="!canEdit() || preview.rejected || !preview.changes.length"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>{{ preview.kind === 'stroke' ? 'Apply stroke policy to set' : 'Apply consistency changes' }}</star-button>
             </section>
           }
           <h2>Icon</h2>
-          <label class="icon-name-field">Icon name
-            <input #iconName type="text" [value]="activeIconName()" [disabled]="!canEdit() || !hasIcon()">
-          </label>
-          <button type="button" (click)="runRenameIcon(iconName.value)" [disabled]="!canEdit() || !hasIcon()">Apply icon name</button>
+          <div class="icon-name-field">
+            <star-field label="Icon name">
+              <input starInput size="sm" #iconName type="text" [value]="activeIconName()" [disabled]="!canEdit() || !hasIcon()">
+            </star-field>
+          </div>
+          <star-button variant="secondary" fullWidth (pressed)="runRenameIcon(iconName.value)" [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply icon name</star-button>
           <p class="hint">Names become SVG filenames and sprite IDs.</p>
           @if (canvasNote()) { <p class="hint" data-canvas-mismatch>{{ canvasNote() }}</p> }
           <div class="icon-accessibility-fields">
-            <label>Icon use
-              <select #iconUse [value]="accessibilityKind()" (change)="setAccessibilityKind($event)"
+            <star-field label="Icon use" for="icon-use">
+              <select id="icon-use" class="star-input star-input--sm" #iconUse [value]="accessibilityKind()" (change)="setAccessibilityKind($event)"
                 [disabled]="!canEdit() || !hasIcon()">
                 <option value="decorative">Decorative</option><option value="informative">Informative</option>
               </select>
-            </label>
-            <label>Accessible name <input #accessibleName type="text" maxlength="120"
-              [value]="accessibilityLabel()" [disabled]="!canEdit() || !hasIcon() || accessibilityKind() === 'decorative'"></label>
-            <button type="button" (click)="runIconAccessibility(iconUse.value, accessibleName.value)"
-              [disabled]="!canEdit() || !hasIcon()">Apply icon use</button>
+            </star-field>
+            <star-field label="Accessible name">
+              <input starInput size="sm" #accessibleName type="text" maxlength="120"
+                [value]="accessibilityLabel()" [disabled]="!canEdit() || !hasIcon() || accessibilityKind() === 'decorative'">
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runIconAccessibility(iconUse.value, accessibleName.value)"
+              [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply icon use</star-button>
           </div>
           <h2>Validation</h2>
           @if (ruleDiagnostics().length) {
@@ -381,8 +399,8 @@ import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme 
               @for (item of ruleDiagnostics(); track item.code + item.nodeId + item.message) {
                 <li>{{ item.message }}<span class="remediation"> {{ item.remediation }}</span>
                   @if (item.fixable) {
-                    <button type="button" [attr.aria-label]="(item.dismiss ? 'Dismiss ' : 'Fix ') + item.code"
-                      [disabled]="!canEdit()" (click)="runApplyRuleFix(item)">{{ item.dismiss ? 'Dismiss' : 'Fix' }}</button>
+                    <star-button variant="secondary" size="sm" [ariaLabel]="(item.dismiss ? 'Dismiss ' : 'Fix ') + item.code"
+                      [disabled]="!canEdit()" (pressed)="runApplyRuleFix(item)">{{ item.dismiss ? 'Dismiss' : 'Fix' }}</star-button>
                   } @else { <span class="fix-reason hint" data-fix-reason>{{ item.fixReason }}</span> }
                 </li>
               }
@@ -391,8 +409,8 @@ import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme 
           <h2>Selection</h2>
           <p>{{ selected() ? 'Shape selected' : 'Select a shape on the canvas' }}</p>
           <div class="layout-fields">
-            <label>Align or distribute
-              <select #layoutKind [disabled]="!canEdit() || !canLayout()" [attr.aria-describedby]="caps().align.enabled ? null : 'align-reason'">
+            <star-field label="Align or distribute" for="layout-kind">
+              <select id="layout-kind" class="star-input star-input--sm" #layoutKind [disabled]="!canEdit() || !canLayout()" [attr.aria-describedby]="caps().align.enabled ? null : 'align-reason'">
                 <option value="left">Align left</option>
                 <option value="center-x">Align horizontal centers</option>
                 <option value="right">Align right</option>
@@ -402,56 +420,66 @@ import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme 
                 <option value="distribute-x">Distribute horizontally</option>
                 <option value="distribute-y">Distribute vertically</option>
               </select>
-            </label>
-            <button type="button" (click)="runLayout(layoutKind.value)"
-              [disabled]="!canEdit() || !canLayout()">Apply layout</button>
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runLayout(layoutKind.value)"
+              [disabled]="!canEdit() || !canLayout()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply layout</star-button>
             @if (!caps().align.enabled) { <p class="hint" id="align-reason">{{ caps().align.reason }}</p> }
           </div>
           <div class="position-fields">
-            <label>X position <input #positionX type="number" step="0.001" [value]="xPosition()" [disabled]="!canEdit() || !canPosition()"></label>
-            <label>Y position <input #positionY type="number" step="0.001" [value]="yPosition()" [disabled]="!canEdit() || !canPosition()"></label>
-            <button type="button" (click)="runPosition(positionX.value, positionY.value)"
-              [disabled]="!canEdit() || !canPosition()">Apply position</button>
-            <label>Scale percent <input #scalePercent type="number" min="0.001" max="1000" step="0.1" value="100"
-              [disabled]="!canEdit() || !canPosition()"></label>
-            <button type="button" (click)="runScale(scalePercent.value)"
-              [disabled]="!canEdit() || !canPosition()">Apply scale</button>
-            <label>Rotate degrees <input #rotateDegrees type="number" min="-360" max="360" step="1" value="0"
-              [disabled]="!canEdit() || !canPosition()"></label>
-            <button type="button" (click)="runRotation(rotateDegrees.value)"
-              [disabled]="!canEdit() || !canPosition()">Apply rotation</button>
-            <button type="button" (click)="runFlip('horizontal')"
-              [disabled]="!canEdit() || !canPosition()">Flip horizontal</button>
-            <button type="button" (click)="runFlip('vertical')"
-              [disabled]="!canEdit() || !canPosition()">Flip vertical</button>
+            <star-field label="X position">
+              <star-input-number #positionX size="sm" [value]="xPosition()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false" [disabled]="!canEdit() || !canPosition()" />
+            </star-field>
+            <star-field label="Y position">
+              <star-input-number #positionY size="sm" [value]="yPosition()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false" [disabled]="!canEdit() || !canPosition()" />
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runPosition(num(positionX.value()), num(positionY.value()))"
+              [disabled]="!canEdit() || !canPosition()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply position</star-button>
+            <star-field label="Scale percent">
+              <star-input-number #scalePercent size="sm" [value]="100" [step]="0.1" [maxFractionDigits]="6" [useGrouping]="false" [disabled]="!canEdit() || !canPosition()" />
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runScale(num(scalePercent.value()))"
+              [disabled]="!canEdit() || !canPosition()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply scale</star-button>
+            <star-field label="Rotate degrees">
+              <star-input-number #rotateDegrees size="sm" [value]="0" [step]="1" [maxFractionDigits]="6" [useGrouping]="false" [disabled]="!canEdit() || !canPosition()" />
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runRotation(num(rotateDegrees.value()))"
+              [disabled]="!canEdit() || !canPosition()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply rotation</star-button>
+            <star-button variant="secondary" fullWidth (pressed)="runFlip('horizontal')"
+              [disabled]="!canEdit() || !canPosition()"><ng-template starIcon="icon"><if-icon name="flip-horizontal" /></ng-template>Flip horizontal</star-button>
+            <star-button variant="secondary" fullWidth (pressed)="runFlip('vertical')"
+              [disabled]="!canEdit() || !canPosition()"><ng-template starIcon="icon"><if-icon name="flip-vertical" /></ng-template>Flip vertical</star-button>
             @if (!caps().size.enabled) { <p class="hint" id="size-reason">Size, padding and position: {{ caps().size.reason }}</p> }
           </div>
           <div class="appearance-fields">
-            <button type="button" disabled aria-describedby="style-reason">Convert outline ↔ filled</button>
+            <star-button variant="secondary" fullWidth [disabled]="true" [pt]="{ nativeButton: { attrs: { 'aria-describedby': 'style-reason' } } }">Convert outline ↔ filled</star-button>
             <p class="hint" id="style-reason">{{ caps().style.reason }}</p>
-            <label>Fill color <input #fillColor type="color" [value]="currentFillColor()" [disabled]="!canEdit() || !canStyle()"
-              [attr.aria-describedby]="caps().colour.enabled ? null : 'colour-reason'"></label>
-            <button type="button" (click)="runFillColor(fillColor.value)" [disabled]="!canEdit() || !canStyle()">Apply fill color</button>
+            <star-field label="Fill color" for="fill-color">
+              <input id="fill-color" class="color-input" #fillColor type="color" [value]="currentFillColor()" [disabled]="!canEdit() || !canStyle()"
+                [attr.aria-describedby]="caps().colour.enabled ? null : 'colour-reason'">
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runFillColor(fillColor.value)" [disabled]="!canEdit() || !canStyle()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply fill color</star-button>
             @if (!caps().colour.enabled) { <p class="hint" id="colour-reason">Colour: {{ caps().colour.reason }}</p> }
-            <label>Stroke width <input #strokeWidth type="number" step="0.001" min="0.001"
-              [value]="currentStrokeWidth()" [disabled]="!canEdit() || !canEditStroke()"
-              [attr.aria-describedby]="caps().weight.enabled ? null : 'weight-reason'"></label>
-            <button type="button" (click)="runStrokeWidth(strokeWidth.value)"
-              [disabled]="!canEdit() || !canEditStroke()">Apply stroke width</button>
+            <star-field label="Stroke width">
+              <star-input-number #strokeWidth size="sm" [value]="currentStrokeWidth()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false"
+                [disabled]="!canEdit() || !canEditStroke()" [ariaDescribedBy]="caps().weight.enabled ? null : 'weight-reason'" />
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runStrokeWidth(num(strokeWidth.value()))"
+              [disabled]="!canEdit() || !canEditStroke()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply stroke width</star-button>
             @if (!caps().weight.enabled) { <p class="hint" id="weight-reason">Weight: {{ caps().weight.reason }}</p> }
-            <label>Shape roundness <input #shapeRoundness type="number" step="0.001" min="0"
-              [value]="currentCornerRadius()" [disabled]="!canEdit() || !canEditCornerRadius()"
-              [attr.aria-describedby]="caps().roundness.enabled ? null : 'roundness-reason'"></label>
-            <button type="button" (click)="runCornerRadius(shapeRoundness.value)"
-              [disabled]="!canEdit() || !canEditCornerRadius()">Apply shape roundness</button>
+            <star-field label="Shape roundness">
+              <star-input-number #shapeRoundness size="sm" [value]="currentCornerRadius()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false"
+                [disabled]="!canEdit() || !canEditCornerRadius()" [ariaDescribedBy]="caps().roundness.enabled ? null : 'roundness-reason'" />
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runCornerRadius(num(shapeRoundness.value()))"
+              [disabled]="!canEdit() || !canEditCornerRadius()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply shape roundness</star-button>
             @if (!caps().roundness.enabled) { <p class="hint" id="roundness-reason">Roundness: {{ caps().roundness.reason }}</p> }
           </div>
           <ng-container #expertInspectorHost />
-          <button type="button" (click)="toggleSizePreview()" [disabled]="!hasIcon()">{{ showSizePreview() ? 'Hide size preview' : 'Preview sizes' }}</button>
+          <star-button variant="secondary" fullWidth (pressed)="toggleSizePreview()" [disabled]="!hasIcon()">{{ showSizePreview() ? 'Hide size preview' : 'Preview sizes' }}</star-button>
           <section class="size-preview" aria-label="Icon size and theme preview" [hidden]="!showSizePreview()">
             <h3>Sizes and themes</h3>
             <label class="preview-context-picker">Preview in
-              <select [value]="previewContext()" (change)="setPreviewContext($event)">
+              <select class="star-input star-input--sm" [value]="previewContext()" (change)="setPreviewContext($event)">
                 <option value="Button">Button</option><option value="Navigation">Navigation</option>
                 <option value="Toolbar">Toolbar</option>
               </select>
@@ -556,7 +584,7 @@ import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme 
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <ng-container #paletteHost />
     </main>`,
-  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon],
+  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon, StarField, StarInput, StarInputNumber, IfTooltip],
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('canvas') canvas?: ElementRef<HTMLElement>;
@@ -585,16 +613,19 @@ export class App implements OnInit, OnDestroy {
   private editorCore!: typeof import('@iconforge/editor-core');
   private pathFrame: { pointerId: number; startX: number; startY: number; inverse: DOMMatrix; tolerance: number } | null = null;
   private readonly phoneMedia = window.matchMedia('(max-width: 600px) and (pointer: coarse)');
-  /** The theme in effect (an explicit choice, else the operating system's); follows the OS while nothing is stored. */
-  readonly theme = signal<Theme>(activeTheme());
-  private readonly colorSchemeMedia = window.matchMedia('(prefers-color-scheme: dark)');
-  private readonly onColorSchemeChange = (): void => { if (!storedTheme()) this.theme.set(systemTheme()); };
-  toggleTheme(): void {
-    const next: Theme = this.theme() === 'dark' ? 'light' : 'dark';
-    pinTheme(next);
-    saveTheme(next);
-    this.theme.set(next);
+  /** System follows the OS live through CSS (nothing pinned on `<html>`); Light and Dark are stored per browser. */
+  readonly themePreference = signal<ThemePreference>(storedThemePreference());
+  readonly themeOptions: readonly { preference: ThemePreference; label: string; icon: IconName }[] = [
+    { preference: 'system', label: 'System theme', icon: 'desktop' },
+    { preference: 'light', label: 'Light theme', icon: 'sun' },
+    { preference: 'dark', label: 'Dark theme', icon: 'moon' },
+  ];
+  chooseTheme(preference: ThemePreference): void {
+    setThemePreference(preference);
+    this.themePreference.set(preference);
   }
+  /** A number field's value as the text the validation in the `run*` methods expects (empty when the field is empty). */
+  protected num(value: number | null): string { return value === null ? '' : String(value); }
   private readonly onPhoneMediaChange = (): void => {
     this.previewOnly.set(this.phoneMedia.matches);
     if (this.workspace) this.refresh();
@@ -751,7 +782,6 @@ export class App implements OnInit, OnDestroy {
   }
 
   async ngOnInit(): Promise<void> {
-    this.colorSchemeMedia.addEventListener('change', this.onColorSchemeChange);
     this.watchForUpdates();
     try {
       await assertBrowserCapabilities();
@@ -798,7 +828,6 @@ export class App implements OnInit, OnDestroy {
     window.removeEventListener('focus', this.onFocus);
     window.removeEventListener('keydown', this.onSaveKeydown);
     this.phoneMedia.removeEventListener('change', this.onPhoneMediaChange);
-    this.colorSchemeMedia.removeEventListener('change', this.onColorSchemeChange);
     if (this.workspace) void this.workspace.close();
   }
 

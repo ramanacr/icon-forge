@@ -13,9 +13,9 @@ import { createRequire } from 'node:module';
 export const WEIGHT = 'bold';
 /** Every icon the web app may render; `IconName` in the generated file is exactly this list. Keep it sorted. */
 export const ICON_NAMES = [
-  'arrow-counter-clockwise', 'books', 'caret-left', 'caret-right', 'caret-up', 'command', 'download-simple', 'export', 'eye', 'eye-slash',
-  'file-svg', 'floppy-disk', 'floppy-disk-back',
-  'folder-open', 'lock-simple', 'lock-simple-open', 'moon', 'pencil-simple', 'plus', 'sliders-horizontal', 'stack', 'upload-simple', 'x',
+  'arrow-counter-clockwise', 'books', 'caret-left', 'caret-right', 'caret-up', 'check', 'command', 'desktop', 'download-simple', 'export', 'eye',
+  'eye-slash', 'file-svg', 'flip-horizontal', 'flip-vertical', 'floppy-disk', 'floppy-disk-back',
+  'folder-open', 'lock-simple', 'lock-simple-open', 'moon', 'pencil-simple', 'plus', 'sliders-horizontal', 'stack', 'sun', 'upload-simple', 'x',
 ];
 
 const ELEMENTS = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);

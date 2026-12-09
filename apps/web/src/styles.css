@@ -4,27 +4,32 @@
 @layer iconforge-base, starng;
 
 :root {
-  --surface: #fff;
-  --surface-page: #f5f7fb;
-  --surface-hover: #f4f7ff;
-  --text: #17233d;
-  --text-muted: #52617c;
-  --border: #c7d1e2;
-  --border-subtle: #d9e0ed;
-  --accent: #2655c6;
-  --danger-surface: #fbe8e7;
-  --danger-text: #902b2b;
-  --warning: #8a5a11;
-  --success: #236747;
-  --selection-surface: #eaf0ff;
-  --selection-border: #7392e9;
-  --focus: #4371e5;
-  --accent-hover: #1d47a8;
-  --on-accent: #fff;
-  --canvas-ink: #253b69;
-  --canvas-dot: #ccd4e5;
-  --canvas-grid: #ccd7ec;
-  --canvas-safe: #94abe2;
+  /* Theme (ADR-029): every colour token is a light-dark() pair, so one declaration serves both themes. `color-scheme: light dark`
+     follows the OS (prefers-color-scheme); the topbar toggle stores an explicit choice per browser and sets data-theme on <html>,
+     which pins color-scheme below. The StarNG tokens are mapped onto these further down, so the library follows without a second set. */
+  color-scheme: light dark;
+  --surface: light-dark(#fff, #151c2c);
+  --surface-page: light-dark(#f5f7fb, #0e1320);
+  --surface-hover: light-dark(#f4f7ff, #1d2740);
+  --text: light-dark(#17233d, #e6ebf7);
+  --text-muted: light-dark(#52617c, #a9b5cd);
+  --border: light-dark(#c7d1e2, #5a6785);
+  --border-subtle: light-dark(#d9e0ed, #2d3852);
+  --accent: light-dark(#2655c6, #8aaaff);
+  --danger-surface: light-dark(#fbe8e7, #3b1b1e);
+  --danger-text: light-dark(#902b2b, #ffa3a3);
+  --warning: light-dark(#8a5a11, #f2bc6a);
+  --success: light-dark(#236747, #6fd6a4);
+  --selection-surface: light-dark(#eaf0ff, #1f2d52);
+  --selection-border: light-dark(#7392e9, #6f8fe0);
+  --focus: light-dark(#4371e5, #9db8ff);
+  --accent-hover: light-dark(#1d47a8, #a9c0ff);
+  --on-accent: light-dark(#fff, #0e1320);
+  --on-bright: light-dark(#17233d, #0e1320);
+  --canvas-ink: light-dark(#253b69, #cdd9f7);
+  --canvas-dot: light-dark(#ccd4e5, #34405c);
+  --canvas-grid: light-dark(#ccd7ec, #2f3b57);
+  --canvas-safe: light-dark(#94abe2, #6f8fe0);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -32,14 +37,16 @@
   --space-5: 20px;
   --radius-control: 7px;
   --font-ui: Inter, ui-sans-serif, system-ui, sans-serif;
-  --elevation-canvas: 0 12px 45px #25345424;
-  --elevation-dialog: 0 24px 64px #25345440;
-  --scrim: rgb(0 0 0 / 45%);
+  --elevation-canvas: 0 12px 45px light-dark(#25345424, #00000066);
+  --elevation-dialog: 0 24px 64px light-dark(#25345440, #000000a6);
+  --scrim: light-dark(rgb(0 0 0 / 45%), rgb(0 0 0 / 62%));
   --motion-fast: 120ms;
   font-family: var(--font-ui);
   color: var(--text);
   background: var(--surface-page);
 }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 @layer iconforge-base {
@@ -82,13 +89,20 @@ button:focus-visible, input:focus-visible, .inspector:focus-visible { outline: 3
 .rule-diagnostics { padding-left: var(--space-4); font-size: 12px; overflow-wrap: anywhere; }
 .rule-diagnostics li { margin-bottom: var(--space-2); }
 h2 { margin: 0 0 18px; font-size: 15px; }
-.sidebar > button { width: 100%; text-align: left; margin-bottom: var(--space-2); }
+.sidebar > star-button, .starter-list star-button { display: block; margin-bottom: var(--space-2); }
+.sidebar .star-btn { justify-content: flex-start; text-align: left; }
 .starter-picker { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
-.starter-pages { display: flex; gap: var(--space-2); }
+.starter-pages { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.starter-pages star-button { margin: 0; }
 .starter-list { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
-.starter-list button { min-height: 44px; text-align: left; }
-.import-file { display: block; margin: var(--space-2) 0 var(--space-4); font-size: 13px; }
-.import-file input { display: block; width: 100%; margin-top: var(--space-1); color: var(--text); }
+.starter-list star-button { margin: 0; }
+.starter-list .star-btn { min-height: 44px; }
+/* Import SVG keeps its native file input (label text names it, and the label is the click target on every engine); the label wears the
+   star-ng button classes, so it matches the buttons around it. The input is stretched over it and transparent, as for .open-file. */
+.import-file { position: relative; margin: var(--space-2) 0 var(--space-4); }
+.import-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.import-file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.import-file:has(input:disabled) { opacity: .48; cursor: default; }
 .open-file { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px;
   border: 1px solid var(--border); border-radius: var(--radius-control); cursor: pointer; white-space: nowrap; font-size: 13px; }
 .open-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
@@ -97,10 +111,10 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .sidebar [role="status"] { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
 .layers-heading { margin-top: 28px; }
 .layer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; margin-bottom: var(--space-2); }
-.layer-row button { min-width: 44px; min-height: 44px; padding-inline: 6px; font-size: 12px; }
-.layer-row .layer { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.layer { padding-left: 20px; }
-.asset.active, .layer.active { background: var(--selection-surface); border-color: var(--selection-border); }
+.layer-row .star-btn { min-width: 44px; min-height: 44px; padding-inline: 6px; font-size: 12px; }
+.layer-row .layer { min-width: 0; }
+.layer-row .layer .star-btn { width: 100%; padding-inline: 8px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset.active .star-btn, .layer.active .star-btn { background: var(--selection-surface); border-color: var(--selection-border); }
 .studio { display: flex; flex-direction: column; min-width: 0; }
 .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 13px 18px; background: var(--surface); border-bottom: 1px solid var(--border-subtle); }
 .stage { flex: 1; display: grid; place-items: center; position: relative; min-height: 400px; background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-size: 20px 20px; }
@@ -129,9 +143,9 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .preview-context-picker select { display: block; width: 100%; min-height: 44px; margin-top: var(--space-1); padding: 7px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); font: inherit; }
 .size-preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .size-preview-tile { display: flex; min-height: 90px; flex-direction: column; align-items: center; justify-content: center;
-  gap: var(--space-2); padding: var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-control);
-  color: var(--text); font-size: 11px; text-align: center; }
-.size-preview-tile.dark { background: var(--text); color: var(--surface); }
+  gap: var(--space-2); padding: var(--space-2); background: #fff; border: 1px solid var(--border); border-radius: var(--radius-control);
+  color: #17233d; font-size: 11px; text-align: center; }
+.size-preview-tile.dark { background: #151c2c; color: #e6ebf7; }
 .size-preview-tile img { display: block; object-fit: contain; }
 .preview-context { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; max-width: 100%; }
 .preview-context.as-button { min-width: 44px; padding: 5px; border: 1px solid currentColor; border-radius: var(--radius-control); }
@@ -161,7 +175,7 @@ h2 { margin: 0 0 18px; font-size: 15px; }
 .error { margin: 0; padding: 10px var(--space-5); background: var(--danger-surface); color: var(--danger-text); }
 .mobile-preview { margin: 0; padding: var(--space-2) var(--space-5); background: var(--selection-surface); color: var(--text); font-weight: 600; }
 @media (max-width: 850px) { .layout { grid-template-columns: 155px minmax(0, 1fr); } .inspector { display: none; } .topbar { flex-wrap: wrap; height: auto; padding: 12px; } .toolbar { flex-wrap: wrap; } }
-@media (pointer: coarse) { button, input { min-width: 44px; min-height: 44px; } }
+@media (pointer: coarse) { button, input, .import-file { min-width: 44px; min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 
 .layout[hidden] { display: none; }
@@ -312,36 +326,7 @@ dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
 .rule-diagnostics .fix-reason { display: block; }
 .rule-row .fix-reason { max-width: 30ch; }
 
-/* ---- UI kit trial (ADR-029) ----------------------------------------------------------------------------------------------------
-   Dark theme: the same semantic tokens, opt-in with `data-theme="dark"` on <html> (no toggle is exposed yet; star-ng's own dark values
-   are in its layer and are overridden by the mapping below, so one set of semantic tokens drives both libraries). */
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --surface: #151c2c;
-  --surface-page: #0e1320;
-  --surface-hover: #1d2740;
-  --text: #e6ebf7;
-  --text-muted: #a9b5cd;
-  --border: #5a6785;
-  --border-subtle: #2d3852;
-  --accent: #8aaaff;
-  --accent-hover: #a9c0ff;
-  --on-accent: #0e1320;
-  --danger-surface: #3b1b1e;
-  --danger-text: #ffa3a3;
-  --warning: #f2bc6a;
-  --success: #6fd6a4;
-  --selection-surface: #1f2d52;
-  --selection-border: #6f8fe0;
-  --focus: #9db8ff;
-  --canvas-ink: #cdd9f7;
-  --canvas-dot: #34405c;
-  --canvas-grid: #2f3b57;
-  --canvas-safe: #6f8fe0;
-  --elevation-canvas: 0 12px 45px #00000066;
-  --elevation-dialog: 0 24px 64px #000000a6;
-  --scrim: rgb(0 0 0 / 62%);
-}
+/* ---- UI kit (ADR-029) ------------------------------------------------------------------------------------------------------- */
 
 /* StarNG tokens -> IconForge semantic tokens (WIREFRAMES_AND_DESIGN_SYSTEM "Design tokens"). Unlayered, so these beat the library's
    layered light and dark defaults; each line references a semantic token, so light and dark need no second mapping. Not mapped on
@@ -381,12 +366,14 @@ dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
   --star-radius-2xl: calc(var(--radius-control) + 3px);
   --star-duration-fast: var(--motion-fast);
   --star-state-disabled-opacity: .48;
+  /* Text on a filled tone and on the bright fills: the library switches these for [data-theme=dark] only, so they are mapped here. */
+  --star-on-tone: var(--on-accent);
+  --star-on-bright: var(--on-bright);
   /* Size scale of the toolbar buttons: the app's 14px UI text and a 36px bar (the 44px touch minimum is the pointer: coarse rule above). */
   --star-button-font-size-md: .875rem;
   --star-button-padding-block-md: .5rem;
   --star-button-padding-inline-md: .75rem;
 }
-/* On the dark accent the filled button text must be dark; the library switches --star-on-tone for [data-theme=dark] by itself. */
 
 .if-icon { display: inline-flex; flex: none; width: 1.25em; height: 1.25em; }
 .if-icon svg { width: 100%; height: 100%; display: block; }

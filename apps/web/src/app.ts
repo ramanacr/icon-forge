@@ -24,6 +24,7 @@ import { StarButton } from '@star-ng/ui/button';
 import { StarIconTemplate } from '@star-ng/ui/core';
 import { StarDialog, StarDialogHeaderActions } from '@star-ng/ui/dialog';
 import { IconForgeIcon } from './icons.generated.js';
+import { activeTheme, pinTheme, saveTheme, storedTheme, systemTheme, type Theme } from './theme.js';
 
 @Component({
   selector: 'iconforge-root',
@@ -66,6 +67,7 @@ import { IconForgeIcon } from './icons.generated.js';
         <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save project</star-button>
         <star-button variant="secondary" (pressed)="runSaveProjectAs()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk-back" /></ng-template>Save as…</star-button>
         <star-button variant="secondary" (pressed)="runDownloadProject()" [disabled]="!hasProject() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download project</star-button>
+        <star-button variant="secondary" iconOnly ariaLabel="Dark theme" [pt]="{ nativeButton: { attrs: { 'aria-pressed': theme() === 'dark' ? 'true' : 'false', title: 'Dark theme' } } }" (pressed)="toggleTheme()"><ng-template starIcon="icon"><if-icon name="moon" /></ng-template></star-button>
       </header>
       @if (previewOnly()) { <p class="mobile-preview" role="status">Mobile preview only</p> }
       @if (updateReady()) {
@@ -159,8 +161,8 @@ import { IconForgeIcon } from './icons.generated.js';
       <div class="layout" [hidden]="showHomeScreen()">
         <aside class="sidebar" aria-label="Project assets">
           <h2>Icons</h2>
-          <button type="button" (click)="runAddIcon()" [disabled]="!canEdit()">Add icon</button>
-          <button type="button" (click)="toggleStarters()" [disabled]="!hasProject()">{{ showStarters() ? 'Hide starters' : 'Pick starter' }}</button>
+          <star-button class="rail-action" variant="secondary" fullWidth (pressed)="runAddIcon()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Add icon</star-button>
+          <star-button class="rail-action" variant="secondary" fullWidth (pressed)="toggleStarters()" [disabled]="!hasProject()"><ng-template starIcon="icon">@if (showStarters()) { <if-icon name="caret-up" /> } @else { <if-icon name="books" /> }</ng-template>{{ showStarters() ? 'Hide starters' : 'Pick starter' }}</star-button>
           @if (showStarters()) {
             <div class="starter-picker">
               <label>Search starters <input type="search" [value]="starterQuery()" (input)="setStarterQuery($event)"></label>
@@ -173,16 +175,16 @@ import { IconForgeIcon } from './icons.generated.js';
               <p role="status">{{ starterSummary() }}</p>
               <div class="starter-list" role="group" aria-label="Starter icons">
                 @for (starter of starterPageItems(); track starter.name) {
-                  <button type="button" (click)="runAddStarter(starter.name)" [disabled]="!canEdit()">{{ starter.label }}</button>
+                  <star-button variant="secondary" fullWidth (pressed)="runAddStarter(starter.name)" [disabled]="!canEdit()">{{ starter.label }}</star-button>
                 }
               </div>
               <div class="starter-pages">
-                <button type="button" (click)="changeStarterPage(-1)" [disabled]="!starterHasPrevious()">Previous starters</button>
-                <button type="button" (click)="changeStarterPage(1)" [disabled]="!starterHasNext()">Next starters</button>
+                <star-button variant="secondary" size="sm" (pressed)="changeStarterPage(-1)" [disabled]="!starterHasPrevious()"><ng-template starIcon="icon"><if-icon name="caret-left" /></ng-template>Previous starters</star-button>
+                <star-button variant="secondary" size="sm" (pressed)="changeStarterPage(1)" [disabled]="!starterHasNext()"><ng-template starIcon="icon"><if-icon name="caret-right" /></ng-template>Next starters</star-button>
               </div>
             </div>
           }
-          <label class="import-file">Import SVG
+          <label class="import-file star-btn star-btn--secondary star-btn--md star-btn--full"><if-icon name="upload-simple" />Import SVG
             <input type="file" accept=".svg,image/svg+xml" (change)="runImportSvg($event)" [disabled]="!canEdit()">
           </label>
           @if (importMessages().length) {
@@ -191,22 +193,25 @@ import { IconForgeIcon } from './icons.generated.js';
             </div>
           }
           @for (icon of icons(); track icon.id) {
-            <button type="button" class="asset" [class.active]="icon.id === activeIconId()"
-              (click)="chooseIcon(icon.id)">{{ icon.name }}</button>
+            <star-button class="asset" [class.active]="icon.id === activeIconId()" variant="secondary" fullWidth
+              [pt]="{ nativeButton: { attrs: { 'aria-current': icon.id === activeIconId() ? 'true' : 'false' } } }"
+              (pressed)="chooseIcon(icon.id)">{{ icon.name }}</star-button>
           }
           @if (hasIcon()) {
             <h2 class="layers-heading">Layers</h2>
             @for (layer of layers(); track layer.id) {
               <div class="layer-row">
-                <button type="button" class="layer" [class.active]="layer.selected"
-                  [attr.aria-label]="layer.label + ' layer'" [attr.aria-pressed]="layer.selected"
-                  (click)="chooseLayer(layer.id, $event)" (keydown)="onLayerKeydown(layer.id, $event)">{{ layer.label }}</button>
-                <button type="button" [attr.aria-label]="(layer.visible ? 'Hide ' : 'Show ') + layer.label"
+                <star-button class="layer" [class.active]="layer.selected" variant="secondary" [ariaLabel]="layer.label + ' layer'"
+                  [pt]="{ nativeButton: { attrs: { 'aria-pressed': layer.selected ? 'true' : 'false' } } }"
+                  (pressed)="chooseLayer(layer.id, $event)" (keydown)="onLayerKeydown(layer.id, $event)">{{ layer.label }}</star-button>
+                <star-button variant="secondary" iconOnly [ariaLabel]="(layer.visible ? 'Hide ' : 'Show ') + layer.label"
+                  [pt]="{ nativeButton: { attrs: { title: (layer.visible ? 'Hide ' : 'Show ') + layer.label } } }"
                   [disabled]="!canEdit() || layer.locked"
-                  (click)="runLayerVisible(layer.id, !layer.visible)">{{ layer.visible ? 'Hide' : 'Show' }}</button>
-                <button type="button" [attr.aria-label]="(layer.locked ? 'Unlock ' : 'Lock ') + layer.label"
+                  (pressed)="runLayerVisible(layer.id, !layer.visible)"><ng-template starIcon="icon">@if (layer.visible) { <if-icon name="eye" /> } @else { <if-icon name="eye-slash" /> }</ng-template></star-button>
+                <star-button variant="secondary" iconOnly [ariaLabel]="(layer.locked ? 'Unlock ' : 'Lock ') + layer.label"
+                  [pt]="{ nativeButton: { attrs: { title: (layer.locked ? 'Unlock ' : 'Lock ') + layer.label } } }"
                   [disabled]="!canEdit()"
-                  (click)="runLayerLocked(layer.id, !layer.locked)">{{ layer.locked ? 'Unlock' : 'Lock' }}</button>
+                  (pressed)="runLayerLocked(layer.id, !layer.locked)"><ng-template starIcon="icon">@if (layer.locked) { <if-icon name="lock-simple" /> } @else { <if-icon name="lock-simple-open" /> }</ng-template></star-button>
               </div>
             }
           }
@@ -580,6 +585,16 @@ export class App implements OnInit, OnDestroy {
   private editorCore!: typeof import('@iconforge/editor-core');
   private pathFrame: { pointerId: number; startX: number; startY: number; inverse: DOMMatrix; tolerance: number } | null = null;
   private readonly phoneMedia = window.matchMedia('(max-width: 600px) and (pointer: coarse)');
+  /** The theme in effect (an explicit choice, else the operating system's); follows the OS while nothing is stored. */
+  readonly theme = signal<Theme>(activeTheme());
+  private readonly colorSchemeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+  private readonly onColorSchemeChange = (): void => { if (!storedTheme()) this.theme.set(systemTheme()); };
+  toggleTheme(): void {
+    const next: Theme = this.theme() === 'dark' ? 'light' : 'dark';
+    pinTheme(next);
+    saveTheme(next);
+    this.theme.set(next);
+  }
   private readonly onPhoneMediaChange = (): void => {
     this.previewOnly.set(this.phoneMedia.matches);
     if (this.workspace) this.refresh();
@@ -736,6 +751,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   async ngOnInit(): Promise<void> {
+    this.colorSchemeMedia.addEventListener('change', this.onColorSchemeChange);
     this.watchForUpdates();
     try {
       await assertBrowserCapabilities();
@@ -782,6 +798,7 @@ export class App implements OnInit, OnDestroy {
     window.removeEventListener('focus', this.onFocus);
     window.removeEventListener('keydown', this.onSaveKeydown);
     this.phoneMedia.removeEventListener('change', this.onPhoneMediaChange);
+    this.colorSchemeMedia.removeEventListener('change', this.onColorSchemeChange);
     if (this.workspace) void this.workspace.close();
   }
 
@@ -1313,7 +1330,7 @@ export class App implements OnInit, OnDestroy {
     this.workspace.select(item.nodeId);
     this.refresh();
     this.appRef.tick();
-    document.querySelector<HTMLElement>('.layer[aria-pressed="true"]')?.focus();
+    document.querySelector<HTMLElement>('.layer.active button')?.focus();
   }
 
   /** Switch the Expert dock to a tab and focus it (Expert mode only). */

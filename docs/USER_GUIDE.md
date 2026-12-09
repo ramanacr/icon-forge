@@ -24,6 +24,10 @@ Rename the project and change the set padding (safe area) in the inspector.
 - **Beginner** (default): starters, basic shapes, size and style controls, set overview, Make Consistent, export. Every disabled control shows a one-line reason, and where one exists, the Expert alternative. For example Weight is enabled only for stroked shapes and Roundness only for rectangles. Beginner does not convert between outline and filled, because they are different geometry.
 - **Expert**: switch with the **Expert mode** button or Alt+Shift+E. Adds the Expert inspector (exact geometry), path editing, Boolean, Outline stroke, and a dock with the tabs **SVG, Paths, Components, Variants, Font, Preview, Validation, Recipe**. Expert code loads only when needed, so Beginner stays light.
 
+## Theme
+
+IconForge follows your system's light or dark setting. The moon button (**Dark theme**) in the top bar switches the app and remembers your choice in this browser.
+
 ## Starter library
 
 **Pick starter** (sidebar) opens a searchable picker with a category filter and paging. The library has 448 original, MIT-licensed icons in 14 categories. Choosing one adds it to the project with its source and licence recorded as provenance. Starters follow the project's grid.

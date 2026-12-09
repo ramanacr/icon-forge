@@ -33,74 +33,87 @@ async function scan(page: Page, state: string, found: Finding[], states: string[
 
 test.use({ actionTimeout: 15_000 });
 
-test('axe finds no WCAG 2.2 AA violation in any major UI state', async ({ page }) => {
-  test.setTimeout(240_000);
-  await page.addInitScript({ path: axePath });
-  const found: Finding[] = [];
-  const states: string[] = [];
-  await page.goto(baseUrl);
+/** Each scheme runs the whole sweep: `colorScheme` is the operating-system preference, which the app follows when no theme is stored. */
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`${scheme} theme`, () => {
+    test.use({ colorScheme: scheme });
+    test(`axe finds no WCAG 2.2 AA violation in any major UI state (${scheme} theme)`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await page.addInitScript({ path: axePath });
+      const found: Finding[] = [];
+      const states: string[] = [];
+      await page.goto(baseUrl);
+      expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), 'the emulated OS scheme').toBe(scheme === 'dark');
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor === 'rgb(14, 19, 32)'), 'the page follows the OS scheme').toBe(scheme === 'dark');
 
-  await scan(page, 'home, no project', found, states);
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await scan(page, 'editor, empty project', found, states);
-  await page.getByRole('button', { name: 'Add icon' }).click();
-  await scan(page, 'editor, empty icon', found, states);
-  for (const name of ['Add outlined rectangle', 'Add ellipse', 'Add line', 'Add polygon', 'Add polyline', 'Add rounded rectangle']) await page.getByRole('button', { name }).click();
-  await scan(page, 'editor, six shapes, nothing selected', found, states);
-  await page.getByRole('button', { name: 'Ellipse layer' }).click();
-  await scan(page, 'editor, ellipse selected (inspector)', found, states);
-  await page.getByRole('button', { name: 'Pick starter' }).click();
-  await scan(page, 'starter library open', found, states);
-  await page.getByRole('button', { name: 'Hide starters' }).click();
-  await page.getByRole('button', { name: 'Hide grid' }).click().catch(() => undefined);
-  await scan(page, 'editor, grid toggled', found, states);
+      await scan(page, 'home, no project', found, states);
+      await page.getByRole('button', { name: 'Create project' }).click();
+      await scan(page, 'editor, empty project', found, states);
+      await page.getByRole('button', { name: 'Add icon' }).click();
+      await scan(page, 'editor, empty icon', found, states);
+      for (const name of ['Add outlined rectangle', 'Add ellipse', 'Add line', 'Add polygon', 'Add polyline', 'Add rounded rectangle']) await page.getByRole('button', { name }).click();
+      await scan(page, 'editor, six shapes, nothing selected', found, states);
+      await page.getByRole('button', { name: 'Ellipse layer' }).click();
+      await scan(page, 'editor, ellipse selected (inspector)', found, states);
+      await page.getByRole('button', { name: 'Lock Line', exact: true }).click();
+      await page.getByRole('button', { name: 'Hide Ellipse', exact: true }).click();
+      await scan(page, 'layers: one locked, one hidden', found, states);
+      await page.getByRole('button', { name: 'Show Ellipse', exact: true }).click();
+      await page.getByRole('button', { name: 'Unlock Line', exact: true }).click();
+      await page.getByRole('button', { name: 'Pick starter' }).click();
+      await scan(page, 'starter library open', found, states);
+      await page.getByRole('button', { name: 'Hide starters' }).click();
+      await page.getByRole('button', { name: 'Hide grid' }).click().catch(() => undefined);
+      await scan(page, 'editor, grid toggled', found, states);
 
-  await page.getByRole('button', { name: 'Preview matching stroke policy' }).click();
-  await expect(page.getByRole('region', { name: 'Batch style preview' })).toBeVisible();
-  await scan(page, 'batch style preview', found, states);
+      await page.getByRole('button', { name: 'Preview matching stroke policy' }).click();
+      await expect(page.getByRole('region', { name: 'Batch style preview' })).toBeVisible();
+      await scan(page, 'batch style preview', found, states);
 
-  await page.getByRole('button', { name: 'Set overview' }).click();
-  await expect(page.getByRole('region', { name: 'Set overview' })).toBeVisible();
-  await scan(page, 'set overview', found, states);
-  await page.getByRole('button', { name: 'Return to editor' }).click();
+      await page.getByRole('button', { name: 'Set overview' }).click();
+      await expect(page.getByRole('region', { name: 'Set overview' })).toBeVisible();
+      await scan(page, 'set overview', found, states);
+      await page.getByRole('button', { name: 'Return to editor' }).click();
 
-  await page.getByRole('button', { name: 'Export…' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await scan(page, 'export wizard (default target)', found, states);
-  for (const label of ['Sprite', 'PNG', 'ICO', 'Icon font', 'Project']) {
-    const card = page.getByRole('dialog').getByRole('radio', { name: new RegExp(label, 'i') }).first();
-    if (await card.count() && await card.isEnabled()) { await card.check(); await scan(page, `export wizard, ${label}`, found, states); }
-  }
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Export…' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await scan(page, 'export wizard (default target)', found, states);
+      for (const label of ['Sprite', 'PNG', 'ICO', 'Icon font', 'Project']) {
+        const card = page.getByRole('dialog').getByRole('radio', { name: new RegExp(label, 'i') }).first();
+        if (await card.count() && await card.isEnabled()) { await card.check(); await scan(page, `export wizard, ${label}`, found, states); }
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Commands' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await scan(page, 'command palette', found, states);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Commands' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await scan(page, 'command palette', found, states);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await page.getByRole('switch', { name: 'Expert mode' }).click();
-  await page.getByRole('button', { name: 'Rectangle layer' }).first().click().catch(() => undefined);
-  await scan(page, 'expert mode, inspector and dock', found, states);
-  for (const tab of ['SVG', 'Paths', 'Components', 'Variants', 'Font', 'Preview', 'Validation', 'Recipe']) {
-    await page.getByRole('tab', { name: tab, exact: true }).click();
-    await scan(page, `expert dock, ${tab} tab`, found, states);
-  }
-  await page.getByRole('switch', { name: 'Expert mode' }).click();
+      await page.getByRole('switch', { name: 'Expert mode' }).click();
+      await page.getByRole('button', { name: 'Rectangle layer' }).first().click().catch(() => undefined);
+      await scan(page, 'expert mode, inspector and dock', found, states);
+      for (const tab of ['SVG', 'Paths', 'Components', 'Variants', 'Font', 'Preview', 'Validation', 'Recipe']) {
+        await page.getByRole('tab', { name: tab, exact: true }).click();
+        await scan(page, `expert dock, ${tab} tab`, found, states);
+      }
+      await page.getByRole('switch', { name: 'Expert mode' }).click();
 
-  await page.getByRole('button', { name: 'Projects' }).click();
-  await expect(page.getByRole('heading', { name: 'What do you want to make?' })).toBeVisible();
-  await scan(page, 'home, project open (recent list)', found, states);
+      await page.getByRole('button', { name: 'Projects' }).click();
+      await expect(page.getByRole('heading', { name: 'What do you want to make?' })).toBeVisible();
+      await scan(page, 'home, project open (recent list)', found, states);
 
-  await page.setViewportSize({ width: 390, height: 800 });
-  await scan(page, 'narrow viewport 390 px (preview only)', found, states);
-  await page.setViewportSize({ width: 320, height: 800 });
-  await scan(page, 'reflow viewport 320 px', found, states);
+      await page.setViewportSize({ width: 390, height: 800 });
+      await scan(page, 'narrow viewport 390 px (preview only)', found, states);
+      await page.setViewportSize({ width: 320, height: 800 });
+      await scan(page, 'reflow viewport 320 px', found, states);
 
-  expect(states.length).toBeGreaterThanOrEqual(24);
-  expect(found).toEqual([]);
-});
+      expect(states.length).toBeGreaterThanOrEqual(24);
+      expect(found).toEqual([]);
+    });
+  });
+}
 
 /** True when the focused element shows a focus indicator (outline, ring or underline) that is not suppressed. */
 async function hasVisibleFocus(page: Page): Promise<boolean> {

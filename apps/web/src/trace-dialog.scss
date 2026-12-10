@@ -1,0 +1,34 @@
+// "Trace image" dialog (ADR-030). Loads with the lazy dialog chunk, not the initial stylesheet; the slider partial is pulled in here for the
+// same reason (the checkbox partial comes from <iconforge-choice-styles>).
+@use '@star-ng/ui/styles/controls/slider';
+
+/* A star-dialog anchored to the top, without motion, like the export dialog (the preview changes while it is open). */
+dialog.trace-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100vh - 32px); scale: 1; opacity: 1; transition: none; }
+dialog.trace-dialog[open][data-star-closing] { scale: 1; opacity: 1; }
+dialog.trace-dialog::backdrop { transition: none; opacity: 1; background: rgb(0 0 0 / 45%); }
+@starting-style { dialog.trace-dialog[open] { scale: 1; opacity: 1; } dialog.trace-dialog[open]::backdrop { opacity: 1; } }
+.trace-host [data-star-part='closeButton'] { display: none; }
+dialog.trace-dialog .star-dialog__header { padding: var(--space-4) var(--space-5) var(--space-1); }
+dialog.trace-dialog .star-dialog__body { padding: var(--space-2) var(--space-5) var(--space-4); overflow: auto; }
+dialog.trace-dialog .star-dialog__footer { padding: var(--space-3) var(--space-5) var(--space-4); }
+dialog.trace-dialog .star-dialog__footer > * { min-height: 44px; }
+html:has(dialog.trace-dialog[open]), html:has(dialog.trace-dialog[open]) body { overflow: hidden; }
+
+.trace-drop { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-6) var(--space-4); border: 2px dashed var(--border); border-radius: var(--radius-control); text-align: center; }
+.trace-drop.over { border-color: var(--accent); background: var(--selection-surface); }
+.trace-drop p { margin: 0; }
+.trace-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+@media (max-width: 640px) { .trace-layout { grid-template-columns: minmax(0, 1fr); } }
+.trace-stage { display: grid; gap: var(--space-2); }
+/* The stage is light in both themes: sources are usually dark ink on white or transparent, and the traced path is drawn in a fixed dark ink. */
+.trace-preview { position: relative; aspect-ratio: 1; width: 100%; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-control); overflow: hidden; }
+.trace-preview .trace-source, .trace-preview .trace-result { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trace-preview .trace-source { object-fit: contain; }
+.trace-preview .trace-source.faint { opacity: .35; }
+.trace-preview .trace-result path { fill: #17233d; }
+.trace-preview[aria-busy='true'] .trace-result { opacity: .55; }
+.trace-stats { min-height: 1.5em; font-size: 13px; color: var(--text-muted); }
+.trace-error { margin: 0; color: var(--danger-text, var(--text)); font-size: 13px; font-weight: 600; }
+.trace-options { display: grid; gap: var(--space-3); }
+.trace-options star-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.trace-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; overflow-wrap: anywhere; }

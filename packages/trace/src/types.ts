@@ -17,8 +17,17 @@ export interface TraceOptions {
   readonly threshold?: number | 'otsu';
   /** Swap foreground and background after thresholding (trace light shapes on a dark background). */
   readonly invert?: boolean;
-  /** Integer nearest-neighbour upscale (1..16) applied to the binary mask before tracing; helps tiny inputs. Default 1. */
-  readonly upscale?: number;
+  /**
+   * Integer upscale factor (1..16) applied before tracing, or `'auto'` (default): 1 when the longest side is above 64 pixels, otherwise
+   * the smallest factor that reaches 160 pixels (16 px gives 10, 24 px gives 7, 48 px gives 4). Helps tiny inputs, which the method
+   * needs at a larger size.
+   */
+  readonly upscale?: number | 'auto';
+  /**
+   * How the upscale is done. `'smooth'` (default) interpolates the anti-aliased luminance with a cubic before thresholding, so tiny
+   * icons lose their pixel staircase; `'nearest'` repeats the thresholded pixels (faithful pixel art). Ignored when the factor is 1.
+   */
+  readonly resample?: 'smooth' | 'nearest';
   /** Diagonal-ambiguity rule. Default `'minority'`. */
   readonly ambiguity?: AmbiguityRule;
   /** Outlines enclosing fewer source pixels than this are dropped with everything inside them. Default 2. */
@@ -66,6 +75,8 @@ export interface TraceResult {
   readonly height: number;
   /** Luminance threshold actually used (after Otsu, if requested). */
   readonly threshold: number;
+  /** Upscale factor actually used (`'auto'` resolved). */
+  readonly upscale: number;
   /** Outlines in a stable order: raster order of their top-left pixel. */
   readonly paths: readonly TracedPath[];
   readonly stats: TraceStats;

@@ -17,13 +17,15 @@
     "@iconforge/automation": "workspace:*",
     "@iconforge/commands": "workspace:*",
     "@iconforge/compiler-core": "workspace:*",
-    "@iconforge/import-svg": "workspace:*",
-    "@iconforge/rules": "workspace:*",
     "@iconforge/export-raster": "workspace:*",
+    "@iconforge/import-svg": "workspace:*",
     "@iconforge/outline": "workspace:*",
     "@iconforge/persistence": "workspace:*",
     "@iconforge/project-model": "workspace:*",
-    "@modelcontextprotocol/sdk": "1.32.2"
+    "@iconforge/rules": "workspace:*",
+    "@iconforge/trace": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "fflate": "0.8.3"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

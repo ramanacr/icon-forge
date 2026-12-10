@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatCoordinate, pathData, toSvg } from './svg.js';
 import type { TraceResult } from './types.js';
 
-const result: TraceResult = { width: 8, height: 4, threshold: 127, stats: { pathCount: 2, holeCount: 1, lineCount: 4, cubicCount: 1, nodeCount: 5 },
+const result: TraceResult = { width: 8, height: 4, threshold: 127, upscale: 1, stats: { pathCount: 2, holeCount: 1, lineCount: 4, cubicCount: 1, nodeCount: 5 },
   paths: [
     { hole: false, area: 32, start: { x: 0, y: 0 }, segments: [
       { kind: 'line', to: { x: 8, y: 0 } }, { kind: 'cubic', c1: { x: 8.33333, y: 1 }, c2: { x: 8.0004, y: 3 }, to: { x: 8, y: 4 } },

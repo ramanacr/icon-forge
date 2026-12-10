@@ -105,6 +105,17 @@ for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 
   if (bytes > limit * 1024) throw new Error(`${label} chunk exceeds its compressed budget`);
   if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes(marker))) throw new Error(`${label} leaked into the shell`);
 }
+// ADR-030 (T2): Trace image. The dialog (with the slider control and its styles) and the module worker (bitmap decoding, the clean-room
+// tracer and the SVG writer) are two lazy chunks, fetched on first use; together they have their own budget and stay out of the shell
+// and out of the editor's lazy total.
+const traceDialogChunks = chunkWith('Traced result preview');
+const traceWorkerChunks = chunkWith('trace.option-invalid');
+if (traceDialogChunks.length !== 1 || traceWorkerChunks.length !== 1) throw new Error('Expected one Trace image dialog chunk and one Trace image worker chunk');
+const traceBytes = compressedBytes([...traceDialogChunks, ...traceWorkerChunks]);
+process.stdout.write(`Trace image dialog (${(compressedBytes(traceDialogChunks) / 1024).toFixed(2)} KiB) + worker with tracer (${(compressedBytes(traceWorkerChunks) / 1024).toFixed(2)} KiB) lazy JS: ${(traceBytes / 1024).toFixed(2)} KiB gzip / 40 KiB budget\n`);
+if (traceBytes > 40 * 1024) throw new Error('Trace image chunks exceed their compressed budget');
+for (const marker of ['Traced result preview', 'trace.option-invalid']) if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes(marker))) throw new Error('Trace image code leaked into the shell');
+if (traceDialogChunks.some(file => readFileSync(resolve(root, file), 'utf8').includes('trace.option-invalid'))) throw new Error('The tracer is bundled into the dialog chunk instead of staying in the worker');
 // WU-39: the experimental WebMCP adapter (shared automation session + precompiled tool validators) loads only with its
 // flag on and a browser model context; it must never reach the shell.
 const webMcpChunks = chunkWith('tool.input.invalid');
@@ -120,7 +131,8 @@ const serviceWorkerBytes = compressedBytes(serviceWorkers);
 process.stdout.write(`Service worker JS: ${(serviceWorkerBytes / 1024).toFixed(2)} KiB gzip / 30 KiB budget\n`);
 if (serviceWorkerBytes > 30 * 1024) throw new Error('Service worker exceeds its compressed budget');
 const lazyScripts = lazyFiles.filter(file => !serviceWorkers.includes(file) && !paperScripts.includes(file) && !fontChunks.has(file) && !compilerWorkers.includes(file) && !compilerWorkers.includes(file) && !outlineScripts.includes(file) && !sourceEditors.includes(file)
-  && !paletteChunks.includes(file) && !componentChunks.includes(file) && !fontLabChunks.includes(file) && !recipeChunks.includes(file) && !webMcpChunks.includes(file));
+  && !paletteChunks.includes(file) && !componentChunks.includes(file) && !fontLabChunks.includes(file) && !recipeChunks.includes(file) && !webMcpChunks.includes(file)
+  && !traceDialogChunks.includes(file) && !traceWorkerChunks.includes(file));
 const lazyBytes = compressedBytes(lazyScripts);
 process.stdout.write(`Editor lazy JS: ${(lazyBytes / 1024).toFixed(2)} KiB gzip / 350 KiB budget\n`);
 if (lazyBytes > 350 * 1024) throw new Error('Editor lazy JS exceeds its compressed budget');

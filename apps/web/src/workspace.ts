@@ -6,7 +6,7 @@ import { booleanOperand, gridGuides, nodeGeometryBounds, snapPointToGrid, stroke
 import { prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
   requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
-import { quantize, quantizeMatrix, type ComponentV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type VariantV1 } from '@iconforge/project-model';
+import { quantize, quantizeMatrix, type ComponentV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type TracedFromV1, type VariantV1 } from '@iconforge/project-model';
 import { evaluateIconRules, proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
@@ -713,7 +713,7 @@ export class BrowserWorkspace {
   }
 
   async importSvg(originalSvg: Uint8Array, requestedName: string,
-    provenance: Pick<ProvenanceRecordV1, 'source' | 'author' | 'license' | 'attribution'> = {}): Promise<ImportDiagnosticV1[]> {
+    provenance: Pick<ProvenanceRecordV1, 'source' | 'author' | 'license' | 'attribution' | 'tracedFrom'> = {}): Promise<ImportDiagnosticV1[]> {
     const project = this.project;
     if (!project) throw new TypeError('Create a project first');
     if (!this.writable || this.recovery) throw new TypeError('Project is read only until recovery is complete');
@@ -738,6 +738,15 @@ export class BrowserWorkspace {
     this.currentIconId = prepared.icon.id;
     this.selection.clear();
     return prepared.diagnostics;
+  }
+
+  /**
+   * ADR-030: an icon traced from a bitmap enters through the same `icon.importSvg` command as an imported file, so the hardened importer
+   * checks the tracer's SVG and the result is journalled and undoable. The SVG is the preserved original; the raster is not stored,
+   * only its name, size, SHA-256 and the tracer settings (`tracedFrom`).
+   */
+  async importTracedSvg(svg: Uint8Array, requestedName: string, tracedFrom: TracedFromV1): Promise<ImportDiagnosticV1[]> {
+    return this.importSvg(svg, requestedName, { source: `Traced from bitmap ${tracedFrom.fileName}`, tracedFrom });
   }
 
   async addStarterIcon(name: StarterIconName): Promise<void> {

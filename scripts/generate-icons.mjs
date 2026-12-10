@@ -15,7 +15,7 @@ export const WEIGHT = 'bold';
 export const ICON_NAMES = [
   'arrow-counter-clockwise', 'arrow-right', 'arrow-u-up-left', 'arrow-u-up-right', 'books', 'caret-up', 'check',
   'circle', 'circle-fill', 'command', 'desktop', 'download-simple', 'export', 'eye', 'eye-slash', 'file-svg', 'flip-horizontal', 'flip-vertical',
-  'floppy-disk', 'floppy-disk-back', 'folder-open', 'grid-four', 'hexagon', 'line-segment', 'line-segments', 'lock-simple', 'lock-simple-open',
+  'floppy-disk', 'floppy-disk-back', 'folder-open', 'grid-four', 'hexagon', 'image-square', 'line-segment', 'line-segments', 'lock-simple', 'lock-simple-open',
   'minus-square', 'moon', 'pencil-simple', 'plus', 'plus-square', 'rectangle', 'rectangle-fill', 'sliders-horizontal', 'square-fill', 'stack', 'sun',
   'trash', 'upload-simple', 'x',
 ];

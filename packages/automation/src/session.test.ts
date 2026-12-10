@@ -40,7 +40,7 @@ const fails = async (session: AutomationSession, name: string, args: unknown): P
 
 describe('tool catalogue', () => {
   it('is static, schema-described and omits mutating tools when read-only', () => {
-    expect(TOOLS.map(tool => tool.name)).toEqual(['project_summary', 'list_icons', 'get_icon', 'validate_project', 'import_svg',
+    expect(TOOLS.map(tool => tool.name)).toEqual(['project_summary', 'list_icons', 'get_icon', 'validate_project', 'import_svg', 'trace_image',
       'create_icon_from_primitives', 'apply_set_style', 'apply_fix', 'create_variant', 'compile_profile']);
     for (const tool of TOOLS) expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
     const names = setup({ readOnly: true }).session.listTools().map(tool => tool.name);

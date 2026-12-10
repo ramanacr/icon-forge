@@ -3,6 +3,8 @@ import type { AutomationHost } from '@iconforge/automation';
 import type { ProjectFile } from './project-file.js';
 import { compileResult } from './build.js';
 import type { Sandbox } from './fs-util.js';
+import { traceFile } from './trace.js';
+import { MAX_BITMAP_FILE_BYTES } from '@iconforge/trace';
 
 export const SVG_LIMIT = 2 * 1024 * 1024;
 
@@ -15,6 +17,10 @@ export function createHost(file: ProjectFile, actor: 'cli' | 'mcp', sandbox?: Sa
       const prepared = await prepareSvgImport(bytes, options).catch((error: unknown) => { throw importFailure(error); });
       return { icon: prepared.icon, provenance: prepared.provenance, diagnostics: prepared.diagnostics, conversions: prepared.conversions,
         originalSvg: prepared.originalSvg };
+    },
+    traceImage: async (path, options) => {
+      const traced = await traceFile(path, options, sandbox ? p => sandbox.readFile(p, { extension: '.png', maxBytes: MAX_BITMAP_FILE_BYTES }) : undefined);
+      return { svg: traced.svg, tracedFrom: traced.tracedFrom, fileName: traced.fileName };
     },
     compile: (project, profileName) => compileResult(project, profileName),
     save: (project, attachments) => file.save(project, attachments),

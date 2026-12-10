@@ -30,6 +30,7 @@
     "@iconforge/project-model": "workspace:*",
     "@iconforge/recipes": "workspace:*",
     "@iconforge/rules": "workspace:*",
+    "@iconforge/trace": "workspace:*",
     "@iconforge/trusted-worker": "workspace:*",
     "@star-ng/ui": "0.12.0",
     "rxjs": "7.8.2",

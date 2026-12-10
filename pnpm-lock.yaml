@@ -115,9 +115,15 @@ importers:
       '@iconforge/rules':
         specifier: workspace:*
         version: link:../../packages/rules
+      '@iconforge/trace':
+        specifier: workspace:*
+        version: link:../../packages/trace
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
     devDependencies:
       esbuild:
         specifier: 0.28.2
@@ -191,6 +197,9 @@ importers:
       '@iconforge/rules':
         specifier: workspace:*
         version: link:../../packages/rules
+      '@iconforge/trace':
+        specifier: workspace:*
+        version: link:../../packages/trace
       '@iconforge/trusted-worker':
         specifier: workspace:*
         version: link:../../packages/trusted-worker
@@ -3160,6 +3169,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:

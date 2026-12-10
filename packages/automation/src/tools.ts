@@ -11,6 +11,8 @@ export interface ToolDefinition {
   inputSchema: JsonSchema;
   /** Mutating tools are omitted in `--read-only` mode. */
   mutating: boolean;
+  /** Listed only by hosts that supply this capability (`trace`: decoding a bitmap and tracing it, ADR-030). */
+  needs?: 'trace';
   annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: false };
 }
 
@@ -94,6 +96,19 @@ export const TOOLS: readonly ToolDefinition[] = [
       author: { type: 'string', maxLength: 256 }, attribution: { type: 'string', maxLength: 1024 },
       strict: { type: 'boolean' }, ...COMMON_MUTATION }),
     oneOf: [{ required: ['path'] }, { required: ['svg'] }] } },
+  { name: 'trace_image', title: 'Trace image', mutating: true, needs: 'trace', annotations: additive,
+    description: 'Trace one PNG file inside the approved directory into a single-colour vector icon (clean-room tracer after Selinger 2003) and import it through the same hardened importer as import_svg. Only dark-on-light or light-on-dark artwork works; photos do not. Images up to 4096 by 4096 pixels. The icon records where it came from: file name, size, SHA-256 and the tracer settings (the PNG itself is not stored). Supports dryRun.',
+    inputSchema: object({ path: { type: 'string', minLength: 1, maxLength: 1024 },
+      name: { type: 'string', minLength: 1, maxLength: 64 },
+      threshold: { oneOf: [{ const: 'otsu' }, { type: 'integer', minimum: 0, maximum: 255 }], description: 'Luminance cut-off, or "otsu" (default) to choose it automatically.' },
+      invert: { type: 'boolean', description: 'Trace light shapes on a dark background.' },
+      smoothness: { type: 'number', minimum: 0, maximum: 2, description: 'Corner threshold: 0 gives polygons, 1 (default) keeps clear corners, 2 rounds everything.' },
+      removeSpecks: { type: 'number', minimum: 0, maximum: 10000, description: 'Ignore blobs smaller than this many source pixels (default 2).' },
+      simplify: { type: 'number', minimum: 0, maximum: 10, description: 'Curve tolerance in traced pixels (default 0.2); higher gives fewer nodes.' },
+      smoothUpscale: { type: 'boolean', description: 'Interpolate small images (up to 64 px) before tracing (default true).' },
+      grid: { enum: [16, 24, 32], description: 'Icon grid of the traced SVG; defaults to the project grid.' },
+      license: { type: 'string', maxLength: 128 }, source: { type: 'string', maxLength: 512 },
+      author: { type: 'string', maxLength: 256 }, attribution: { type: 'string', maxLength: 1024 }, ...COMMON_MUTATION }, ['path']) },
   { name: 'create_icon_from_primitives', title: 'Create icon from primitives', mutating: true, annotations: additive,
     description: 'Create an icon from rectangles, ellipses, lines and polylines. Omitted fill and stroke follow the project design system. Supports dryRun.',
     inputSchema: object({ name: SLUG, tags: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 64 }, maxItems: 32 },

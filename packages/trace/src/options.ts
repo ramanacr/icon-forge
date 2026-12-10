@@ -3,7 +3,8 @@ import type { AmbiguityRule, TraceOptions } from './types.js';
 export interface ResolvedTraceOptions {
   readonly threshold: number | 'otsu';
   readonly invert: boolean;
-  readonly upscale: number;
+  readonly upscale: number | 'auto';
+  readonly resample: 'smooth' | 'nearest';
   readonly ambiguity: AmbiguityRule;
   readonly minSpeckleArea: number;
   readonly cornerThreshold: number;
@@ -12,7 +13,7 @@ export interface ResolvedTraceOptions {
 }
 
 export const DEFAULT_TRACE_OPTIONS: ResolvedTraceOptions = Object.freeze({
-  threshold: 'otsu', invert: false, upscale: 1, ambiguity: 'minority', minSpeckleArea: 2,
+  threshold: 'otsu', invert: false, upscale: 'auto', resample: 'smooth', ambiguity: 'minority', minSpeckleArea: 2,
   cornerThreshold: 1, mergeCurves: true, curveTolerance: 0.2,
 });
 
@@ -25,16 +26,17 @@ function invalid(name: string): TypeError {
 /** Fill defaults and reject out-of-range values with a stable `trace.option-invalid: <name>` code. */
 export function resolveTraceOptions(options: TraceOptions = {}): ResolvedTraceOptions {
   const merged = { ...DEFAULT_TRACE_OPTIONS, ...stripUndefined(options) };
-  const { threshold, invert, upscale, ambiguity, minSpeckleArea, cornerThreshold, mergeCurves, curveTolerance } = merged;
+  const { threshold, invert, upscale, resample, ambiguity, minSpeckleArea, cornerThreshold, mergeCurves, curveTolerance } = merged;
   if (threshold !== 'otsu' && !(Number.isInteger(threshold) && threshold >= 0 && threshold <= 255)) throw invalid('threshold');
   if (typeof invert !== 'boolean') throw invalid('invert');
-  if (!Number.isInteger(upscale) || upscale < 1 || upscale > 16) throw invalid('upscale');
+  if (upscale !== 'auto' && !(Number.isInteger(upscale) && upscale >= 1 && upscale <= 16)) throw invalid('upscale');
+  if (resample !== 'smooth' && resample !== 'nearest') throw invalid('resample');
   if (!RULES.includes(ambiguity)) throw invalid('ambiguity');
   if (!Number.isFinite(minSpeckleArea) || minSpeckleArea < 0) throw invalid('minSpeckleArea');
   if (!Number.isFinite(cornerThreshold) || cornerThreshold < 0 || cornerThreshold > 2) throw invalid('cornerThreshold');
   if (typeof mergeCurves !== 'boolean') throw invalid('mergeCurves');
   if (!Number.isFinite(curveTolerance) || curveTolerance < 0 || curveTolerance > 10) throw invalid('curveTolerance');
-  return { threshold, invert, upscale, ambiguity, minSpeckleArea, cornerThreshold, mergeCurves, curveTolerance };
+  return { threshold, invert, upscale, resample, ambiguity, minSpeckleArea, cornerThreshold, mergeCurves, curveTolerance };
 }
 
 function stripUndefined(options: TraceOptions): Partial<ResolvedTraceOptions> {

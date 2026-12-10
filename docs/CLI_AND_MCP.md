@@ -99,6 +99,15 @@ iconforge import <project> --svg <file.svg> [--name n] [--license l] [--source s
 
 Imports one SVG as a new icon through the hardened importer (max 2 MB; same limits, messages and canvas fitting as the browser, see the [User Guide](USER_GUIDE.md#import-svg)). `--name` defaults to the file name. Rejected input exits 2 with an `import.*` code.
 
+### trace
+
+```text
+iconforge trace [<project>] --image <file.png> [--out <file.svg>] [--name n] [--license l] [--source s] [--author a] [--attribution t]
+                [--threshold otsu|0-255] [--invert] [--smoothness 0-2] [--remove-specks n] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32] [--dry-run]
+```
+
+Traces one PNG into a single-colour icon with the clean-room tracer ([ADR-030](adr/ADR-030-clean-room-tracer.md)). With a `<project>` the SVG goes through the same hardened importer and command as `import`, so it is journalled and undoable and the provenance records the file name, size, SHA-256, tracer version and settings (the PNG is not stored). `--out` also writes the traced SVG; without a project, `--out` is required and only the SVG is written. The CLI decodes **non-interlaced PNG only** (all colour types and depths, with its own small decoder over `fflate`); for JPEG or WebP use the web app. Limits: 20 MB, 4096 by 4096 pixels. Defaults match the web dialog (Otsu, smoothness 1, specks 2, simplify 0.2, smooth upscale for images up to 64 px, project grid).
+
 ### make-consistent
 
 ```text
@@ -196,6 +205,7 @@ Drop `--read-only` to allow edits. Edits are written to the `.iconproj` as they 
 | `validate_project` | no | Diagnostics for all or listed `iconIds`; `fixable` marks `apply_fix` candidates |
 | `compile_profile` | no | Compile `profileName`; returns artifact refs (path, size, SHA-256); optional `outDir` writes files |
 | `import_svg` | yes | Import one SVG by `path` (inside root) or inline `svg`; supports `dryRun` |
+| `trace_image` | yes | Trace one PNG by `path` (inside root, `.png`, max 20 MB) into an icon and import it; options mirror `iconforge trace`; additive, supports `dryRun`. Listed by the stdio server only: the WebMCP adapter has no bitmap decoder and does not register it |
 | `create_icon_from_primitives` | yes | Create an icon from rectangles, ellipses, lines, polylines; supports `dryRun` |
 | `apply_fix` | yes | Apply one diagnostic's fix by `iconId` and rule `code` (and `nodeId`, `segmentIndex`); supports `dryRun` |
 | `create_variant` | yes | Add a named variant with dimensions and overrides; supports `dryRun` |

@@ -67,6 +67,31 @@ Use **Import SVG** in the sidebar (one file), or **Import existing set** on the 
 
 **Canvas fitting.** If the SVG's viewBox is not already your grid, art is scaled uniformly to the largest size that fits the grid, centred, with stroke widths scaled too. If painted art (including stroke) would still cross the safe area, the scale is reduced to keep it inside. You see `import.canvas-fitted` (info; a warning when the safe-area reduction applied). The original SVG is stored untouched. An icon whose canvas does not match the set grid (older projects, edited viewBox) shows a "Canvas mismatch" note; re-import to fit it.
 
+## Trace an image
+
+Use **Trace image** in the sidebar (next to Import SVG) or the command palette (**Trace image…**) to turn a logo, a scan or a pixel icon into one editable vector icon. PNG, JPEG and WebP files work; choose one or drop it on the dialog. Everything happens on your device in a worker, and the picture is never uploaded or kept.
+
+The dialog shows a live preview over your picture. Change an option and the preview updates after a short pause (a trace that is still running is cancelled when you change something). The line under the preview shows the node count, the SVG size and the source size.
+
+| Option | What it does |
+| --- | --- |
+| Show | The traced shape, your picture, or both overlaid |
+| Threshold | **Automatic (Otsu)** picks the dark/light cut-off for you; **Choose a level** shows a slider (0 to 255) |
+| Invert | Trace the light shapes instead of the dark ones (white logo on a dark background) |
+| Smoothness | 0 gives straight-edged polygons, 1 keeps clear corners, higher rounds more |
+| Remove specks | Ignores blobs smaller than this many source pixels (dust and scanner noise) |
+| Simplify | Higher values give fewer nodes and a looser fit |
+| Smooth small images | Images up to 64 px are enlarged with smooth interpolation before tracing, so a 24 px picture traces to clean curves instead of pixel steps. Turn it off for deliberate pixel art |
+| Target grid | 16, 24 or 32; defaults to your project grid. The trace is centred and scaled to fit |
+
+**Add icon** adds the result as a normal icon through the same hardened importer as Import SVG, so it is one undoable step and the usual validation and canvas fitting apply. **Cancel** adds nothing.
+
+**Works best on** a single dark shape on a light background (or the reverse): logos, line art, glyphs. Photos and gradients trace to a mess; there is one colour only.
+
+**Limits:** files up to 20 MB and images up to 4096 by 4096 pixels. A larger or unreadable image shows a plain message and nothing changes. Tracing a 1024 px image takes well under a second on a typical computer.
+
+**Provenance.** The icon's record keeps the traced SVG (as with any import) and, next to it, the picture's file name, size, SHA-256, size in pixels, the tracer version and your settings. The picture itself is not saved in the project, which keeps projects small and your source private; the hash lets you check later that a file is the one you traced. Check that you have the right to trace and use the picture, and set a licence on the icon.
+
 ## Style and Make Consistent
 
 The **set style** (style, stroke weight, set padding, corner radius) lives in the project's design system and is edited in the inspector.

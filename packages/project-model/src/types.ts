@@ -128,4 +128,34 @@ export interface ProvenanceRecordV1 {
    * Drives the dismissible `rule.import-converted` finding; the original bytes stay in `originals/<sha256>.svg`.
    */
   conversions?: string[];
+  /**
+   * ADR-030 (T2): the icon was traced from a bitmap. `originalSha256` and `originals/<sha256>.svg` describe the SVG that the
+   * tracer produced (the object the import pipeline preserves); this block describes the raster it came from. The raster itself is
+   * not stored, only its name, size and hash.
+   */
+  tracedFrom?: TracedFromV1;
 }
+
+export interface TracedFromV1 {
+  /** Base name of the picked file, at most 255 characters. */
+  fileName: string;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  /** Size of the source file in bytes. */
+  byteSize: number;
+  /** SHA-256 (lowercase hex) of the source file's bytes. */
+  sha256: string;
+  /** Decoded size in pixels. */
+  width: number;
+  height: number;
+  /** `TRACER_VERSION` of `@iconforge/trace` that produced the SVG. */
+  tracerVersion: string;
+  /** The tracer options as used (resolved from the dialog; `'otsu'` or a level, `'auto'` or a factor). */
+  options: TracedOptionsV1;
+}
+
+/**
+ * The tracer settings as used, by name: `threshold` (a level or `'otsu'`), `invert`, `upscale` (a factor or `'auto'`), `resample`
+ * (`'smooth'` or `'nearest'`), `minSpeckleArea`, `cornerThreshold`, `curveTolerance` and `gridSize`. Kept as a plain record so the
+ * schema (and the validators bundled into several workers) stay small; `@iconforge/trace` owns the meaning of each key.
+ */
+export type TracedOptionsV1 = Record<string, string | number | boolean>;

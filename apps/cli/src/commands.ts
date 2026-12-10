@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { AutomationSession, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome } from '@iconforge/automation';
+import { AutomationSession, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions } from '@iconforge/automation';
 import { runQuery, type QueryV1 } from '@iconforge/application/queries';
 import { QUERY_TYPES } from '@iconforge/application/queries';
 import { encodeProjectArchive, openProjectArchive } from '@iconforge/persistence';
@@ -8,6 +8,7 @@ import type { ProjectV1 } from '@iconforge/project-model';
 import { parseArgs, type CommandSpec, type ParsedArgs } from './args.js';
 import { buildFiles, buildProfile } from './build.js';
 import { CliError, type ExitCode } from './errors.js';
+import { traceFile } from './trace.js';
 import { exists, sha256Hex, writeDirectoryAtomic, writeFileAtomic } from './fs-util.js';
 import { createHost } from './host.js';
 import { ProjectFile } from './project-file.js';
@@ -182,6 +183,64 @@ const importSvg: Handler = async args => {
   return { ...result, ...(format === 'json' ? { json: true as const } : {}), text: [result.text, ...notes].join('\n') };
 };
 
+/**
+ * ADR-030: trace a PNG into a single-colour icon. With a project the result is imported through the same hardened importer and
+ * command as `import` (so it is journalled, undoable and carries provenance: file name, size, SHA-256, tracer version and options;
+ * the PNG itself is not stored). `--out` also writes the traced SVG; without a project it only writes the SVG.
+ */
+const trace: Handler = async args => {
+  const image = flag(args, 'image');
+  if (!image) throw new CliError('cli.argument.required', 2, 'Missing --image');
+  const options = traceOptions(args);
+  const out = flag(args, 'out');
+  if (args.positionals.length === 0) {
+    if (!out) throw new CliError('cli.argument.required', 2, 'Give a <project> to import into, or --out <file.svg> to write the traced SVG');
+    const traced = await traceFile(image, options);
+    await writeFileAtomic(resolve(out), traced.svg);
+    const stats = traced.job.result.stats;
+    return { exitCode: 0, data: { ok: true, out, nodes: stats.nodeCount, paths: stats.pathCount, bytes: traced.svg.length, tracedFrom: traced.tracedFrom },
+      text: `wrote ${out} (${stats.nodeCount} nodes, ${traced.svg.length} bytes)` };
+  }
+  const file = await new ProjectFile(args.positionals[0]!).load();
+  const session = await openSession(file);
+  const input: Record<string, unknown> = { path: image, ...options };
+  for (const name of ['name', 'license', 'source', 'author', 'attribution'] as const) {
+    const value = flag(args, name);
+    if (value !== undefined) input[name] = value;
+  }
+  if (args.flags['dry-run'] === true) input.dryRun = true;
+  const outcome = await session.callTool('trace_image', input);
+  const result = await finishTool(file, session, outcome);
+  if (out) await writeFileAtomic(resolve(out), (await traceFile(image, options)).svg);
+  const command = result.data.command as MutationOutcome;
+  const notes = command.diagnostics.map(diagnostic => `${diagnostic.severity} ${diagnostic.code}: ${diagnostic.message}`);
+  return { ...result, ...(args.flags.json === true ? { json: true as const } : {}), text: [result.text, ...notes].join('\n') };
+};
+
+function traceOptions(args: ParsedArgs): TraceImageOptions {
+  const number = (name: string, min: number, max: number, integer = false): number | undefined => {
+    const text = flag(args, name);
+    if (text === undefined) return undefined;
+    const value = Number(text);
+    if (!text.trim() || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+      throw new CliError('cli.argument.invalid', 2, `--${name} must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max}`);
+    }
+    return value;
+  };
+  const threshold = flag(args, 'threshold');
+  const grid = flag(args, 'grid');
+  if (grid !== undefined && !['16', '24', '32'].includes(grid)) throw new CliError('cli.argument.invalid', 2, '--grid must be 16, 24 or 32');
+  const options: TraceImageOptions = {};
+  if (threshold !== undefined) options.threshold = threshold === 'otsu' ? 'otsu' : (number('threshold', 0, 255, true) as number);
+  if (args.flags.invert === true) options.invert = true;
+  const smoothness = number('smoothness', 0, 2); if (smoothness !== undefined) options.smoothness = smoothness;
+  const specks = number('remove-specks', 0, 10000); if (specks !== undefined) options.removeSpecks = specks;
+  const simplify = number('simplify', 0, 10); if (simplify !== undefined) options.simplify = simplify;
+  if (args.flags['no-smooth-upscale'] === true) options.smoothUpscale = false;
+  if (grid !== undefined) options.grid = Number(grid) as 16 | 24 | 32;
+  return options;
+}
+
 async function readSvgText(path: string): Promise<string> {
   if ((await stat(path)).size > 2 * 1024 * 1024) throw new CliError('import.source-limit', 2, 'SVG exceeds 2 MB');
   return readFile(path, 'utf8');
@@ -286,6 +345,9 @@ export const COMMANDS: Record<string, CommandEntry> = {
   inspect: { spec: { positionals: ['project'], flags: { ...common } }, handler: inspect },
   import: { spec: { positionals: ['project'], flags: { ...common, svg: 'string', name: 'string', license: 'string', source: 'string',
     author: 'string', attribution: 'string', 'dry-run': 'boolean', strict: 'boolean', format: 'string' } }, handler: importSvg },
+  trace: { spec: { positionals: [], optional: ['project'], flags: { ...common, image: 'string', out: 'string', name: 'string', license: 'string', source: 'string',
+    author: 'string', attribution: 'string', 'dry-run': 'boolean', threshold: 'string', invert: 'boolean', smoothness: 'string', 'remove-specks': 'string',
+    simplify: 'string', 'no-smooth-upscale': 'boolean', grid: 'string' } }, handler: trace },
   'make-consistent': { spec: { positionals: ['project'], flags: { ...common, ops: 'string', icons: 'string', 'dry-run': 'boolean', confirm: 'string' } }, handler: makeConsistent },
   fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
@@ -302,6 +364,9 @@ Usage: iconforge <command> [options]
   inspect  <project>
   import   <project> --svg <file.svg> [--name n] [--license l] [--dry-run] [--strict] [--format text|json|sarif]
            (gradients become a flat colour and are reported; --strict rejects them instead)
+  trace    [<project>] --image <file.png> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
+           [--smoothness 0-2] [--remove-specks px] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32]
+           (trace a PNG up to 4096 x 4096 into a single-colour icon; imports into the project, or only writes --out without one)
   make-consistent <project> [--ops stroke,corner,paint] [--icons id,id] (--dry-run | --confirm <id>)
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
   migrate  <project> --out <file>

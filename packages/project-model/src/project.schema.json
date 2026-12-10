@@ -1623,6 +1623,10 @@
             "type": "string"
           },
           "description": "ADR-028: lossy conversions made when the original was imported (for example `import.converted.gradient-to-flat`). Drives the dismissible `rule.import-converted` finding; the original bytes stay in `originals/<sha256>.svg`."
+        },
+        "tracedFrom": {
+          "$ref": "#/$defs/TracedFromV1",
+          "description": "ADR-030 (T2): the icon was traced from a bitmap. `originalSha256` and `originals/<sha256>.svg` describe the SVG that the tracer produced (the object the import pipeline preserves); this block describes the raster it came from. The raster itself is not stored, only its name, size and hash."
         }
       },
       "required": [
@@ -1630,6 +1634,68 @@
         "modified"
       ],
       "additionalProperties": false
+    },
+    "TracedFromV1": {
+      "type": "object",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "description": "Base name of the picked file, at most 255 characters."
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ]
+        },
+        "byteSize": {
+          "type": "number",
+          "description": "Size of the source file in bytes."
+        },
+        "sha256": {
+          "type": "string",
+          "description": "SHA-256 (lowercase hex) of the source file's bytes."
+        },
+        "width": {
+          "type": "number",
+          "description": "Decoded size in pixels."
+        },
+        "height": {
+          "type": "number"
+        },
+        "tracerVersion": {
+          "type": "string",
+          "description": "`TRACER_VERSION` of `@iconforge/trace` that produced the SVG."
+        },
+        "options": {
+          "$ref": "#/$defs/TracedOptionsV1",
+          "description": "The tracer options as used (resolved from the dialog; `'otsu'` or a level, `'auto'` or a factor)."
+        }
+      },
+      "required": [
+        "fileName",
+        "mimeType",
+        "byteSize",
+        "sha256",
+        "width",
+        "height",
+        "tracerVersion",
+        "options"
+      ],
+      "additionalProperties": false
+    },
+    "TracedOptionsV1": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "description": "The tracer settings as used, by name: `threshold` (a level or `'otsu'`), `invert`, `upscale` (a factor or `'auto'`), `resample` (`'smooth'` or `'nearest'`), `minSpeckleArea`, `cornerThreshold`, `curveTolerance` and `gridSize`. Kept as a plain record so the schema (and the validators bundled into several workers) stay small; `@iconforge/trace` owns the meaning of each key."
     }
   }
 }

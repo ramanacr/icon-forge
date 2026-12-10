@@ -1,7 +1,7 @@
 // Pipeline: preprocessing, loops, straight runs, optimal polygon, vertex adjustment, corners and smoothing, curve merging.
 import { extractLoops } from './boundary.js';
 import { analyseVertices } from './corners.js';
-import { thresholdImage, upscaleMask } from './mask.js';
+import { autoUpscaleFactor, prepareMask } from './mask.js';
 import { planPieces } from './merge.js';
 import { resolveTraceOptions } from './options.js';
 import { emitOutline } from './outline.js';
@@ -13,9 +13,8 @@ import type { RgbaImage, TraceOptions, TraceResult, TracedPath } from './types.j
 /** Trace an RGBA image into closed outlines of lines and cubics. Pure and deterministic: same input, same output. */
 export function traceBitmap(image: RgbaImage, options: TraceOptions = {}): TraceResult {
   const settings = resolveTraceOptions(options);
-  const { mask: source, level } = thresholdImage(image, settings.threshold, settings.invert);
-  const mask = upscaleMask(source, settings.upscale);
-  const factor = settings.upscale;
+  const factor = settings.upscale === 'auto' ? autoUpscaleFactor(image.width, image.height) : settings.upscale;
+  const { mask, level } = prepareMask(image, settings.threshold, settings.invert, factor, settings.resample);
   const loops = extractLoops(mask, settings.ambiguity, settings.minSpeckleArea * factor * factor);
   const paths: TracedPath[] = [];
   let lineCount = 0;
@@ -34,6 +33,6 @@ export function traceBitmap(image: RgbaImage, options: TraceOptions = {}): Trace
     const last = path.segments[path.segments.length - 1];
     if (!last || last.to.x !== path.start.x || last.to.y !== path.start.y) lineCount++; // implied closing edge
   }
-  return { width: image.width, height: image.height, threshold: level, paths,
+  return { width: image.width, height: image.height, threshold: level, upscale: factor, paths,
     stats: { pathCount: paths.length, holeCount, lineCount, cubicCount, nodeCount: lineCount + cubicCount } };
 }

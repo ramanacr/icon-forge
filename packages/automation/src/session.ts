@@ -2,7 +2,7 @@ import { ProjectDispatcher, type CommandResult, type DryRunRecord } from '@iconf
 import { runQuery, type CompileRunResultV1, type DiagnosticV1, type QueryResultMap, type QueryV1 } from '@iconforge/application/queries';
 import type { CommandEnvelopeV1, ImportDiagnosticV1 } from '@iconforge/commands';
 import { evaluateIconRules } from '@iconforge/rules';
-import type { IconV1, PaintV1, ProjectV1, ProvenanceRecordV1, SceneNodeV1, StrokeV1, VariantV1 } from '@iconforge/project-model';
+import type { IconV1, PaintV1, ProjectV1, ProvenanceRecordV1, SceneNodeV1, StrokeV1, TracedFromV1, VariantV1 } from '@iconforge/project-model';
 import { RESOURCES, RESOURCE_TEMPLATES, TOOLS, type ToolDefinition } from './tools.js';
 import * as compiledValidators from './tools.validator.mjs';
 
@@ -39,6 +39,11 @@ export interface AutomationHost {
     fit: { width: number; height: number; safeArea: { top: number; right: number; bottom: number; left: number } };
     /** ADR-028: reject gradients and render-neutral attributes instead of converting them. */
     strict?: boolean }): Promise<PreparedImport>;
+  /**
+   * ADR-030: decode one bitmap read inside the approved directory, trace it and return the SVG text for the import pipeline together
+   * with the `tracedFrom` record. Absent in hosts that cannot decode (the browser's WebMCP adapter), which then do not list `trace_image`.
+   */
+  traceImage?(path: string, options: TraceImageOptions): Promise<{ svg: Uint8Array; tracedFrom: TracedFromV1; fileName: string }>;
   /** Read an SVG inside the host's approved directory; the host enforces the sandbox. */
   readSvg?(path: string): Promise<Uint8Array>;
   /** Compile any target; defaults to the compiler-core query (svg and sprite). */
@@ -102,6 +107,11 @@ export interface MutationOutcome {
   confirmation?: { confirmsDryRun: string; revision: number; expiresInSeconds: number };
   /** import_svg only: the individual conversions behind the conversion notes in `diagnostics` (ADR-028). */
   conversions?: ImportConversionReport[];
+}
+
+export interface TraceImageOptions {
+  threshold?: number | 'otsu'; invert?: boolean; smoothness?: number; removeSpecks?: number; simplify?: number;
+  smoothUpscale?: boolean; grid?: 16 | 24 | 32;
 }
 
 export interface FixableDiagnostic extends Omit<DiagnosticV1, 'fix'> { fixable: boolean }
@@ -180,12 +190,13 @@ export class AutomationSession {
     return this.backend instanceof DispatcherBackend ? this.backend.dispatcher.exportDryRuns() : [];
   }
 
-  listTools(): ToolDefinition[] { return TOOLS.filter(tool => !this.readOnly || !tool.mutating); }
+  private supported(tool: ToolDefinition): boolean { return tool.needs !== 'trace' || this.host.traceImage !== undefined; }
+  listTools(): ToolDefinition[] { return TOOLS.filter(tool => this.supported(tool) && (!this.readOnly || !tool.mutating)); }
   /**
    * Tools a long-lived adapter (WebMCP) registers once: with a live read-only predicate the writable state can change
    * after registration, so every tool is registered and a mutating call made while read-only fails `tool.read-only`.
    */
-  listRegistrableTools(): ToolDefinition[] { return typeof this.readOnlyFlag === 'function' ? [...TOOLS] : this.listTools(); }
+  listRegistrableTools(): ToolDefinition[] { return typeof this.readOnlyFlag === 'function' ? TOOLS.filter(tool => this.supported(tool)) : this.listTools(); }
 
   query<T extends QueryV1['type']>(query: Extract<QueryV1, { type: T }>): QueryResultMap[T] {
     return runQuery(this.project, query);
@@ -246,6 +257,7 @@ export class AutomationSession {
       case 'get_icon': return this.query({ type: 'icon.get', params: { iconId: input.iconId as string } });
       case 'validate_project': return { diagnostics: projectDiagnostics(this.project, input.iconIds as string[] | undefined) };
       case 'import_svg': return this.importSvg(input, extra);
+      case 'trace_image': return this.traceImage(input, extra);
       case 'create_icon_from_primitives': return this.apply(this.envelope('icon.add',
         { icon: this.buildIcon(input) }, extra));
       case 'apply_set_style': return this.apply(this.envelope('set.applyStyle', { iconIds: input.iconIds,
@@ -262,7 +274,21 @@ export class AutomationSession {
     }
   }
 
-  private async importSvg(input: Record<string, unknown>, extra: { dryRun?: boolean; commandId?: string }): Promise<MutationOutcome> {
+  private async traceImage(input: Record<string, unknown>, extra: { dryRun?: boolean; commandId?: string }): Promise<MutationOutcome> {
+    if (!this.host.traceImage) throw new ToolError('tool.unavailable', 'This host cannot trace images');
+    const options: TraceImageOptions = {};
+    if (input.threshold !== undefined) options.threshold = input.threshold as number | 'otsu';
+    for (const key of ['invert', 'smoothUpscale'] as const) if (typeof input[key] === 'boolean') options[key] = input[key] as boolean;
+    for (const key of ['smoothness', 'removeSpecks', 'simplify'] as const) if (typeof input[key] === 'number') options[key] = input[key] as number;
+    const { grid } = this.project.designSystem;
+    options.grid = input.grid === 16 || input.grid === 24 || input.grid === 32 ? input.grid : grid.width === 16 || grid.width === 32 ? grid.width : 24;
+    const traced = await this.host.traceImage(input.path as string, options);
+    return this.importSvg({ ...input, svg: new TextDecoder().decode(traced.svg), name: input.name ?? traced.fileName.replace(/\.[A-Za-z0-9]+$/, ''),
+      source: input.source ?? `Traced from bitmap ${traced.fileName}`, path: undefined }, extra, traced.tracedFrom);
+  }
+
+  private async importSvg(input: Record<string, unknown>, extra: { dryRun?: boolean; commandId?: string },
+    tracedFrom?: TracedFromV1): Promise<MutationOutcome> {
     if (!this.host.prepareImport) throw new ToolError('tool.unavailable', 'This host cannot import SVG');
     let bytes: Uint8Array;
     let base = typeof input.name === 'string' ? input.name : undefined;
@@ -282,7 +308,8 @@ export class AutomationSession {
       ...(typeof input.license === 'string' ? { license: input.license } : {}),
       ...(typeof input.source === 'string' ? { source: input.source } : {}),
       ...(typeof input.author === 'string' ? { author: input.author } : {}),
-      ...(typeof input.attribution === 'string' ? { attribution: input.attribution } : {}) };
+      ...(typeof input.attribution === 'string' ? { attribution: input.attribution } : {}),
+      ...(tracedFrom ? { tracedFrom } : {}) };
     const sha = provenance.originalSha256;
     const diagnostics = prepared.diagnostics.map(({ code, severity, message }) => ({ code, severity, message }));
     const outcome = await this.apply(this.envelope('icon.importSvg', { icon: prepared.icon, provenance, diagnostics }, extra),

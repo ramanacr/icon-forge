@@ -10,7 +10,7 @@ import { DEFAULT_ADVANCED, exportCards, formatBytes, licenceImpactSummary, type 
 import type { ExportPlan } from './export-wizard.js';
 import { overviewWindow } from './overview-window.js';
 import { validateSetInWorker, type SetValidation } from './validate-set.js';
-import type { IconV1, SceneNodeV1 } from '@iconforge/project-model';
+import type { IconV1, SceneNodeV1, TracedFromV1 } from '@iconforge/project-model';
 import type { IconGridPreset, NodeUpdateOp } from '@iconforge/commands';
 import type { BooleanOp } from '@iconforge/geometry';
 import type { ExpertDock, ExpertInspector } from './expert-panels.js';
@@ -116,6 +116,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           <label class="file-pick import-file star-btn star-btn--secondary star-btn--md star-btn--full"><if-icon name="upload-simple" />Import SVG
             <input type="file" accept=".svg,image/svg+xml" (change)="runImportSvg($event)" [disabled]="!canEdit()">
           </label>
+          <star-button class="rail-action" variant="secondary" fullWidth (pressed)="openTraceImage($event)" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="image-square" /></ng-template>Trace image</star-button>
           @if (importMessages().length) {
             <div role="status">
               @for (message of importMessages(); track message) { <p>{{ message }}</p> }
@@ -438,6 +439,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
         </star-dialog>
       }
       <ng-container #paletteHost />
+      <ng-container #traceHost />
     </main>`,
   imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon, StarField, StarInput, StarInputNumber, IfTooltip, ExpertTools, Home, Notices, StarterPicker, SetOverview, ExportOptions],
 })
@@ -450,6 +452,8 @@ export class App implements OnInit, OnDestroy {
   private expertLoading = false;
   @ViewChild('paletteHost', { read: ViewContainerRef }) paletteHost?: ViewContainerRef;
   private palette: ComponentRef<CommandPalette> | null = null;
+  @ViewChild('traceHost', { read: ViewContainerRef }) traceHost?: ViewContainerRef;
+  private traceDialog: ComponentRef<import('./trace-dialog.js').TraceDialog> | null = null;
   private registry: typeof import('./palette-registry.js') | null = null;
   private webMcp: { unregister(): void } | null = null;
   readonly rasterFailed = signal(false);
@@ -1234,6 +1238,43 @@ export class App implements OnInit, OnDestroy {
       }
       this.palette.instance.open(this, invoker);
     } catch (error) { this.error.set(this.message(error)); }
+  }
+
+  /**
+   * Trace image (ADR-030, lazy): the dialog, its worker and the tracer load on first use. The traced SVG comes back through
+   * `addTracedIcon` and enters as an ordinary `icon.importSvg` command.
+   */
+  async openTraceImage(origin?: Event): Promise<void> {
+    if (!this.canEdit() || !this.traceHost) return;
+    const invoker = FocusReturn.invokerOf(origin);
+    try {
+      if (!this.traceDialog) {
+        const { TraceDialog } = await import('./trace-dialog.js');
+        this.traceDialog = this.traceHost.createComponent(TraceDialog);
+      }
+      this.traceDialog.instance.open({
+        gridSize: () => this.workspace.project?.designSystem.grid.width ?? 24,
+        canEdit: () => this.canEdit() || this.traceBusy,
+        addTracedIcon: (svg, fileName, tracedFrom) => this.addTracedIcon(svg, fileName, tracedFrom),
+      }, invoker);
+    } catch (error) { this.error.set(this.message(error)); }
+  }
+  /** Set while Add icon runs: `run` disables editing, and the dialog's own button must not read that as "cannot edit". */
+  private traceBusy = false;
+  private async addTracedIcon(svg: Uint8Array, fileName: string, tracedFrom: TracedFromV1): Promise<string | null> {
+    if (this.busy()) return 'The editor is busy. Try again in a moment.';
+    let failure: string | null = null;
+    this.importMessages.set([]);
+    this.traceBusy = true;
+    try {
+      await this.run(async () => {
+        try {
+          const diagnostics = await this.workspace.importTracedSvg(svg, fileName, tracedFrom);
+          this.importMessages.set(diagnostics.map(diagnostic => diagnostic.message));
+        } catch (error) { failure = this.message(error); throw error; }
+      }, 'Import failed');
+    } finally { this.traceBusy = false; }
+    return failure;
   }
 
   /** Validation dock: select the diagnostic's layer and move focus to it in the layer list. */

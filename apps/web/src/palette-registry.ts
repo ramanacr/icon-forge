@@ -18,7 +18,7 @@ export interface PaletteHost {
   readonly caps: Value<BeginnerCapabilities>;
   readonly booleanReason: Value<string | null>; readonly outlineReason: Value<string | null>;
   readonly icons: Value<{ id: string; name: string }[]>; readonly activeIconId: Value<string | null>;
-  runSaveProject(): void; runSaveProjectAs(): void; openExportWizard(): void; toggleOverview(): void; runAddIcon(): void;
+  runSaveProject(): void; runSaveProjectAs(): void; openExportWizard(): void; toggleOverview(): void; runAddIcon(): void; openTraceImage(origin?: Event): void;
   runUndo(): void; runRedo(): void; runGroup(): void; runUngroup(): void; runDeleteSelection(): void;
   runAddRectangle(outline?: boolean): void; runAddRoundedRectangle(): void; runAddEllipse(outline?: boolean): void;
   runAddLine(): void; runAddPolygon(): void; runAddPolyline(): void; runAddPath(): void;
@@ -75,6 +75,7 @@ const ENTRIES: Entry[] = [
   { id: 'project.overview', title: 'Toggle set overview', group: 'Project', keywords: 'grid all icons', check: needProject, run: host => host.toggleOverview() },
   { id: 'project.consistent', title: 'Make consistent…', group: 'Project', keywords: 'batch style normalize stroke radius paint', check: needEdit, run: host => host.runMakeConsistent() },
   { id: 'icon.add', title: 'Add icon', group: 'Project', keywords: 'new blank', check: needEdit, run: host => host.runAddIcon() },
+  { id: 'icon.trace', title: 'Trace image…', group: 'Project', keywords: 'bitmap png jpeg webp import vectorize convert raster logo', check: host => needProject(host) ?? (host.canEdit() ? null : 'Editing is unavailable (read-only, busy or recovering).'), run: host => host.openTraceImage() },
   { id: 'history.undo', title: 'Undo', group: 'Edit', keywords: 'revert history', shortcut: key('KeyZ', { mod: true }), check: needEdit, run: host => host.runUndo() },
   { id: 'history.redo', title: 'Redo', group: 'Edit', keywords: 'history again', shortcut: key('KeyZ', { mod: true, shift: true }), check: needEdit, run: host => host.runRedo() },
   { id: 'node.group', title: 'Group selection', group: 'Edit', keywords: 'combine layers', shortcut: key('KeyG', { mod: true }),

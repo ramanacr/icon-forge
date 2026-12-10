@@ -43,9 +43,9 @@ describe('traceBitmap', () => {
   it('reports coordinates in source pixels when upscaling', () => {
     const tiny = imageFrom(4, 4, (x, y) => x >= 1 && x < 3 && y >= 1 && y < 3);
     // A 2 x 2 square is below the scale the algorithm resolves corners at (a square needs sides of about 8 traced pixels).
-    expect(toSvg(traceBitmap(tiny, { minSpeckleArea: 0 }))).toContain('C');
+    expect(toSvg(traceBitmap(tiny, { upscale: 1, minSpeckleArea: 0 }))).toContain('C');
     for (const upscale of [8, 16]) {
-      expect(toSvg(traceBitmap(tiny, { upscale, minSpeckleArea: 0 }))).toBe(
+      expect(toSvg(traceBitmap(tiny, { upscale, resample: 'nearest', minSpeckleArea: 0 }))).toBe(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill-rule="evenodd" d="M1 1L3 1L3 3L1 3Z"/></svg>');
     }
   });

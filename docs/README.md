@@ -17,7 +17,7 @@
 | [REMAINING_WORK_PLAN.md](REMAINING_WORK_PLAN.md) | Work units WU-01 to WU-41 and documented deferrals |
 | [SECURITY_VERIFICATION.md](SECURITY_VERIFICATION.md) | Threat-model checklist with automated evidence |
 | [DEPENDENCY_LICENSE_AUDIT.md](DEPENDENCY_LICENSE_AUDIT.md) | Dependency licence audit |
-| [adr/README.md](adr/README.md) | Spike and decision notes (S-01 to S-06, B-12, WU-38) |
+| [adr/README.md](adr/README.md) | Spike and decision notes (S-01 to S-06, B-12, WU-38, ADR-028 to ADR-030) |
 | [S02_BOOLEAN_GATE.md](S02_BOOLEAN_GATE.md), [S03_CURVE_DIAGNOSIS.md](S03_CURVE_DIAGNOSIS.md), [S04_S09_GATES.md](S04_S09_GATES.md), [S05_FONT_GATE.md](S05_FONT_GATE.md), [S08_WOFF2.md](S08_WOFF2.md) | Spike gate evidence |
 
 ## Human verification kits

@@ -33,6 +33,8 @@ export default [
           { sourceTag: 'layer:export-font', onlyDependOnLibsWithTags: ['layer:model', 'layer:export-font'] },
           { sourceTag: 'layer:recipes', onlyDependOnLibsWithTags: ['layer:model', 'layer:recipes'] },
           { sourceTag: 'layer:persistence', onlyDependOnLibsWithTags: ['layer:model', 'layer:application', 'layer:persistence'] },
+          // ADR-030: the clean-room tracer is a leaf: pure TypeScript, no workspace or third-party imports.
+          { sourceTag: 'layer:trace', onlyDependOnLibsWithTags: ['layer:trace'] },
         ],
       }],
     },
@@ -40,13 +42,15 @@ export default [
   {
     // CAI rule 6: transcendental math is forbidden in compiler-*, rules, export-* (determinism).
     files: ['packages/compiler-*/**/*.ts', 'packages/rules/**/*.ts', 'packages/export-*/**/*.ts', 'packages/recipes/**/*.ts',
+      // ADR-030: traced output must be byte-identical in every engine.
+      'packages/trace/**/*.ts',
       // ADR-028: gradient flattening must give byte-identical colours in every engine.
       'packages/import-svg/src/color.ts', 'packages/import-svg/src/gradient.ts', 'packages/import-svg/src/conversions.ts'],
     ignores: ['**/*.d.ts'],
     languageOptions: { parser, parserOptions: { ecmaVersion: 2022, sourceType: 'module' } },
     rules: {
       'no-restricted-properties': ['error', ...['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'pow', 'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'cbrt', 'hypot'].map((property) => ({
-        object: 'Math', property, message: 'Transcendental Math is forbidden in compiler/rules/exporter/recipe packages (CODING_AGENT_INSTRUCTIONS rule 6).',
+        object: 'Math', property, message: 'Transcendental Math is forbidden in compiler/rules/exporter/recipe/trace packages (CODING_AGENT_INSTRUCTIONS rule 6).',
       }))],
       // ADR-007: recipes are declarative; nothing in the evaluator may execute strings.
       'no-eval': 'error', 'no-implied-eval': 'error', 'no-new-func': 'error',
@@ -54,7 +58,8 @@ export default [
   },
   {
     // ADR-028: `**` is Math.pow in disguise (not correctly rounded for non-integer exponents) in the colour transfer code.
-    files: ['packages/import-svg/src/color.ts', 'packages/import-svg/src/gradient.ts', 'packages/import-svg/src/conversions.ts'],
+    files: ['packages/import-svg/src/color.ts', 'packages/import-svg/src/gradient.ts', 'packages/import-svg/src/conversions.ts',
+      'packages/trace/**/*.ts'],
     languageOptions: { parser, parserOptions: { ecmaVersion: 2022, sourceType: 'module' } },
     rules: {
       'no-restricted-syntax': ['error', { selector: "BinaryExpression[operator='**'], AssignmentExpression[operator='**=']",

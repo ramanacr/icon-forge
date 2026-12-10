@@ -438,6 +438,8 @@ importers:
         specifier: workspace:*
         version: link:../project-model
 
+  packages/trace: {}
+
   packages/trusted-worker: {}
 
 packages:

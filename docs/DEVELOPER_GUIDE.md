@@ -144,6 +144,14 @@ The whole app uses StarNG (top bar, left rail, home screen, inspector, Set overv
 - **Focus return.** `<star-button (pressed)="open($event)">` hands the native click event to the handler, so `FocusReturn.invokerOf` records the inner button as before. A `star-dialog` is a native modal `<dialog>`; bind `(visibleChange)` to the same close handler and keep the deferred `restore`.
 - **Dev server.** `pnpm-workspace.yaml` `publicHoistPattern` lists `@star-ng/ui`, `@angular/cdk` and `@angular/forms`, like the other runtime dependencies, so `ng serve` resolves them.
 
+## Bitmap tracer
+
+`packages/trace` (`@iconforge/trace`, tag `layer:trace`, imports nothing) is a clean-room implementation of Selinger's 2003 Potrace paper; the process, the module-to-section provenance table and the known weaknesses are in [adr/ADR-030-clean-room-tracer.md](adr/ADR-030-clean-room-tracer.md). `traceBitmap({ width, height, data }, options)` returns closed line and cubic paths; `toSvg(result, { quantum, gridSize })` writes one even-odd path. It is not wired into the app yet (T2).
+
+- **Clean-room rule.** Do not open, search for or install Potrace's source or any port (potrace-js, ts-potrace, esm-potrace-wasm, jspotrace, the npm `potrace` package, Inkscape's tracer). Change the algorithm only from the paper, and record new provenance in ADR-030.
+- **Determinism.** The package is under the same transcendental-`Math` and `**` lint ban as the compilers; use dot and cross products instead of angles.
+- **Tests.** Stage tests are colocated (`packages/trace/src/*.test.ts`; straightness and the optimal polygon are checked against brute-force versions of the paper's definitions). `tests/fixtures/trace/trace-golden.test.ts` holds the golden SVGs (`UPDATE_GOLDENS=1` regenerates), the strict import round trip and the resvg IoU floor. `node scripts/trace-eval.mjs <out-dir>` writes a report-only evaluation on starter icons (tables, comparison grids, bundle size).
+
 ## Licence policy
 
 `scripts/license-policy.json` is the single source. Allowed: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0. `pnpm licenses:prod` checks shipped dependencies (the only exception is the unmodified resvg WASM, MPL-2.0). `pnpm licenses:all` checks the full tree against a reasoned dev-tool exception list (see [adr/WU-38-dev-tree-licences.md](adr/WU-38-dev-tree-licences.md)); a new package under another licence fails CI until listed with a reason. Bundled starter icons are first-party MIT (`apps/web/src/STARTER_ASSETS.md`; regenerate with `node scripts/generate-starter-library.mjs`).

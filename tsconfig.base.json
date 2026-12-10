@@ -27,7 +27,8 @@
       "@iconforge/outline": ["./packages/outline/src/index.ts"],
       "@iconforge/outline-wasm": ["./packages/outline-wasm/pkg/iconforge_outline_wasm"],
       "@iconforge/export-font": ["./packages/export-font/src/index.ts"],
-      "@iconforge/trusted-worker": ["./packages/trusted-worker/src/index.ts"]
+      "@iconforge/trusted-worker": ["./packages/trusted-worker/src/index.ts"],
+      "@iconforge/trace": ["./packages/trace/src/index.ts"]
     }
   }
 }

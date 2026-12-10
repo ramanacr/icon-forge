@@ -1,0 +1,8 @@
+{
+  "name": "trace",
+  "tags": ["scope:core", "type:lib", "layer:trace"],
+  "targets": {
+    "test": { "command": "vitest run packages/trace" },
+    "typecheck": { "command": "tsc --noEmit" }
+  }
+}

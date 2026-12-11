@@ -25,10 +25,17 @@ html:has(dialog.trace-dialog[open]), html:has(dialog.trace-dialog[open]) body { 
 .trace-preview .trace-source, .trace-preview .trace-result { position: absolute; inset: 0; width: 100%; height: 100%; }
 .trace-preview .trace-source { object-fit: contain; }
 .trace-preview .trace-source.faint { opacity: .35; }
-.trace-preview .trace-result path { fill: #17233d; }
+.trace-preview .trace-result path:not([fill]) { fill: #17233d; }
 .trace-preview[aria-busy='true'] .trace-result { opacity: .55; }
 .trace-stats { min-height: 1.5em; font-size: 13px; color: var(--text-muted); }
 .trace-error { margin: 0; color: var(--danger-text, var(--text)); font-size: 13px; font-weight: 600; }
 .trace-options { display: grid; gap: var(--space-3); }
 .trace-options star-field { display: flex; flex-direction: column; gap: var(--space-1); }
 .trace-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; overflow-wrap: anywhere; }
+.trace-choice, .trace-palette { display: grid; gap: var(--space-1); }
+.trace-choice-label { font-size: 13px; font-weight: 600; color: var(--text); }
+.trace-hint { margin: 0; font-size: 13px; color: var(--text-muted); }
+.trace-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; }
+.trace-chip { width: 16px; height: 16px; flex: none; margin-inline-end: var(--space-1); vertical-align: -3px; border-radius: 3px; box-shadow: 0 0 0 1px var(--border-strong, var(--border)); }
+.trace-swatches code { font-size: 13px; }
+.trace-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

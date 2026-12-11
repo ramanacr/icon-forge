@@ -155,7 +155,9 @@ export interface TracedFromV1 {
 
 /**
  * The tracer settings as used, by name: `threshold` (a level or `'otsu'`), `invert`, `upscale` (a factor or `'auto'`), `resample`
- * (`'smooth'` or `'nearest'`), `minSpeckleArea`, `cornerThreshold`, `curveTolerance` and `gridSize`. Kept as a plain record so the
+ * (`'smooth'` or `'nearest'`), `minSpeckleArea`, `cornerThreshold`, `curveTolerance` and `gridSize`. A multi-colour trace (T3) records
+ * `mode: 'colors'`, `colors` (`'auto'` or 2 to 8, as asked), `layering` (`'stacked'` or `'cutout'`), `keepBackground` and `palette` (the
+ * `#rrggbb` colours of the layers actually traced, bottom first, comma separated) instead of `threshold` and `invert`. Kept as a plain record so the
  * schema (and the validators bundled into several workers) stay small; `@iconforge/trace` owns the meaning of each key.
  */
 export type TracedOptionsV1 = Record<string, string | number | boolean>;

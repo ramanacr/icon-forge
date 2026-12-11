@@ -6,7 +6,7 @@ import { booleanOperand, gridGuides, nodeGeometryBounds, snapPointToGrid, stroke
 import { prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
   requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
-import { quantize, quantizeMatrix, type ComponentV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type TracedFromV1, type VariantV1 } from '@iconforge/project-model';
+import { nameTracedLayers, quantize, quantizeMatrix, type ComponentV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type TracedFromV1, type VariantV1 } from '@iconforge/project-model';
 import { evaluateIconRules, proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
@@ -731,8 +731,9 @@ export class BrowserWorkspace {
     const prepared = await prepareSvgImportInWorker(originalSvg, {
       iconId: uuidV7(), provenanceId: uuidV7(), name, fit: { width: grid.width, height: grid.height, safeArea: { ...safeArea } },
     });
+    const icon = provenance.tracedFrom ? { ...prepared.icon, nodes: nameTracedLayers(prepared.icon.nodes, provenance.tracedFrom) } : prepared.icon;
     await this.persist({ ...this.base(project.id), type: 'icon.importSvg',
-      payload: { icon: prepared.icon, provenance: { ...prepared.provenance, source: requestedName, ...provenance },
+      payload: { icon, provenance: { ...prepared.provenance, source: requestedName, ...provenance },
         diagnostics: prepared.diagnostics } },
     prepared.originalSvg);
     this.currentIconId = prepared.icon.id;

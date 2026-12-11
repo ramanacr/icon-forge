@@ -2,7 +2,7 @@ import { ProjectDispatcher, type CommandResult, type DryRunRecord } from '@iconf
 import { runQuery, type CompileRunResultV1, type DiagnosticV1, type QueryResultMap, type QueryV1 } from '@iconforge/application/queries';
 import type { CommandEnvelopeV1, ImportDiagnosticV1 } from '@iconforge/commands';
 import { evaluateIconRules } from '@iconforge/rules';
-import type { IconV1, PaintV1, ProjectV1, ProvenanceRecordV1, SceneNodeV1, StrokeV1, TracedFromV1, VariantV1 } from '@iconforge/project-model';
+import { nameTracedLayers, type IconV1, type PaintV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type StrokeV1, type TracedFromV1, type VariantV1 } from '@iconforge/project-model';
 import { RESOURCES, RESOURCE_TEMPLATES, TOOLS, type ToolDefinition } from './tools.js';
 import * as compiledValidators from './tools.validator.mjs';
 
@@ -112,6 +112,8 @@ export interface MutationOutcome {
 export interface TraceImageOptions {
   threshold?: number | 'otsu'; invert?: boolean; smoothness?: number; removeSpecks?: number; simplify?: number;
   smoothUpscale?: boolean; grid?: 16 | 24 | 32;
+  /** Colour mode (ADR-030, T3): any of these three switches it on. `colors` is 2..8 or `'auto'` (default). */
+  colors?: number | 'auto'; layering?: 'stacked' | 'cutout'; keepBackground?: boolean;
 }
 
 export interface FixableDiagnostic extends Omit<DiagnosticV1, 'fix'> { fixable: boolean }
@@ -278,7 +280,9 @@ export class AutomationSession {
     if (!this.host.traceImage) throw new ToolError('tool.unavailable', 'This host cannot trace images');
     const options: TraceImageOptions = {};
     if (input.threshold !== undefined) options.threshold = input.threshold as number | 'otsu';
-    for (const key of ['invert', 'smoothUpscale'] as const) if (typeof input[key] === 'boolean') options[key] = input[key] as boolean;
+    for (const key of ['invert', 'smoothUpscale', 'keepBackground'] as const) if (typeof input[key] === 'boolean') options[key] = input[key] as boolean;
+    if (input.colors !== undefined) options.colors = input.colors as number | 'auto';
+    if (input.layering === 'stacked' || input.layering === 'cutout') options.layering = input.layering;
     for (const key of ['smoothness', 'removeSpecks', 'simplify'] as const) if (typeof input[key] === 'number') options[key] = input[key] as number;
     const { grid } = this.project.designSystem;
     options.grid = input.grid === 16 || input.grid === 24 || input.grid === 32 ? input.grid : grid.width === 16 || grid.width === 32 ? grid.width : 24;
@@ -312,7 +316,8 @@ export class AutomationSession {
       ...(tracedFrom ? { tracedFrom } : {}) };
     const sha = provenance.originalSha256;
     const diagnostics = prepared.diagnostics.map(({ code, severity, message }) => ({ code, severity, message }));
-    const outcome = await this.apply(this.envelope('icon.importSvg', { icon: prepared.icon, provenance, diagnostics }, extra),
+    const icon = tracedFrom ? { ...prepared.icon, nodes: nameTracedLayers(prepared.icon.nodes, tracedFrom) } : prepared.icon;
+    const outcome = await this.apply(this.envelope('icon.importSvg', { icon, provenance, diagnostics }, extra),
       sha ? { [`originals/${sha}.svg`]: prepared.originalSvg } : {});
     return prepared.conversions?.length ? { ...outcome, conversions: prepared.conversions } : outcome;
   }

@@ -3,12 +3,15 @@ import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { TraceImageOptions } from '@iconforge/automation';
 import type { TracedFromV1 } from '@iconforge/project-model';
-import { MAX_BITMAP_FILE_BYTES, describeTraceFailure, resolveTraceJob, runTraceJob, sniffBitmapType, type TraceJobOptions, type TraceJobResult } from '@iconforge/trace';
+import { MAX_BITMAP_FILE_BYTES, describeTraceFailure, resolveTraceJob, runTraceJob, sniffBitmapType, tracedOptionsRecord, type TraceJobOptions, type TraceJobResult } from '@iconforge/trace';
 import { CliError } from './errors.js';
 import { sha256Hex } from './fs-util.js';
 import { decodePngToRgba } from './png-decode.js';
 
-/** Option names of the CLI and the MCP tool (`smoothness`, `removeSpecks`, `simplify`, `smoothUpscale`, `grid`) mapped onto the tracer's. */
+/**
+ * Option names of the CLI and the MCP tool (`smoothness`, `removeSpecks`, `simplify`, `smoothUpscale`, `grid`, `colors`, `layering`, `keepBackground`)
+ * mapped onto the tracer's. Giving any colour option switches to colour mode (`colors` defaults to `auto`).
+ */
 export function jobOptions(options: TraceImageOptions): Partial<TraceJobOptions> {
   return {
     ...(options.threshold !== undefined ? { threshold: options.threshold } : {}),
@@ -18,6 +21,8 @@ export function jobOptions(options: TraceImageOptions): Partial<TraceJobOptions>
     ...(options.simplify !== undefined ? { curveTolerance: options.simplify } : {}),
     ...(options.smoothUpscale !== undefined ? { resample: options.smoothUpscale ? 'smooth' as const : 'nearest' as const } : {}),
     ...(options.grid !== undefined ? { gridSize: options.grid } : {}),
+    ...(options.colors !== undefined || options.layering !== undefined || options.keepBackground !== undefined
+      ? { mode: 'colors' as const, colors: options.colors ?? 'auto', layering: options.layering ?? 'stacked', keepBackground: options.keepBackground ?? false } : {}),
   };
 }
 
@@ -42,10 +47,10 @@ export function traceBytes(bytes: Uint8Array, filePath: string, options: TraceIm
     if (message.startsWith('trace.option-invalid')) throw new CliError('trace.option-invalid', 2, `Invalid option: ${message.split(': ')[1] ?? ''}`);
     throw error;
   }
-  if (job.result.stats.pathCount === 0) fail('trace.empty-result');
+  if (job.stats.pathCount === 0) fail('trace.empty-result');
   const fileName = basename(filePath);
   const tracedFrom: TracedFromV1 = { fileName: fileName.slice(0, 255), mimeType: 'image/png', byteSize: bytes.length, sha256: sha256Hex(bytes),
-    width: image.width, height: image.height, tracerVersion: job.tracerVersion, options: { ...resolved } };
+    width: image.width, height: image.height, tracerVersion: job.tracerVersion, options: tracedOptionsRecord(resolved, job.palette) };
   return { svg: new TextEncoder().encode(job.svg), svgText: job.svg, tracedFrom, fileName, job };
 }
 

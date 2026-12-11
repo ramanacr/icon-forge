@@ -103,10 +103,13 @@ Imports one SVG as a new icon through the hardened importer (max 2 MB; same limi
 
 ```text
 iconforge trace [<project>] --image <file.png> [--out <file.svg>] [--name n] [--license l] [--source s] [--author a] [--attribution t]
-                [--threshold otsu|0-255] [--invert] [--smoothness 0-2] [--remove-specks n] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32] [--dry-run]
+                [--threshold otsu|0-255] [--invert] [--smoothness 0-2] [--remove-specks n] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32]
+                [--colors <2-8|auto>] [--layering stacked|cutout] [--keep-background] [--dry-run]
 ```
 
-Traces one PNG into a single-colour icon with the clean-room tracer ([ADR-030](adr/ADR-030-clean-room-tracer.md)). With a `<project>` the SVG goes through the same hardened importer and command as `import`, so it is journalled and undoable and the provenance records the file name, size, SHA-256, tracer version and settings (the PNG is not stored). `--out` also writes the traced SVG; without a project, `--out` is required and only the SVG is written. The CLI decodes **non-interlaced PNG only** (all colour types and depths, with its own small decoder over `fflate`); for JPEG or WebP use the web app. Limits: 20 MB, 4096 by 4096 pixels. Defaults match the web dialog (Otsu, smoothness 1, specks 2, simplify 0.2, smooth upscale for images up to 64 px, project grid).
+Traces one PNG into a single-colour icon (or, with `--colors`, a multi-colour one) with the clean-room tracer ([ADR-030](adr/ADR-030-clean-room-tracer.md)). With a `<project>` the SVG goes through the same hardened importer and command as `import`, so it is journalled and undoable and the provenance records the file name, size, SHA-256, tracer version and settings (the PNG is not stored). `--out` also writes the traced SVG; without a project, `--out` is required and only the SVG is written. The CLI decodes **non-interlaced PNG only** (all colour types and depths, with its own small decoder over `fflate`); for JPEG or WebP use the web app. Limits: 20 MB, 4096 by 4096 pixels. Defaults match the web dialog (Otsu, smoothness 1, specks 2, simplify 0.2, smooth upscale for images up to 64 px, project grid).
+
+**Colour mode.** `--colors <2-8|auto>`, `--layering stacked|cutout` (default stacked) and `--keep-background` switch from the single-colour trace to one layer per colour; giving any of them selects colour mode (`--colors` then defaults to `auto`). `--threshold` and `--invert` do not apply to colour mode and are ignored with it. Transparent pixels are never a colour; the border colour is dropped as background unless `--keep-background` is given. Each colour becomes its own node with a literal fill, named "Colour N #rrggbb" (largest area first, at the bottom), in one undoable command. The provenance options record `mode`, `colors`, `layering`, `keepBackground` and `palette` (the traced colours, bottom first). Without a project the output lists the palette. Invalid values exit 2 (`trace.option-invalid: colors`, `layering`).
 
 ### make-consistent
 
@@ -205,7 +208,7 @@ Drop `--read-only` to allow edits. Edits are written to the `.iconproj` as they 
 | `validate_project` | no | Diagnostics for all or listed `iconIds`; `fixable` marks `apply_fix` candidates |
 | `compile_profile` | no | Compile `profileName`; returns artifact refs (path, size, SHA-256); optional `outDir` writes files |
 | `import_svg` | yes | Import one SVG by `path` (inside root) or inline `svg`; supports `dryRun` |
-| `trace_image` | yes | Trace one PNG by `path` (inside root, `.png`, max 20 MB) into an icon and import it; options mirror `iconforge trace`; additive, supports `dryRun`. Listed by the stdio server only: the WebMCP adapter has no bitmap decoder and does not register it |
+| `trace_image` | yes | Trace one PNG by `path` (inside root, `.png`, max 20 MB) into an icon and import it; options mirror `iconforge trace`, including colour mode (`colors`: `"auto"` or 2 to 8, `layering`: `stacked` or `cutout`, `keepBackground`; any of them selects colour mode); additive, supports `dryRun`. Listed by the stdio server only: the WebMCP adapter has no bitmap decoder and does not register it |
 | `create_icon_from_primitives` | yes | Create an icon from rectangles, ellipses, lines, polylines; supports `dryRun` |
 | `apply_fix` | yes | Apply one diagnostic's fix by `iconId` and rule `code` (and `nodeId`, `segmentIndex`); supports `dryRun` |
 | `create_variant` | yes | Add a named variant with dimensions and overrides; supports `dryRun` |

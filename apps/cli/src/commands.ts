@@ -184,7 +184,7 @@ const importSvg: Handler = async args => {
 };
 
 /**
- * ADR-030: trace a PNG into a single-colour icon. With a project the result is imported through the same hardened importer and
+ * ADR-030: trace a PNG into a single-colour icon, or (T3) a multi-colour icon with one layer per colour. With a project the result is imported through the same hardened importer and
  * command as `import` (so it is journalled, undoable and carries provenance: file name, size, SHA-256, tracer version and options;
  * the PNG itself is not stored). `--out` also writes the traced SVG; without a project it only writes the SVG.
  */
@@ -197,9 +197,10 @@ const trace: Handler = async args => {
     if (!out) throw new CliError('cli.argument.required', 2, 'Give a <project> to import into, or --out <file.svg> to write the traced SVG');
     const traced = await traceFile(image, options);
     await writeFileAtomic(resolve(out), traced.svg);
-    const stats = traced.job.result.stats;
-    return { exitCode: 0, data: { ok: true, out, nodes: stats.nodeCount, paths: stats.pathCount, bytes: traced.svg.length, tracedFrom: traced.tracedFrom },
-      text: `wrote ${out} (${stats.nodeCount} nodes, ${traced.svg.length} bytes)` };
+    const stats = traced.job.stats;
+    const palette = traced.job.palette;
+    return { exitCode: 0, data: { ok: true, out, nodes: stats.nodeCount, paths: stats.pathCount, bytes: traced.svg.length, ...(palette.length > 0 ? { palette } : {}), tracedFrom: traced.tracedFrom },
+      text: `wrote ${out} (${stats.nodeCount} nodes, ${traced.svg.length} bytes${palette.length > 0 ? `, ${palette.length} colours ${palette.join(' ')}` : ''})` };
   }
   const file = await new ProjectFile(args.positionals[0]!).load();
   const session = await openSession(file);
@@ -238,6 +239,17 @@ function traceOptions(args: ParsedArgs): TraceImageOptions {
   const simplify = number('simplify', 0, 10); if (simplify !== undefined) options.simplify = simplify;
   if (args.flags['no-smooth-upscale'] === true) options.smoothUpscale = false;
   if (grid !== undefined) options.grid = Number(grid) as 16 | 24 | 32;
+  const colors = flag(args, 'colors');
+  if (colors !== undefined) {
+    if (colors !== 'auto' && !/^[2-8]$/.test(colors)) throw new CliError('cli.argument.invalid', 2, '--colors must be auto or a whole number from 2 to 8');
+    options.colors = colors === 'auto' ? 'auto' : Number(colors);
+  }
+  const layering = flag(args, 'layering');
+  if (layering !== undefined) {
+    if (layering !== 'stacked' && layering !== 'cutout') throw new CliError('cli.argument.invalid', 2, '--layering must be stacked or cutout');
+    options.layering = layering;
+  }
+  if (args.flags['keep-background'] === true) options.keepBackground = true;
   return options;
 }
 
@@ -347,7 +359,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
     author: 'string', attribution: 'string', 'dry-run': 'boolean', strict: 'boolean', format: 'string' } }, handler: importSvg },
   trace: { spec: { positionals: [], optional: ['project'], flags: { ...common, image: 'string', out: 'string', name: 'string', license: 'string', source: 'string',
     author: 'string', attribution: 'string', 'dry-run': 'boolean', threshold: 'string', invert: 'boolean', smoothness: 'string', 'remove-specks': 'string',
-    simplify: 'string', 'no-smooth-upscale': 'boolean', grid: 'string' } }, handler: trace },
+    simplify: 'string', 'no-smooth-upscale': 'boolean', grid: 'string', colors: 'string', layering: 'string', 'keep-background': 'boolean' } }, handler: trace },
   'make-consistent': { spec: { positionals: ['project'], flags: { ...common, ops: 'string', icons: 'string', 'dry-run': 'boolean', confirm: 'string' } }, handler: makeConsistent },
   fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
@@ -366,7 +378,9 @@ Usage: iconforge <command> [options]
            (gradients become a flat colour and are reported; --strict rejects them instead)
   trace    [<project>] --image <file.png> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
            [--smoothness 0-2] [--remove-specks px] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32]
-           (trace a PNG up to 4096 x 4096 into a single-colour icon; imports into the project, or only writes --out without one)
+           [--colors 2-8|auto] [--layering stacked|cutout] [--keep-background]
+           (trace a PNG up to 4096 x 4096 into a single-colour icon, or with --colors/--layering/--keep-background into one layer per colour;
+            imports into the project, or only writes --out without one)
   make-consistent <project> [--ops stroke,corner,paint] [--icons id,id] (--dry-run | --confirm <id>)
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
   migrate  <project> --out <file>

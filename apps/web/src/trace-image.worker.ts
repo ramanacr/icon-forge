@@ -1,12 +1,12 @@
-import { MAX_BITMAP_FILE_BYTES, checkBitmapSize, pathData, readBitmapSize, runTraceJob, resolveTraceJob, sniffBitmapType,
-  type BitmapType, type RgbaImage, type TraceFailureCode, type TraceJobOptions } from '@iconforge/trace';
+import { MAX_BITMAP_FILE_BYTES, checkBitmapSize, readBitmapSize, runTraceJob, resolveTraceJob, sniffBitmapType,
+  type BitmapType, type PaletteEntry, type RgbaImage, type TraceFailureCode, type TraceJobOptions, type TraceJobPath } from '@iconforge/trace';
 
 /** Request: `bytes` only when the worker does not hold this `key` yet (a fresh worker after a cancel). */
 export interface TraceRequest { id: number; key: string; bytes?: ArrayBuffer; options: Partial<TraceJobOptions> }
 export interface TraceSourceInfo { mimeType: BitmapType; byteSize: number; sha256: string; width: number; height: number }
 export type TraceReply =
-  | { ok: true; id: number; source: TraceSourceInfo; svg: string; d: string; viewBox: number; nodeCount: number; pathCount: number;
-      svgBytes: number; threshold: number; upscale: number; tracerVersion: string; options: TraceJobOptions; traceMs: number }
+  | { ok: true; id: number; source: TraceSourceInfo; svg: string; paths: TraceJobPath[]; palette: string[]; swatches: PaletteEntry[]; viewBox: number;
+      nodeCount: number; pathCount: number; svgBytes: number; upscale: number; tracerVersion: string; options: TraceJobOptions; traceMs: number }
   | { ok: false; id: number; error: TraceFailureCode };
 
 /** Decode and trace in a module worker (never on the main thread). One image is held between requests so option changes skip decoding. */
@@ -59,9 +59,9 @@ self.addEventListener('message', (event: MessageEvent<TraceRequest>) => {
       const started = performance.now();
       const job = runTraceJob(held.image, options);
       const traceMs = performance.now() - started;
-      if (job.result.stats.pathCount === 0) throw new Failure('trace.empty-result');
-      reply = { ok: true, id: request.id, source: held.source, svg: job.svg, d: pathData(job.result, { gridSize: options.gridSize }), viewBox: options.gridSize,
-        nodeCount: job.result.stats.nodeCount, pathCount: job.result.stats.pathCount, svgBytes: job.svgBytes, threshold: job.result.threshold,
+      if (job.stats.pathCount === 0) throw new Failure('trace.empty-result');
+      reply = { ok: true, id: request.id, source: held.source, svg: job.svg, paths: [...job.paths], palette: [...job.palette], swatches: [...job.swatches],
+        viewBox: options.gridSize, nodeCount: job.stats.nodeCount, pathCount: job.stats.pathCount, svgBytes: job.svgBytes,
         upscale: job.result.upscale, tracerVersion: job.tracerVersion, options, traceMs };
     } catch (error) {
       reply = { ok: false, id: request?.id ?? -1, error: error instanceof Failure ? error.code : 'trace.worker-failed' };

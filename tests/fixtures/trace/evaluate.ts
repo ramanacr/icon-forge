@@ -8,9 +8,11 @@ import { join, resolve } from 'node:path';
 import { zlibSync } from 'fflate';
 import { createResvgRasterizer, type IRasterizer } from '../../../packages/export-raster/src/index.js';
 import { decodePng } from '../../../packages/export-raster/src/png.js';
-import { autoUpscaleFactor, thresholdImage, toSvg, traceBitmap, TRACER_VERSION, upscaleMask, type RgbaImage, type TraceOptions, type TraceResult } from '../../../packages/trace/src/index.js';
+import { autoUpscaleFactor, thresholdImage, toSvg, traceBitmap, traceColors, TRACER_VERSION, upscaleMask, type ColorTraceOptions, type ColorTraceResult, type Layering, type RgbaImage, type TraceOptions, type TraceResult } from '../../../packages/trace/src/index.js';
 import { STARTER_LIBRARY } from '../../../apps/web/src/starter-library.data.js';
 import { starterSvg } from '../../../apps/web/src/starter-library.js';
+import { classifyRendered, IOU_SCALE, perColorIou } from './color-metrics.js';
+import { COLOR_CASES } from './synthetic-color.js';
 
 interface ModeResult { iou: number; nodes: number; segments: number; cubics: number; bytes: number; ms: number; threshold: number }
 interface Row { name: string; nearest: ModeResult; smooth: ModeResult; large: ModeResult; direct: ModeResult }
@@ -124,6 +126,121 @@ function truthMask(rasterizer: IRasterizer, svg: string): Uint8Array {
   return thresholdImage(render(rasterizer, svg, TILE), 'otsu', false).mask.bits;
 }
 
+
+// --- Colour tracing (T3): per-colour IoU, layers, nodes, bytes and time for stacked and cutout layering ---
+interface ColorSource {
+  readonly name: string;
+  readonly kind: string;
+  readonly image: RgbaImage;
+  readonly options: ColorTraceOptions;
+  /** Exact per-shape IoU against the shapes (synthetic) or, without it, against the 192 px render of `svg` classified to the traced palette. */
+  readonly svg?: string;
+  readonly synthetic?: (typeof COLOR_CASES)[number];
+}
+interface ColorRun { layering: Layering; layers: number; palette: string[]; ious: number[]; nodes: number; bytes: number; ms: number }
+interface ColorRow { name: string; kind: string; width: number; stacked: ColorRun; cutout: ColorRun }
+
+const LOGO_BADGE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#ff6b35"/>'
+  + '<path d="M10 46 L32 8 L54 46Z" fill="#fff4e0"/><circle cx="32" cy="35" r="9" fill="#1b3a5c"/><rect x="28.5" y="46" width="7" height="12" rx="2.5" fill="#2ec4b6"/></svg>';
+const LOGO_BARS = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="4" y="30" width="9" height="30" rx="2" fill="#e63946"/>'
+  + '<rect x="15" y="22" width="9" height="38" rx="2" fill="#f4a261"/><rect x="26" y="14" width="9" height="46" rx="2" fill="#e9c46a"/>'
+  + '<rect x="37" y="6" width="9" height="54" rx="2" fill="#2a9d8f"/><rect x="48" y="14" width="9" height="46" rx="2" fill="#264653"/>'
+  + '<circle cx="52.5" cy="9" r="5" fill="#7b2cbf"/></svg>';
+
+function colorSources(rasterizer: IRasterizer): ColorSource[] {
+  const sources: ColorSource[] = COLOR_CASES.map(item => ({ name: item.name, kind: 'synthetic', image: item.image,
+    options: { colors: item.colors, upscale: item.upscale }, synthetic: item }));
+  const starters = STARTER_LIBRARY.filter((_, index) => index % 25 === 0).slice(0, 4);
+  for (const entry of starters) {
+    // Duotone: the starter icon (dark ink) on a rounded yellow tile.
+    const svg = starterSvg(entry).replace('>', '><rect x="1" y="1" width="22" height="22" rx="5" fill="#ffd166" stroke="none"/>');
+    sources.push({ name: `duotone-${entry.name}`, kind: 'duotone starter, 24 px', image: render(rasterizer, svg, 24), options: {}, svg });
+  }
+  sources.push({ name: 'logo-badge-64', kind: 'logo-like, 64 px', image: render(rasterizer, LOGO_BADGE, 64), options: {}, svg: LOGO_BADGE });
+  sources.push({ name: 'logo-bars-64', kind: 'logo-like, 64 px', image: render(rasterizer, LOGO_BARS, 64), options: {}, svg: LOGO_BARS });
+  return sources;
+}
+
+function timedColors(image: RgbaImage, options: ColorTraceOptions): { result: ColorTraceResult; ms: number } {
+  let result = traceColors(image, options);
+  const runs = 3;
+  const start = performance.now();
+  for (let k = 0; k < runs; k++) result = traceColors(image, options);
+  return { result, ms: (performance.now() - start) / runs };
+}
+
+function colorRun(rasterizer: IRasterizer, source: ColorSource, layering: Layering): { run: ColorRun; traced: RgbaImage; svg: string } {
+  const { result, ms } = timedColors(source.image, { ...source.options, layering });
+  const svg = toSvg(result);
+  const palette = result.layers.map(layer => layer.color);
+  let ious: number[];
+  let traced: RgbaImage;
+  if (source.synthetic) {
+    traced = render(rasterizer, svg, source.image.width * IOU_SCALE);
+    ious = perColorIou(source.synthetic, traced, palette);
+  } else {
+    traced = render(rasterizer, svg, TILE);
+    const truthLabels = classifyRendered(render(rasterizer, source.svg!, TILE), palette);
+    const tracedLabels = classifyRendered(traced, palette);
+    ious = palette.map((_, colour) => {
+      let both = 0; let either = 0;
+      for (let i = 0; i < truthLabels.length; i++) {
+        const a = truthLabels[i] === colour; const b = tracedLabels[i] === colour;
+        if (a && b) both++;
+        if (a || b) either++;
+      }
+      return either === 0 ? 1 : both / either;
+    });
+  }
+  return { run: { layering, layers: result.layers.length, palette, ious, nodes: result.stats.nodeCount, bytes: new TextEncoder().encode(svg).length, ms }, traced, svg };
+}
+
+/** A picture over white, drawn into a grid tile (nearest neighbour, so the source's pixels stay visible). */
+function pictureCell(image: RgbaImage): Cell {
+  return (x, y) => {
+    const sx = Math.min(image.width - 1, Math.floor(x * image.width / TILE));
+    const sy = Math.min(image.height - 1, Math.floor(y * image.height / TILE));
+    const o = (sy * image.width + sx) * 4;
+    const a = image.data[o + 3]! / 255;
+    return [0, 1, 2].map(k => Math.round(image.data[o + k]! * a + 255 * (1 - a))) as Colour;
+  };
+}
+
+const worst = (run: ColorRun): number => Math.min(...run.ious);
+
+function colorSection(rasterizer: IRasterizer, outDir: string): { rows: ColorRow[]; lines: string[] } {
+  const rows: ColorRow[] = [];
+  const cells: Cell[][] = [];
+  for (const source of colorSources(rasterizer)) {
+    const stacked = colorRun(rasterizer, source, 'stacked');
+    const cutout = colorRun(rasterizer, source, 'cutout');
+    rows.push({ name: source.name, kind: source.kind, width: source.image.width, stacked: stacked.run, cutout: cutout.run });
+    const at = (image: RgbaImage, svg: string): RgbaImage => (image.width === TILE ? image : render(rasterizer, svg, TILE));
+    cells.push([pictureCell(source.image), pictureCell(at(stacked.traced, stacked.svg)), pictureCell(at(cutout.traced, cutout.svg))]);
+    writeFileSync(join(outDir, `traced-color-${source.name}-stacked.svg`), stacked.svg);
+    writeFileSync(join(outDir, `traced-color-${source.name}-cutout.svg`), cutout.svg);
+  }
+  writeFileSync(join(outDir, 'comparison-colors.png'), grid(cells));
+  const ious = (run: ColorRun): string => run.ious.map(value => fixed(value, 3)).join(' / ');
+  const lines = [
+    '## Colour tracing (T3)', '',
+    `${rows.length} colour sources: the four synthetic cases (exact shapes as truth, IoU at ${IOU_SCALE}x), four duotone starter icons (the dark icon on a yellow `
+      + 'tile, 24 px) and two logo-like pictures (64 px, 4 and 6 colours). For the starter and logo sources the truth is the 192 px resvg render of the vector '
+      + 'source, each pixel assigned to its nearest palette colour; per-colour IoU compares that with the traced SVG rendered the same way. '
+      + 'Default options (automatic colour count and upscale) except the synthetic cases, which request their colour count. Layers are listed bottom first.', '',
+    'Comparison grid: `comparison-colors.png`, one row per source in table order; columns are source | traced stacked | traced cutout.', '',
+    '| Source | layers | stacked per-colour IoU | worst | nodes | bytes | ms | cutout per-colour IoU | worst | nodes | bytes | ms |',
+    '| --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |',
+    ...rows.map(row => `| ${row.name} | ${row.stacked.layers} | ${ious(row.stacked)} | ${fixed(worst(row.stacked), 3)} | ${row.stacked.nodes} | ${row.stacked.bytes} | ${fixed(row.stacked.ms, 1)} | `
+      + `${ious(row.cutout)} | ${fixed(worst(row.cutout), 3)} | ${row.cutout.nodes} | ${row.cutout.bytes} | ${fixed(row.cutout.ms, 1)} |`),
+    '',
+    `Means: stacked worst-colour IoU ${fixed(mean(rows.map(row => worst(row.stacked))), 3)}, cutout ${fixed(mean(rows.map(row => worst(row.cutout))), 3)}; `
+      + `stacked nodes ${fixed(mean(rows.map(row => row.stacked.nodes)), 1)}, cutout ${fixed(mean(rows.map(row => row.cutout.nodes)), 1)}; `
+      + `stacked bytes ${fixed(mean(rows.map(row => row.stacked.bytes)), 0)}, cutout ${fixed(mean(rows.map(row => row.cutout.bytes)), 0)}.`, '',
+  ];
+  return { rows, lines };
+}
+
 export async function runEvaluation(outDir: string, bundleGzipBytes: number, bundleMinBytes: number): Promise<void> {
   const rasterizer = await createResvgRasterizer(readFileSync(resolve('packages/export-raster/node_modules/@resvg/resvg-wasm/index_bg.wasm')));
   mkdirSync(outDir, { recursive: true });
@@ -165,7 +282,8 @@ export async function runEvaluation(outDir: string, bundleGzipBytes: number, bun
     }
     sizes.push(entry);
   }
-  writeFileSync(join(outDir, 'evaluation.json'), `${JSON.stringify({ tracerVersion: TRACER_VERSION, bundleGzipBytes, bundleMinBytes, rows,
+  const colour = colorSection(rasterizer, outDir);
+  writeFileSync(join(outDir, 'evaluation.json'), `${JSON.stringify({ tracerVersion: TRACER_VERSION, bundleGzipBytes, bundleMinBytes, rows, colorRows: colour.rows,
     sizes: sizes.map(item => ({ size: item.size, nearest: item.nearest, smooth: item.smooth })) }, null, 2)}\n`);
   const summary = (values: ModeResult[]): string =>
     `IoU mean ${fixed(mean(values.map(v => v.iou)), 4)}, min ${fixed(Math.min(...values.map(v => v.iou)), 4)}; `
@@ -197,7 +315,8 @@ export async function runEvaluation(outDir: string, bundleGzipBytes: number, bun
     ...rows.map(row => `| ${row.name} | ${fixed(row.nearest.iou, 4)} | ${row.nearest.nodes} | ${row.nearest.bytes} | ${fixed(row.smooth.iou, 4)} | ${row.smooth.nodes} | `
       + `${row.smooth.bytes} | ${fixed(row.large.iou, 4)} | ${row.large.nodes} | ${row.large.bytes} |`),
     '',
+    ...colour.lines,
   ];
   writeFileSync(join(outDir, 'evaluation.md'), lines.join('\n'));
-  process.stdout.write(`${lines.slice(4, 20).join('\n')}\n`);
+  process.stdout.write(`${lines.slice(4, 20).join('\n')}\n${colour.lines.join('\n')}\n`);
 }

@@ -88,3 +88,58 @@ export interface SvgOptions {
   /** Scale uniformly into a square viewBox of this size (centred), e.g. an icon grid. Default: the image size. */
   readonly gridSize?: 16 | 24 | 32;
 }
+
+/**
+ * How colour layers are stacked. `stacked` (default): each layer covers its own region plus the regions of all layers above it, so layers
+ * overlap and no hairline gap can open between two colours. `cutout`: each layer covers exactly its own region, no overlap.
+ */
+export type Layering = 'stacked' | 'cutout';
+
+/** Options of `traceColors`: the shared tracing options (threshold and invert do not apply to colour) plus the colour settings. */
+export interface ColorTraceOptions extends Omit<TraceOptions, 'threshold' | 'invert'> {
+  /** Most colours in the result, 2..8 (the background is not counted when it is dropped), or `'auto'` (default): as many as the picture has, up to 8. */
+  readonly colors?: number | 'auto';
+  /** `'stacked'` (default) or `'cutout'`. */
+  readonly layering?: Layering;
+  /** Keep the dominant border colour as the bottom layer instead of dropping it. Default false. Transparent pixels are never a colour. */
+  readonly keepBackground?: boolean;
+  /**
+   * Palette colours (`#rrggbb`, as listed in the result's `palette`) to leave out. The palette is fitted first, then these colours are
+   * treated as transparent, so the other layers are traced exactly as if the colour had been background; colours not in the palette are ignored.
+   */
+  readonly exclude?: readonly string[];
+}
+
+/** One fitted colour: all of them are listed in the result whether or not they were excluded from the layers. */
+export interface PaletteEntry {
+  readonly color: string;
+  /** Source pixels the colour covers on its own (after speckle removal). */
+  readonly area: number;
+  /** False when the colour was in `exclude`. */
+  readonly included: boolean;
+}
+
+/** One colour of a multi-colour trace. */
+export interface ColorLayer {
+  /** `#rrggbb`, lower case. */
+  readonly color: string;
+  /** Source pixels the colour covers on its own (after speckle removal), whatever the layering. */
+  readonly area: number;
+  readonly paths: readonly TracedPath[];
+  readonly stats: TraceStats;
+}
+
+export interface ColorTraceResult {
+  readonly width: number;
+  readonly height: number;
+  readonly upscale: number;
+  readonly layering: Layering;
+  /** What was found around the picture: `transparent`, a colour (`color`, `#rrggbb`) or `none`; `dropped` tells whether it was left out. */
+  readonly background: { readonly kind: 'none' | 'transparent' | 'color'; readonly color?: string; readonly dropped: boolean };
+  /** Every fitted colour, bottom first: largest area at the bottom, ties by hex code. */
+  readonly palette: readonly PaletteEntry[];
+  /** The traced layers in the same order, without excluded colours and without layers that traced to nothing. */
+  readonly layers: readonly ColorLayer[];
+  /** Totals over all layers. */
+  readonly stats: TraceStats;
+}

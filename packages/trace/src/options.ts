@@ -1,4 +1,4 @@
-import type { AmbiguityRule, TraceOptions } from './types.js';
+import type { AmbiguityRule, ColorTraceOptions, Layering, TraceOptions } from './types.js';
 
 export interface ResolvedTraceOptions {
   readonly threshold: number | 'otsu';
@@ -46,4 +46,21 @@ function stripUndefined(options: TraceOptions): Partial<ResolvedTraceOptions> {
     if (value !== undefined) out[key] = value;
   }
   return out as Partial<ResolvedTraceOptions>;
+}
+
+export interface ResolvedColorOptions extends ResolvedTraceOptions {
+  readonly colors: number | 'auto';
+  readonly layering: Layering;
+  readonly keepBackground: boolean;
+  readonly exclude: readonly string[];
+}
+
+/** Defaults and validation for `traceColors`; the shared options are checked by `resolveTraceOptions`. */
+export function resolveColorOptions(options: ColorTraceOptions = {}): ResolvedColorOptions {
+  const { colors = 'auto', layering = 'stacked', keepBackground = false, exclude = [], ...shared } = options;
+  if (colors !== 'auto' && !(Number.isInteger(colors) && colors >= 2 && colors <= 8)) throw invalid('colors');
+  if (layering !== 'stacked' && layering !== 'cutout') throw invalid('layering');
+  if (typeof keepBackground !== 'boolean') throw invalid('keepBackground');
+  if (!Array.isArray(exclude) || exclude.length > 8 || exclude.some(item => typeof item !== 'string' || !/^#[0-9a-f]{6}$/.test(item))) throw invalid('exclude');
+  return { ...resolveTraceOptions(shared), colors, layering, keepBackground, exclude };
 }

@@ -75,6 +75,7 @@ The dialog shows a live preview over your picture. Change an option and the prev
 
 | Option | What it does |
 | --- | --- |
+| Mode | **Single colour** (default) makes one shape from dark ink on light paper. **Colours** makes one layer per colour (below) |
 | Show | The traced shape, your picture, or both overlaid |
 | Threshold | **Automatic (Otsu)** picks the dark/light cut-off for you; **Choose a level** shows a slider (0 to 255) |
 | Invert | Trace the light shapes instead of the dark ones (white logo on a dark background) |
@@ -84,13 +85,24 @@ The dialog shows a live preview over your picture. Change an option and the prev
 | Smooth small images | Images up to 64 px are enlarged with smooth interpolation before tracing, so a 24 px picture traces to clean curves instead of pixel steps. Turn it off for deliberate pixel art |
 | Target grid | 16, 24 or 32; defaults to your project grid. The trace is centred and scaled to fit |
 
+**Colours mode.** Choose **Colours** to trace a flat-colour logo or illustration into stacked colour layers. The options change to:
+
+| Option | What it does |
+| --- | --- |
+| Number of colours | **Automatic** finds as many as the picture has, up to 8; or pick 2 to 8 |
+| Keep the background colour | Off by default: the colour around the edge of the picture is left out, so the icon has no background plate. Transparent areas are never a colour |
+| Layering | **Stacked** (default): each colour also covers the colours above it, so no thin gaps show between colours. **Cutout**: each colour covers only its own area (for cutting or knock-out) |
+| Palette | A swatch with its hex code for every colour found. Untick one to leave it out of the icon (the preview updates; the last colour cannot be unticked) |
+
+The preview shows every layer in its colour; the line under it adds the number of colours. Smoothness, Remove specks, Simplify, Smooth small images and Target grid work as in single colour mode (Threshold and Invert belong to single colour mode only). **Add icon** creates one node per colour, named for example "Colour 1 #1f6feb" (largest area at the bottom), in one undoable step. The colours are fixed colours of the icon: they do not follow your icon colour setting, so with a single-colour style the Check panel may suggest replacing each colour with a paint token (an info note you can ignore), and an icon font made from the icon uses the combined shape without colour. Flat colours work best; photos, gradients and soft shadows become a few posterised colours, and a one-pixel line of a different colour can be lost.
+
 **Add icon** adds the result as a normal icon through the same hardened importer as Import SVG, so it is one undoable step and the usual validation and canvas fitting apply. **Cancel** adds nothing.
 
-**Works best on** a single dark shape on a light background (or the reverse): logos, line art, glyphs. Photos and gradients trace to a mess; there is one colour only.
+**Works best on** a single dark shape on a light background (or the reverse): logos, line art, glyphs. Photos and gradients trace to a mess; use Colours mode for flat multi-colour artwork.
 
 **Limits:** files up to 20 MB and images up to 4096 by 4096 pixels. A larger or unreadable image shows a plain message and nothing changes. Tracing a 1024 px image takes well under a second on a typical computer.
 
-**Provenance.** The icon's record keeps the traced SVG (as with any import) and, next to it, the picture's file name, size, SHA-256, size in pixels, the tracer version and your settings. The picture itself is not saved in the project, which keeps projects small and your source private; the hash lets you check later that a file is the one you traced. Check that you have the right to trace and use the picture, and set a licence on the icon.
+**Provenance.** The icon's record keeps the traced SVG (as with any import) and, next to it, the picture's file name, size, SHA-256, size in pixels, the tracer version and your settings (in Colours mode also the colour count, layering and the palette). The picture itself is not saved in the project, which keeps projects small and your source private; the hash lets you check later that a file is the one you traced. Check that you have the right to trace and use the picture, and set a licence on the icon.
 
 ## Style and Make Consistent
 

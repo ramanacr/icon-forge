@@ -12,12 +12,16 @@ import { buildBundle, fixture, run, workspace } from './test-helpers.js';
 // Shared PNG fixtures for the CLI and Playwright tests live outside any project; this is the one sanctioned relative import.
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { encodePngRgba, logoShape, pngClaiming, renderLogo } from '../../../tests/helpers/png.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { COLOR_CASES } from '../../../tests/fixtures/trace/synthetic-color.js';
 
 // ADR-030 (T2): `iconforge trace`, the `trace_image` MCP tool and the CLI's own PNG decoder.
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => { await Promise.all(cleanups.splice(0).map(fn => fn())); });
 const setup = async () => { const w = await workspace(fixture()); cleanups.push(w.cleanup); return w; };
 const logo = renderLogo(96, logoShape(96));
+const quad = COLOR_CASES.find(item => item.name === 'quad-logo-96')!;
+const colourLogo = encodePngRgba(quad.image.width, quad.image.height, Uint8Array.from(quad.image.data));
 
 /** A PNG of any colour type and depth from already-packed scanlines (filter 0), for the decoder tests. */
 function rawPng(width: number, height: number, depth: number, color: number, scanlines: number[][], extra: { type: string; data: number[] }[] = []): Buffer {
@@ -124,6 +128,71 @@ describe('iconforge trace', () => {
   });
 });
 
+describe('iconforge trace --colors (ADR-030, T3)', () => {
+  const fills = (svg: string): string[] => [...svg.matchAll(/<path fill="(#[0-9a-f]{6})" fill-rule="evenodd"/g)].map(match => match[1]!);
+
+  it('writes one path per colour without a project, and any colour option switches colour mode on', async () => {
+    const { root } = await setup();
+    const png = join(root, 'quad.png');
+    await writeFile(png, colourLogo);
+    const out = join(root, 'quad.svg');
+    const auto = await run(['trace', '--image', png, '--out', out, '--colors', 'auto', '--json']);
+    expect(auto.code, auto.stderr).toBe(0);
+    expect(fills(await readFile(out, 'utf8')).sort()).toEqual(['#0b6e4f', '#264653', '#e63946', '#f4a261']);
+    expect(auto.json.palette).toHaveLength(4);
+    expect(auto.json.tracedFrom.options).toMatchObject({ mode: 'colors', colors: 'auto', layering: 'stacked', keepBackground: false });
+    expect(auto.json.tracedFrom.options.threshold).toBeUndefined();
+    const two = await run(['trace', '--image', png, '--out', out, '--colors', '2', '--json']);
+    expect(fills(await readFile(out, 'utf8'))).toHaveLength(2);
+    expect(two.json.tracedFrom.options.colors).toBe(2);
+    await run(['trace', '--image', png, '--out', out, '--layering', 'cutout']);
+    expect(fills(await readFile(out, 'utf8'))).toHaveLength(4);
+    const kept = await run(['trace', '--image', png, '--out', out, '--keep-background', '--json']);
+    expect(fills(await readFile(out, 'utf8'))[0]).toBe('#ffffff');
+    expect(kept.json.tracedFrom.options).toMatchObject({ mode: 'colors', keepBackground: true });
+    expect((await run(['trace', '--image', png, '--out', out, '--grid', '16'])).code).toBe(0);
+    // Without colour options the output is the single-colour trace, as before.
+    await run(['trace', '--image', png, '--out', out]);
+    expect(await readFile(out, 'utf8')).toMatch(/<path fill-rule="evenodd"/);
+  });
+
+  it('is the same bytes every run, and refuses bad values', async () => {
+    const { root } = await setup();
+    const png = join(root, 'quad.png');
+    await writeFile(png, colourLogo);
+    const a = join(root, 'a.svg'); const b = join(root, 'b.svg');
+    await run(['trace', '--image', png, '--out', a, '--colors', '3', '--layering', 'cutout']);
+    await run(['trace', '--image', png, '--out', b, '--colors', '3', '--layering', 'cutout']);
+    expect((await readFile(a))).toEqual(await readFile(b));
+    for (const bad of [['--colors', '1'], ['--colors', '9'], ['--colors', 'many'], ['--colors', '2.5'], ['--layering', 'flat']]) {
+      const result = await run(['trace', '--image', png, '--out', a, ...bad]);
+      expect(result.code, bad.join(' ')).toBe(2);
+    }
+  });
+
+  it('imports one named layer per colour with palette provenance, supports --dry-run, and is undoable data like any import', async () => {
+    const { root, file } = await setup();
+    const png = join(root, 'quad.png');
+    await writeFile(png, colourLogo);
+    const dry = await run(['trace', file, '--image', png, '--colors', 'auto', '--dry-run', '--json']);
+    expect(dry.json.command.status).toBe('dry-run');
+    expect((await openProjectArchive(await readFile(file))).mode).toBe('read-write');
+    const result = await run(['trace', file, '--image', png, '--colors', '4', '--layering', 'cutout', '--json']);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.json.command.status).toBe('applied');
+    const opened = await openProjectArchive(await readFile(file));
+    if (opened.mode !== 'read-write') throw new Error('read-only');
+    const icon = opened.project.icons.find(item => item.name === 'quad')!;
+    expect(icon.nodes).toHaveLength(4);
+    const record = opened.project.provenance.find(item => item.id === icon.provenanceIds[0])!;
+    const palette = String(record.tracedFrom!.options.palette).split(',');
+    expect(palette).toHaveLength(4);
+    expect(record.tracedFrom!.options).toMatchObject({ mode: 'colors', colors: 4, layering: 'cutout', keepBackground: false });
+    expect(icon.nodes.map(node => node.name)).toEqual(palette.map((hex, index) => `Colour ${index + 1} ${hex}`));
+    expect(icon.nodes.map(node => (node as { fill?: unknown }).fill)).toEqual(palette.map(value => ({ kind: 'color', value })));
+  });
+});
+
 describe('trace_image over MCP', () => {
   let bundle: Awaited<ReturnType<typeof buildBundle>>;
   beforeAll(async () => { bundle = await buildBundle(); });
@@ -155,5 +224,39 @@ describe('trace_image over MCP', () => {
     if (opened.mode !== 'read-write') throw new Error('read-only');
     const record = opened.project.provenance.at(-1)!;
     expect(record.tracedFrom).toMatchObject({ fileName: 'mark.png', options: { cornerThreshold: 1.2 } });
+  }, 60_000);
+
+  it('traces colours: colors, layering and keepBackground, with dryRun first and bad values refused (ADR-030, T3)', async () => {
+    const w = await workspace(fixture());
+    cleanups.push(w.cleanup);
+    await mkdir(join(w.root, 'art'));
+    await writeFile(join(w.root, 'art', 'quad.png'), colourLogo);
+    const transport = new StdioClientTransport({ command: process.execPath, args: [bundle.path, 'mcp', w.file, '--root', w.root], stderr: 'pipe' });
+    const client = new Client({ name: 'iconforge-test', version: '1.0.0' });
+    await client.connect(transport);
+    cleanups.push(() => client.close());
+    const tool = (await client.listTools()).tools.find(item => item.name === 'trace_image')!;
+    expect(Object.keys((tool.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(['colors', 'layering', 'keepBackground']));
+    const call = async (args: Record<string, unknown>) => {
+      const result = await client.callTool({ name: 'trace_image', arguments: args });
+      return { isError: result.isError === true, data: JSON.parse((result.content as { text: string }[])[0]!.text) };
+    };
+    const dry = await call({ path: 'art/quad.png', colors: 'auto', dryRun: true });
+    expect(dry.isError).toBe(false);
+    expect(dry.data.status).toBe('dry-run');
+    const applied = await call({ path: 'art/quad.png', name: 'quad', colors: 3, layering: 'cutout', keepBackground: true });
+    expect(applied.isError).toBe(false);
+    expect(applied.data.status).toBe('applied');
+    for (const bad of [{ colors: 1 }, { colors: 9 }, { colors: 'lots' }, { layering: 'flat' }, { keepBackground: 'yes' }]) {
+      expect((await call({ path: 'art/quad.png', ...bad })).isError, JSON.stringify(bad)).toBe(true);
+    }
+    const opened = await openProjectArchive(await readFile(w.file));
+    if (opened.mode !== 'read-write') throw new Error('read-only');
+    const record = opened.project.provenance.at(-1)!;
+    expect(record.tracedFrom!.options).toMatchObject({ mode: 'colors', colors: 3, layering: 'cutout', keepBackground: true });
+    const icon = opened.project.icons.find(item => item.name === 'quad')!;
+    expect(icon.nodes.length).toBeLessThanOrEqual(3);
+    expect(icon.nodes[0]!.name).toMatch(/^Colour 1 #[0-9a-f]{6}$/);
+    expect(opened.project.provenance.filter(item => item.tracedFrom)).toHaveLength(1);
   }, 60_000);
 });

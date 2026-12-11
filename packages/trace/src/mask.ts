@@ -106,7 +106,7 @@ function cubicWeights(t: number, out: Float64Array, at: number): void {
 }
 
 /** Per destination sample: the four clamped source indices and weights. Pixel centres map as (x + 1/2) / factor - 1/2, in exact integer steps. */
-function cubicTaps(sourceSize: number, factor: number): { index: Int32Array; weight: Float64Array } {
+export function cubicTaps(sourceSize: number, factor: number): { index: Int32Array; weight: Float64Array } {
   const size = sourceSize * factor;
   const index = new Int32Array(size * 4);
   const weight = new Float64Array(size * 4);

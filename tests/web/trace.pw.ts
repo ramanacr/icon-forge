@@ -6,7 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { decodeProjectArchive } from '@iconforge/persistence';
 import { startStaticServer } from '../helpers/static-server.js';
-import { logoShape, pngClaiming, renderLogo } from '../helpers/png.js';
+import { encodePngRgba, logoShape, pngClaiming, renderLogo } from '../helpers/png.js';
+import { COLOR_CASES } from '../fixtures/trace/synthetic-color.js';
 
 // ADR-030 (T2): Trace image. Runs on Chromium, Firefox and WebKit against the production build served with the production CSP and
 // Trusted Types policy (the page asserts that no violation is reported while decoding and tracing in the module worker).
@@ -17,6 +18,9 @@ let server: Server;
 let baseUrl: string;
 const logo = renderLogo(96, logoShape(96));
 const logo1024 = renderLogo(1024, logoShape(1024), 2);
+const quadCase = COLOR_CASES.find(item => item.name === 'quad-logo-96')!;
+const colourLogo = encodePngRgba(quadCase.image.width, quadCase.image.height, Uint8Array.from(quadCase.image.data));
+const QUAD_PALETTE = ['#0b6e4f', '#264653', '#e63946', '#f4a261'];
 
 test.beforeAll(async () => { ({ server, baseUrl } = await startStaticServer(root)); });
 test.afterAll(async () => { await new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }); });
@@ -58,6 +62,9 @@ async function pick(page: Page, name: string, buffer: Buffer, mimeType = 'image/
 }
 
 const preview = (page: Page) => page.getByRole('dialog', { name: 'Trace image' }).locator('svg.trace-result path');
+const filledPreview = (page: Page) => page.getByRole('dialog', { name: 'Trace image' }).locator('svg.trace-result path[fill]');
+const swatches = (page: Page) => page.getByRole('dialog', { name: 'Trace image' }).getByRole('group', { name: 'Palette' }).getByRole('checkbox');
+const previewFills = (page: Page): Promise<string[]> => filledPreview(page).evaluateAll(nodes => nodes.map(node => node.getAttribute('fill')!));
 const stats = (page: Page) => page.getByRole('dialog', { name: 'Trace image' }).locator('.trace-stats');
 const nodeCount = async (page: Page): Promise<number> => Number(/^(\d+) nodes/.exec(await stats(page).innerText())?.[1] ?? NaN);
 
@@ -121,7 +128,7 @@ test('Trace image: pick a PNG, change an option and see the preview change, Add 
   const record = archive.project.provenance.at(-1)!;
   expect(record.source).toBe('Traced from bitmap logo.png');
   expect(record.tracedFrom).toMatchObject({ fileName: 'logo.png', mimeType: 'image/png', byteSize: logo.length, width: 96, height: 96,
-    sha256: createHash('sha256').update(logo).digest('hex'), tracerVersion: '0.2.0',
+    sha256: createHash('sha256').update(logo).digest('hex'), tracerVersion: '0.3.0',
     options: { threshold: 'otsu', invert: false, upscale: 'auto', resample: 'smooth', minSpeckleArea: 2, cornerThreshold: 1, curveTolerance: 0.2, gridSize: 24 } });
   expect(Object.keys(archive.attachments)).toEqual([`originals/${record.originalSha256}.svg`]);
 
@@ -220,6 +227,143 @@ test('Trace image: a 1024 px image traces in the worker within the time budget a
   expect(await violations(page)).toEqual([]);
   expect(seen.problems).toEqual([]);
 });
+
+/** Pick the colour picture, switch to Colours and wait for the swatches. */
+async function colourMode(page: Page) {
+  const dialog = await openTrace(page);
+  await pick(page, 'quad.png', colourLogo);
+  await expect(preview(page)).toHaveCount(1);
+  await dialog.getByRole('radio', { name: 'Colours' }).check();
+  await expect(swatches(page)).toHaveCount(4);
+  await expect(filledPreview(page)).toHaveCount(4);
+  return dialog;
+}
+
+test('Trace image, Colours: swatches and layers appear, excluding a swatch drops it from the preview, Add icon creates one layer per colour, undo, export and provenance', async ({ page }) => {
+  const seen = await watch(page);
+  await startProject(page);
+  const dialog = await colourMode(page);
+  // Mode switch is a radio group; the single-colour controls give way to the colour controls.
+  await expect(dialog.getByRole('radio', { name: 'Single colour' })).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /Invert/ })).toHaveCount(0);
+  await expect(dialog.getByRole('combobox', { name: 'Number of colours' })).toHaveValue('auto');
+  await expect(dialog.getByRole('radio', { name: 'Stacked' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Keep the background colour' })).not.toBeChecked();
+  // Each swatch has an accessible name with its position and hex code, and the preview shows exactly those fills (one path per colour).
+  const names = await swatches(page).evaluateAll(nodes => nodes.map(node => (node.closest('star-checkbox')?.textContent ?? '').replace(/\s+/g, ' ').trim()));
+  expect(names.map(name => name.replace(/^Colour \d+ /, '')).sort()).toEqual(QUAD_PALETTE);
+  for (let index = 0; index < 4; index++) await expect(dialog.getByRole('checkbox', { name: new RegExp(`^Colour ${index + 1} #[0-9a-f]{6}$`) })).toBeChecked();
+  expect([...await previewFills(page)].sort()).toEqual(QUAD_PALETTE);
+  await expect(stats(page)).toContainText(/\d+ nodes · .* · source 96 × 96 px · 4 colours/);
+  const total = await nodeCount(page);
+
+  // Excluding a colour removes it from the preview (and from the node count); including it brings it back.
+  const top = (await previewFills(page)).at(-1)!;
+  await dialog.getByRole('checkbox', { name: new RegExp(`#${top.slice(1)}$`) }).uncheck();
+  await expect(filledPreview(page)).toHaveCount(3);
+  expect(await previewFills(page)).not.toContain(top);
+  await expect(dialog.getByRole('checkbox', { name: new RegExp(`#${top.slice(1)}$`) })).not.toBeChecked();
+  await expect(stats(page)).toContainText('3 colours');
+  expect(await nodeCount(page)).toBeLessThan(total);
+  await dialog.getByRole('checkbox', { name: new RegExp(`#${top.slice(1)}$`) }).check();
+  await expect(filledPreview(page)).toHaveCount(4);
+  await expect(stats(page)).toContainText('4 colours');
+  // Exclude one for real, then add.
+  await dialog.getByRole('checkbox', { name: new RegExp(`#${top.slice(1)}$`) }).uncheck();
+  await expect(filledPreview(page)).toHaveCount(3);
+  const kept = [...await previewFills(page)];
+  await expect(dialog.getByRole('button', { name: 'Add icon' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('dialog', { name: 'Trace image' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'quad', exact: true })).toBeVisible();
+
+  // One layer per colour, named by colour, each with its literal fill.
+  const canvasFills = await page.locator('svg path[data-node-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('fill')));
+  expect(canvasFills).toEqual(kept);
+  for (let index = 0; index < 3; index++) await expect(page.getByRole('button', { name: `Colour ${index + 1} ${kept[index]} layer` })).toBeVisible();
+
+  // The preserved original, the provenance and the exported SVG carry the colours.
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download project' }).click();
+  const archive = await decodeProjectArchive(await readFile((await (await download).path())!));
+  const record = archive.project.provenance.at(-1)!;
+  expect(record.tracedFrom).toMatchObject({ fileName: 'quad.png', tracerVersion: '0.3.0',
+    options: { mode: 'colors', colors: 'auto', layering: 'stacked', keepBackground: false, palette: kept.join(','), resample: 'smooth', gridSize: 24 } });
+  expect(record.tracedFrom!.options.threshold).toBeUndefined();
+  const original = new TextDecoder().decode(archive.attachments[`originals/${record.originalSha256}.svg`]);
+  expect([...original.matchAll(/<path fill="(#[0-9a-f]{6})"/g)].map(match => match[1])).toEqual(kept);
+  const icon = archive.project.icons.find(item => item.name === 'quad')!;
+  expect(icon.nodes.map(node => node.name)).toEqual(kept.map((hex, index) => `Colour ${index + 1} ${hex}`));
+  await page.getByRole('button', { name: 'Export…' }).click();
+  const exportDialog = page.getByRole('dialog', { name: 'Export' });
+  await exportDialog.getByRole('radio', { name: /SVG files/ }).check();
+  const exported = page.waitForEvent('download');
+  await exportDialog.getByRole('button', { name: 'Download' }).click();
+  const svg = new TextDecoder().decode(unzipSync(await readFile((await (await exported).path())!))['quad.svg']);
+  for (const color of kept) expect(svg, color).toContain(color);
+  expect(svg).not.toContain(top);
+
+  // One Undo removes the whole icon (all layers), Redo brings it back with its fills.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'quad', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(page.getByRole('button', { name: 'quad', exact: true })).toBeVisible();
+  expect(await page.locator('svg path[data-node-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('fill')))).toEqual(kept);
+  expect(await violations(page)).toEqual([]);
+  expect(seen.problems).toEqual([]);
+});
+
+test('Trace image, Colours: number of colours, keep background and layering change the preview; the last colour cannot be unticked', async ({ page }) => {
+  const seen = await watch(page);
+  await startProject(page);
+  const dialog = await colourMode(page);
+  const stacked = await filledPreview(page).evaluateAll(nodes => nodes.map(node => node.getAttribute('d')));
+  await dialog.getByRole('radio', { name: 'Cutout' }).check();
+  await expect.poll(async () => (await filledPreview(page).evaluateAll(nodes => nodes.map(node => node.getAttribute('d')))).join('|')).not.toBe(stacked.join('|'));
+  await dialog.getByRole('radio', { name: 'Stacked' }).check();
+  await expect.poll(async () => (await filledPreview(page).evaluateAll(nodes => nodes.map(node => node.getAttribute('d')))).join('|')).toBe(stacked.join('|'));
+
+  await dialog.getByRole('checkbox', { name: 'Keep the background colour' }).check();
+  await expect(swatches(page)).toHaveCount(5);
+  expect(await previewFills(page)).toContain('#ffffff');
+  await dialog.getByRole('checkbox', { name: 'Keep the background colour' }).uncheck();
+  await expect(swatches(page)).toHaveCount(4);
+
+  await dialog.getByRole('combobox', { name: 'Number of colours' }).selectOption('2');
+  await expect(swatches(page)).toHaveCount(2);
+  await expect(filledPreview(page)).toHaveCount(2);
+  const [first, second] = await swatches(page).all();
+  await first!.uncheck();
+  await expect(filledPreview(page)).toHaveCount(1);
+  await expect(second!).toBeDisabled();
+  await expect(second!).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Add icon' })).toBeEnabled();
+  // Back to a single colour: the original controls return and the traced path is one unfilled path.
+  await dialog.getByRole('radio', { name: 'Single colour' }).check();
+  await expect(preview(page)).toHaveCount(1);
+  await expect(filledPreview(page)).toHaveCount(0);
+  await expect(dialog.getByRole('checkbox', { name: /Invert/ })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  expect(seen.problems).toEqual([]);
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`Trace image, Colours: axe finds no WCAG 2.2 AA violation with swatches and a colour preview (${scheme} theme)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.addInitScript({ path: axePath });
+    const seen = await watch(page);
+    await startProject(page);
+    const dialog = await colourMode(page);
+    expect(await axe(page), 'colour dialog').toEqual([]);
+    await swatches(page).first().uncheck();
+    await expect(filledPreview(page)).toHaveCount(3);
+    await dialog.getByRole('radio', { name: 'Cutout' }).check();
+    await expect(stats(page)).toContainText('colours');
+    expect(await axe(page), 'colour dialog, one colour left out, cutout').toEqual([]);
+    expect(await violations(page)).toEqual([]);
+    expect(seen.problems).toEqual([]);
+  });
+}
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`Trace image: axe finds no WCAG 2.2 AA violation in the empty and the loaded dialog (${scheme} theme)`, async ({ page }) => {

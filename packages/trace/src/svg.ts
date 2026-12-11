@@ -1,6 +1,6 @@
 // Output (Selinger 2003, sections 2.5.1 scaling and 2.5.3 quantization): a minimal SVG with one even-odd path, absolute
 // commands, no transforms, every coordinate rounded to the quantum and printed from integers (no float formatting noise).
-import type { Point, SvgOptions, TraceResult } from './types.js';
+import type { ColorTraceResult, Point, SvgOptions, TraceResult } from './types.js';
 
 export const DEFAULT_QUANTUM = 0.001;
 
@@ -32,7 +32,7 @@ function formatWith(value: number, format: QuantumFormat): string {
 }
 
 /** Path data for the whole result (all outlines, in result order), after mapping and quantization. */
-export function pathData(result: TraceResult, options: SvgOptions = {}): string {
+export function pathData(result: Pick<TraceResult, 'width' | 'height' | 'paths'>, options: SvgOptions = {}): string {
   const format = quantumFormat(options.quantum ?? DEFAULT_QUANTUM);
   const { scale, offsetX, offsetY } = placement(result, options.gridSize);
   const point = (p: Point): string => `${formatWith(p.x * scale + offsetX, format)} ${formatWith(p.y * scale + offsetY, format)}`;
@@ -60,7 +60,7 @@ export function pathData(result: TraceResult, options: SvgOptions = {}): string 
   return parts.join('');
 }
 
-function placement(result: TraceResult, gridSize: SvgOptions['gridSize']): { scale: number; offsetX: number; offsetY: number; size: [number, number] } {
+function placement(result: Pick<TraceResult, 'width' | 'height'>, gridSize: SvgOptions['gridSize']): { scale: number; offsetX: number; offsetY: number; size: [number, number] } {
   if (gridSize === undefined) return { scale: 1, offsetX: 0, offsetY: 0, size: [result.width, result.height] };
   if (gridSize !== 16 && gridSize !== 24 && gridSize !== 32) throw new TypeError('trace.option-invalid: gridSize');
   const scale = gridSize / Math.max(result.width, result.height);
@@ -68,10 +68,20 @@ function placement(result: TraceResult, gridSize: SvgOptions['gridSize']): { sca
     size: [gridSize, gridSize] };
 }
 
-/** Minimal standalone SVG: a viewBox and one `<path fill-rule="evenodd">` (none when nothing was traced). */
-export function toSvg(result: TraceResult, options: SvgOptions = {}): string {
+/**
+ * Minimal standalone SVG: a viewBox and one `<path fill-rule="evenodd">` (none when nothing was traced). A colour result gives one
+ * `<path fill="#rrggbb" fill-rule="evenodd">` per layer, bottom layer first (later paths paint over earlier ones).
+ */
+export function toSvg(result: TraceResult | ColorTraceResult, options: SvgOptions = {}): string {
   const [width, height] = placement(result, options.gridSize).size;
+  const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">`;
+  if ('layers' in result) {
+    const body = result.layers.map(layer => {
+      const d = pathData({ width: result.width, height: result.height, paths: layer.paths }, options);
+      return d === '' ? '' : `<path fill="${layer.color}" fill-rule="evenodd" d="${d}"/>`;
+    }).join('');
+    return `${head}${body}</svg>`;
+  }
   const d = pathData(result, options);
-  const body = d === '' ? '' : `<path fill-rule="evenodd" d="${d}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${body}</svg>`;
+  return `${head}${d === '' ? '' : `<path fill-rule="evenodd" d="${d}"/>`}</svg>`;
 }

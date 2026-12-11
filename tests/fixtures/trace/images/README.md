@@ -10,14 +10,12 @@ Source art: the standard 96 px test logo (`renderLogo(96, logoShape(96))` from `
 | `logo-96-progressive.jpg` | Pillow `save(quality=85, progressive=True, subsampling=0)` | Progressive JPEG, 4:4:4 |
 | `logo-96-gray.jpg` | Pillow `convert('L').save(quality=90)` | One-component JPEG |
 | `logo-96x64-exif6.jpg` | Pillow, crop 96 x 64, `Exif 0x0112 = 6` | EXIF orientation (decodes as 64 x 96, as a browser shows it) |
-| `logo-96-lossless.webp` | Pillow `lossless=True, method=6` | WebP VP8L |
-| `logo-96-lossy.webp` | Pillow `quality=80, method=6` | WebP VP8 |
-| `logo-96-alpha.webp` | Pillow, RGBA, ink opaque black on transparent, `lossless=True` | WebP VP8X with alpha |
+| `logo-96-lossy.webp` | Pillow `quality=80, method=6` | WebP VP8; the CLI must refuse it (ADR-030), the web app decodes it |
 | `logo-96-adam7.png` | `convert logo-96.png -interlace PNG PNG32:` | Adam7, 8-bit RGBA |
 | `gray1-13x11.png`, `gray1-13x11-adam7.png` | `convert -size 13x11 pattern:checkerboard -depth 1 -define png:bit-depth=1 ... -interlace None / PNG` | 1-bit grey; odd size, so some Adam7 passes are empty |
 | `pal4-11x10.png`, `pal4-11x10-adam7.png` | `convert ... -colors 4 -define png:bit-depth=4 PNG8:` | 4-bit palette with `tRNS` |
 | `rgb8-5x3.png`, `rgb8-5x3-adam7.png` | `convert -size 5x3 plasma:fractal PNG24:` | 8-bit RGB, smaller than one Adam7 block |
 | `rgba16-7x9.png`, `rgba16-7x9-adam7.png` | `convert -size 7x9 plasma:red-blue -depth 16 PNG64:` | 16-bit RGBA with partial alpha |
-| `wide-4100x2.jpg`, `wide-4100x2.webp` | Pillow, white 4100 x 2 | Tiny files that exceed the 4096 pixel side limit (refused from the header) |
+| `wide-4100x2.jpg` | Pillow, white 4100 x 2 | Tiny files that exceed the 4096 pixel side limit (refused from the header) |
 
 Each `-adam7` PNG has a plain twin made by the same tool from the same pixels (for `logo-96-adam7.png` the twin is the PNG the tests generate in memory from the standard logo); the tests require the decoded pixels to be identical.

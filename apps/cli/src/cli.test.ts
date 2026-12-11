@@ -315,11 +315,11 @@ describe('path sandbox', () => {
     await expect(sandbox.readFile('art/ok.txt', opts)).rejects.toMatchObject({ code: 'sandbox.extension' });
     await expect(sandbox.readFile('art/ok.svg', { ...opts, maxBytes: 5 })).rejects.toMatchObject({ code: 'sandbox.size-limit' });
     // Several extensions (the image list of trace_image): any listed one is read, case-insensitively, inside the root only.
-    await writeFile(join(root, 'art', 'a.JPG'), 'x'); await writeFile(join(root, 'art', 'b.webp'), 'x');
+    await writeFile(join(root, 'art', 'a.JPG'), 'x'); await writeFile(join(root, 'art', 'b.jpeg'), 'x');
     await symlink(join(outside.root, 'secret.svg'), join(root, 'art', 'sneaky.jpg'));
-    const images = { extension: ['.png', '.jpg', '.jpeg', '.webp'], maxBytes: 1024 };
+    const images = { extension: ['.png', '.jpg', '.jpeg'], maxBytes: 1024 };
     expect((await sandbox.readFile('art/a.JPG', images)).length).toBe(1);
-    expect((await sandbox.readFile('art/b.webp', images)).length).toBe(1);
+    expect((await sandbox.readFile('art/b.jpeg', images)).length).toBe(1);
     await expect(sandbox.readFile('art/ok.txt', images)).rejects.toMatchObject({ code: 'sandbox.extension' });
     await expect(sandbox.readFile('art/sneaky.jpg', images)).rejects.toMatchObject({ code: 'sandbox.path-outside' });
     await expect(sandbox.readFile('../a.jpg', images)).rejects.toBeInstanceOf(CliError);

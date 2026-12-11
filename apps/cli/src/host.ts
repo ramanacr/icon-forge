@@ -7,7 +7,7 @@ import { traceFile } from './trace.js';
 import { MAX_BITMAP_FILE_BYTES } from '@iconforge/trace';
 
 /** Extensions the MCP sandbox lets `trace_image` read inside the root; the decoder still goes by the file's first bytes, not the name. */
-export const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'] as const;
+export const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg'] as const;
 
 export const SVG_LIMIT = 2 * 1024 * 1024;
 

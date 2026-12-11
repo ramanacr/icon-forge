@@ -103,7 +103,7 @@ export class Sandbox {
     }
   }
 
-  /** `extension` is one suffix (`.svg`) or several (`.png`, `.jpg`, `.jpeg`, `.webp` for images); matched case-insensitively on the resolved path. */
+  /** `extension` is one suffix (`.svg`) or several (`.png`, `.jpg`, `.jpeg` for images); matched case-insensitively on the resolved path. */
   async readFile(path: string, options: { extension: string | readonly string[]; maxBytes: number }): Promise<Uint8Array> {
     const absolute = await this.resolve(path, { mustExist: true });
     const extensions = typeof options.extension === 'string' ? [options.extension] : options.extension;

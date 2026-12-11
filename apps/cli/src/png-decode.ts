@@ -3,7 +3,7 @@ import { inflateSync } from 'node:zlib';
 /**
  * General PNG reader for the CLI's `trace` command (ADR-030): grey, grey with alpha, RGB, RGB with alpha and palette images, 1 to 16
  * bits, with `tRNS` transparency, plain or Adam7 interlaced. It inflates with `node:zlib` and does
- * its own unfiltering; the web app decodes in the browser instead. JPEG and WebP are decoded by `bitmap-decode.ts`. Failures are
+ * its own unfiltering; the web app decodes in the browser instead. JPEG is decoded by `bitmap-decode.ts` (WebP is refused there). Failures are
  * `TypeError('trace.decode-failed')` or `TypeError('trace.image-too-large')`, with the same friendly sentences as the web dialog.
  */
 import { MAX_BITMAP_PIXELS, MAX_BITMAP_SIDE } from '@iconforge/trace';

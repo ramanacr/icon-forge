@@ -17,20 +17,16 @@ The build stack currently requires Angular, Vite/Vitest, Nx, ESLint and schema g
 
 **Resolved 2026-11-30 (WU-38):** see [the ADR](adr/WU-38-dev-tree-licences.md). Replacement was not practical; the strict allowlist applies to everything that ships, development tools are covered by a reasoned exception list in `scripts/license-policy.json`, and CI (`pnpm licenses:all`) checks the full installed tree against it.
 
-## Production additions: CLI image decoders (2026-12-11)
+## Production additions: CLI image decoder (2026-12-11)
 
-`apps/cli` (the `iconforge` CLI and MCP server, never the browser app) gained three production packages for `trace` and `trace_image`. All are pinned exactly, were published well before the pnpm release-age window (no `minimumReleaseAgeExclude` entry needed), and `pnpm licenses:prod` (122 packages) and `pnpm licenses:all` (634 packages) pass with no policy exception.
+`apps/cli` (the `iconforge` CLI and MCP server, never the browser app) gained one production package for `trace` and `trace_image`. It is pinned exactly, was published well before the pnpm release-age window (no `minimumReleaseAgeExclude` entry needed), and `pnpm licenses:prod` (120 packages) and `pnpm licenses:all` (632 packages) pass with no policy exception.
 
 | Package | Version | Licence | Role |
 | --- | --- | --- | --- |
-| `@jsquash/jpeg` | 1.6.0 | Apache-2.0 | JPEG decode (mozjpeg/libjpeg-turbo compiled to WASM). |
-| `@jsquash/webp` | 1.5.0 | Apache-2.0 | WebP decode (libwebp compiled to WASM). |
-| `wasm-feature-detect` | 1.10.1 | Apache-2.0 | Transitive; used by the packages' encode paths only. |
+| `@jsquash/jpeg` | 1.6.0 | Apache-2.0 | JPEG decode (mozjpeg/libjpeg-turbo compiled to WASM). No other package is added to the tree. |
 
-Embedded codec licences (`codec/LICENSE.codec.md` in each package): mozjpeg and libjpeg-turbo are IJG/BSD-3-Clause/zlib, libwebp is BSD-3-Clause; all are on the allowlist.
+Embedded codec licences (`codec/LICENSE.codec.md` in the package): mozjpeg and libjpeg-turbo are IJG/BSD-3-Clause/zlib, on the allowlist.
 
-**Supply chain.** Only the two decoder `.wasm` files are used (encoders are tree-shaken out of the bundle). `apps/cli/src/codec-wasm.ts` pins their SHA-256 (`mozjpeg_dec.wasm` `a7c4b121...62d3e`, `webp_dec.wasm` `30fb52fa...2f344`) and refuses to compile a module that does not match, whether embedded in the bundle or loaded from `node_modules`. The CLI bundle grew by about 0.5 MB.
+**Supply chain.** Only the decoder `.wasm` is used (the encoder is tree-shaken out of the bundle). `apps/cli/src/codec-wasm.ts` pins its SHA-256 (`mozjpeg_dec.wasm` `a7c4b121...62d3e`) and refuses to compile a module that does not match, whether embedded in the bundle or loaded from `node_modules`.
 
-**Known caveat.** The embedded libwebp is v1.0.2 (2019) and predates the CVE-2023-4863 heap-overflow fix. It runs inside a WebAssembly instance, so corruption cannot reach the host process; the exposure is a wrong decode or a crash of that decode, which the CLI reports as `trace.decode-failed`. The header size is checked against the 4096 by 4096 and 20 MiB limits before the decoder runs, and the decoded size must match the header. If a newer maintained WebAssembly build of libwebp appears with a permissive licence, upgrade the pin and re-run `tests/fixtures/trace/images` tests.
-
-**Rejected alternatives.** `@stacksjs/ts-webp` (pure TypeScript; its lossless decode was wrong on a test image), `@nktkas/webp` (lossless only), `jpeg-js` (unmaintained).
+**Decision: no WebP decoder in the CLI and MCP (2026-12-11).** A first version also shipped `@jsquash/webp` 1.5.0 (Apache-2.0, with `wasm-feature-detect` 1.10.1). It was removed on the user's decision because its embedded libwebp is v1.0.2 (2019), which predates the CVE-2023-4863 heap-overflow fix. A WebAssembly instance would have confined memory corruption to itself, but the project does not want to ship a known-vulnerable image library on a path that reads untrusted files. WebP files are still recognised by their first bytes and refused with "WebP is not supported by the CLI yet; convert to PNG or JPEG, or use the web app's Trace image" (the web app uses the browser's own patched decoder). Other options were rejected: `@stacksjs/ts-webp` (pure TypeScript; its lossless decode was wrong on a test image) and `@nktkas/webp` (lossless only). **Deferred:** a patched, permissively licensed WebP decoder (a newer libwebp WASM build); revisit when one exists and extend `tests/fixtures/trace/images`.

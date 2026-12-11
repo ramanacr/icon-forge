@@ -9,7 +9,7 @@ import { traceBytes } from './trace.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { logoShape, pngClaiming, renderLogo } from '../../../tests/helpers/png.js';
 
-// ADR-030: the CLI/MCP bitmap decoders (PNG incl. Adam7, JPEG, WebP). Fixtures are tiny files from independent encoders (Pillow, ImageMagick),
+// ADR-030: the CLI/MCP bitmap decoders (PNG incl. Adam7 and JPEG; WebP is refused). Fixtures are tiny files from independent encoders (Pillow, ImageMagick),
 // documented in tests/fixtures/trace/images/README.md.
 const image = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../../../tests/fixtures/trace/images/${name}`, import.meta.url)));
 const logoPng = renderLogo(96, logoShape(96));
@@ -149,38 +149,22 @@ describe('JPEG', () => {
   });
 });
 
-describe('WebP', () => {
-  it('decodes lossless exactly and lossy close to the source picture', async () => {
-    const lossless = await decodeBitmap(image('logo-96-lossless.webp'));
-    expect(lossless.type).toBe('image/webp');
-    expect([lossless.width, lossless.height]).toEqual([96, 96]);
-    expect(Array.from(lossless.data)).toEqual(Array.from(logo.data));
-    const lossy = await decodeBitmap(image('logo-96-lossy.webp'));
-    expect(meanRedDifference(lossy, logo)).toBeLessThan(4);
-  });
-
-  it('keeps transparency (VP8X with alpha): the paper is transparent, the ink opaque', async () => {
-    const decoded = await decodeBitmap(image('logo-96-alpha.webp'));
-    expect(decoded.data[3]).toBe(0); // top-left corner is paper
-    const centreRing = (40 - 27) * 96 * 4 + 48 * 4; // inside the ring's stroke (distance 27 from the centre at (48, 40))
-    expect(decoded.data[centreRing + 3]).toBe(255);
-    expect(decoded.data[centreRing]).toBe(0);
-    expect(meanRedDifference(decoded, logo)).toBeLessThan(1); // composited over white it is the same logo
-  });
-
-  it('refuses truncated or oversized files from the header', async () => {
+describe('WebP (deliberately not decoded, ADR-030)', () => {
+  const message = "WebP is not supported by the CLI yet; convert to PNG or JPEG, or use the web app's Trace image.";
+  it('is recognised by its first bytes and refused before any decoder runs', async () => {
     const webp = image('logo-96-lossy.webp');
-    await expect(decodeBitmap(webp.subarray(0, 40))).rejects.toThrow('trace.decode-failed');
-    await expect(decodeBitmap(webp.subarray(0, 12))).rejects.toThrow('trace.decode-failed'); // header not readable
-    await expect(decodeBitmap(image('wide-4100x2.webp'))).rejects.toThrow('trace.image-too-large');
-    const riff = (chunkId: string, body: number[]): Uint8Array => {
-      const bytes = [...Buffer.from('RIFF'), 0, 0, 0, 0, ...Buffer.from('WEBP'), ...Buffer.from(chunkId), body.length, 0, 0, 0, ...body, ...new Array(8).fill(0)];
-      return Uint8Array.from(bytes);
-    };
-    // VP8X canvas 16 777 216 x 16 777 216 (the format's maximum) and nothing behind it; VP8L 16384 x 16384; VP8 16383 x 16383.
-    await expect(decodeBitmap(riff('VP8X', [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]))).rejects.toThrow('trace.image-too-large');
-    await expect(decodeBitmap(riff('VP8L', [0x2f, 0xff, 0xff, 0xff, 0x0f]))).rejects.toThrow('trace.image-too-large');
-    await expect(decodeBitmap(riff('VP8 ', [0, 0, 0, 0x9d, 0x01, 0x2a, 0xff, 0x3f, 0xff, 0x3f]))).rejects.toThrow('trace.image-too-large');
+    await expect(decodeBitmap(webp)).rejects.toThrow('trace.webp-unsupported');
+    await expect(decodeBitmap(webp.subarray(0, 12))).rejects.toThrow('trace.webp-unsupported'); // RIFF....WEBP is enough
+    const riff = (chunkId: string, body: number[]): Uint8Array =>
+      Uint8Array.from([...Buffer.from('RIFF'), 0, 0, 0, 0, ...Buffer.from('WEBP'), ...Buffer.from(chunkId), body.length, 0, 0, 0, ...body, ...new Array(8).fill(0)]);
+    // Even a header that claims the format's maximum canvas never reaches a decoder.
+    await expect(decodeBitmap(riff('VP8X', [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]))).rejects.toThrow('trace.webp-unsupported');
+  });
+
+  it('gives the user a friendly error, whatever the file is called', async () => {
+    for (const name of ['photo.webp', 'photo.png', 'photo']) {
+      await expect(traceBytes(image('logo-96-lossy.webp'), name, {})).rejects.toMatchObject({ code: 'trace.webp-unsupported', message });
+    }
   });
 });
 
@@ -191,15 +175,13 @@ describe('format detection and limits through traceBytes', () => {
     expect(jpeg.tracedFrom).toMatchObject({ mimeType: 'image/jpeg', width: 96, height: 96, fileName: 'photo.png' });
     const asJpg = await traceBytes(logoPng, '/somewhere/logo.jpg', options);
     expect(asJpg.tracedFrom).toMatchObject({ mimeType: 'image/png', fileName: 'logo.jpg' });
-    const webp = await traceBytes(image('logo-96-lossless.webp'), 'logo', options);
-    expect(webp.tracedFrom.mimeType).toBe('image/webp');
-    // The lossless WebP and the PNG hold the same pixels, so the traces are the same bytes.
-    expect(webp.svgText).toBe(asJpg.svgText);
+    const adam7 = await traceBytes(image('logo-96-adam7.png'), 'logo', options);
+    expect(adam7.svgText).toBe(asJpg.svgText); // the interlaced PNG and the plain PNG hold the same pixels, so the traces are the same bytes
   });
 
   it('traces every format to a similar shape', async () => {
     const reference = (await traceBytes(logoPng, 'logo.png', options)).job.stats.nodeCount;
-    for (const name of ['logo-96.jpg', 'logo-96-progressive.jpg', 'logo-96-lossy.webp', 'logo-96-adam7.png', 'logo-96-alpha.webp']) {
+    for (const name of ['logo-96.jpg', 'logo-96-progressive.jpg', 'logo-96-adam7.png']) {
       const traced = await traceBytes(image(name), name, options);
       expect(Math.abs(traced.job.stats.nodeCount - reference), name).toBeLessThanOrEqual(6);
     }
@@ -209,7 +191,7 @@ describe('format detection and limits through traceBytes', () => {
     await expect(traceBytes(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0]), 'a.gif', options)).rejects.toMatchObject({ code: 'trace.type-unsupported' });
     await expect(traceBytes(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'a.png', options)).rejects.toMatchObject({ code: 'trace.type-unsupported' });
     await expect(traceBytes(image('logo-96.jpg').subarray(0, 200), 'cut.jpg', options)).rejects.toMatchObject({ code: 'trace.decode-failed' });
-    await expect(traceBytes(image('wide-4100x2.webp'), 'wide.webp', options)).rejects.toMatchObject({ code: 'trace.image-too-large' });
+    await expect(traceBytes(image('wide-4100x2.jpg'), 'wide.jpg', options)).rejects.toMatchObject({ code: 'trace.image-too-large' });
     const big = new Uint8Array(MAX_BITMAP_FILE_BYTES + 1); big.set([0xff, 0xd8, 0xff]);
     await expect(traceBytes(big, 'big.jpg', options)).rejects.toMatchObject({ code: 'trace.file-too-large' });
     const atLimit = new Uint8Array(MAX_BITMAP_FILE_BYTES); atLimit.set([0xff, 0xd8, 0xff]); // exactly 20 MiB passes the file check and then fails as unreadable

@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewEncapsulation, computed, inject, output, signal } from '@angular/core';
+import { Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, inject, output, signal } from '@angular/core';
 import { StarButton } from '@star-ng/ui/button';
 import { StarCheckbox } from '@star-ng/ui/checkbox';
 import { StarIconTemplate } from '@star-ng/ui/core';
@@ -73,9 +73,9 @@ const slug = (fileName: string): string => `${fileName.replace(/\.[A-Za-z0-9]+$/
               @if (error(); as message) { <p class="trace-error" role="alert">{{ message }}</p> }
             </div>
             <div class="trace-options">
-              <p class="trace-file"><strong>{{ fileName() }}</strong>
+              <p class="trace-file"><strong id="trace-file-name">{{ fileName() }}</strong>
                 <label class="file-pick star-btn star-btn--secondary star-btn--sm"><if-icon name="upload-simple" />Choose another image
-                  <input type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" (change)="onPick($event)">
+                  <input type="file" class="trace-repick" aria-describedby="trace-file-name" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" (change)="onPick($event)">
                 </label></p>
               <star-field label="Show" for="trace-show">
                 <select id="trace-show" class="star-input star-input--sm" (change)="setShow($event)">
@@ -167,6 +167,7 @@ const slug = (fileName: string): string => `${fileName.replace(/\.[A-Za-z0-9]+$/
 })
 export class TraceDialog {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   readonly closed = output<void>();
   readonly isOpen = signal(false);
   private readonly session = signal(0);
@@ -288,8 +289,12 @@ export class TraceDialog {
     this.fileUrl.set('');
     this.reply.set(null);
     this.error.set('');
+    const firstFile = !this.fileName();
     this.fileName.set(file.name);
     this.pickedFile = { name: file.name, type: file.type };
+    // The first file replaces the drop zone, which may have held the focused Choose image input, so focus would fall to the page.
+    // After that render, move it to Choose another image, but only if it was lost.
+    if (firstFile) afterNextRender(() => this.focusRepickIfLost(), { injector: this.injector });
     if (file.size > MAX_BITMAP_FILE_BYTES) { this.error.set(describeTraceFailure('trace.file-too-large')); return; }
     let buffer: ArrayBuffer;
     try { buffer = await file.arrayBuffer(); }
@@ -298,6 +303,12 @@ export class TraceDialog {
     this.fileUrl.set(URL.createObjectURL(new Blob([buffer], { type: file.type })));
     this.traceSession = new TraceSession(buffer, `${file.name}:${file.size}:${file.lastModified}:${token}`);
     this.runTrace();
+  }
+
+  private focusRepickIfLost(): void {
+    const active = document.activeElement;
+    if (active instanceof Element && active !== document.body && this.host.contains(active)) return;
+    this.host.querySelector<HTMLInputElement>('input.trace-repick')?.focus();
   }
 
   /** Start a trace now; an earlier one that is still running is cancelled by the session. */

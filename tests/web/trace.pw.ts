@@ -87,6 +87,8 @@ test('Trace image: pick a PNG, change an option and see the preview change, Add 
   await expect(preview(page)).toHaveCount(1);
   // The drop zone that held the focused Choose image input is gone: focus moves to Choose another image, not to the page.
   await expect(dialog.locator('input.trace-repick')).toBeFocused();
+  // Screen readers hear which file loaded along with the control's name.
+  await expect(dialog.locator('input.trace-repick')).toHaveAccessibleDescription('logo.png');
   await expect(stats(page)).toContainText(/\d+ nodes · .* · source 96 × 96 px/);
   const firstNodes = await nodeCount(page);
   const firstPath = await preview(page).getAttribute('d');
@@ -160,6 +162,8 @@ test('Trace image: friendly errors for an oversized image, a wrong file and a da
   const dialog = await openTrace(page);
   await pick(page, 'huge.png', pngClaiming(5000, 5000));
   await expect(dialog.getByRole('alert')).toHaveText('That image is larger than 4096 by 4096 pixels. Shrink it first, or pick a smaller one.');
+  // A file that fails still replaces the drop zone, so focus moves to Choose another image here too.
+  await expect(dialog.locator('input.trace-repick')).toBeFocused();
   await expect(dialog.getByRole('button', { name: 'Add icon' })).toBeDisabled();
   await pick(page, 'notes.png', Buffer.from('this is not an image'), 'image/png');
   await expect(dialog.getByRole('alert')).toHaveText('Pick a PNG, JPEG or WebP image.');
@@ -185,6 +189,8 @@ test('Trace image: drop a file, open from the command palette, Escape closes', a
   await palette.getByRole('combobox', { name: 'Search commands' }).press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Trace image' });
   await expect(dialog).toBeVisible();
+  // Focus moved away from the drop zone before the drop stays where it is.
+  await dialog.getByRole('button', { name: 'Cancel' }).focus();
   await page.evaluate(async base64 => {
     const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
     const transfer = new DataTransfer();
@@ -193,6 +199,7 @@ test('Trace image: drop a file, open from the command palette, Escape closes', a
   }, logo.toString('base64'));
   await expect(preview(page)).toHaveCount(1);
   await expect(dialog.locator('.trace-file')).toContainText('dropped.png');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Trace image' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'dropped', exact: true })).toHaveCount(0);

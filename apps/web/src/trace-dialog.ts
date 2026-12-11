@@ -73,9 +73,9 @@ const slug = (fileName: string): string => `${fileName.replace(/\.[A-Za-z0-9]+$/
               @if (error(); as message) { <p class="trace-error" role="alert">{{ message }}</p> }
             </div>
             <div class="trace-options">
-              <p class="trace-file"><strong>{{ fileName() }}</strong>
+              <p class="trace-file"><strong id="trace-file-name">{{ fileName() }}</strong>
                 <label class="file-pick star-btn star-btn--secondary star-btn--sm"><if-icon name="upload-simple" />Choose another image
-                  <input type="file" class="trace-repick" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" (change)="onPick($event)">
+                  <input type="file" class="trace-repick" aria-describedby="trace-file-name" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" (change)="onPick($event)">
                 </label></p>
               <star-field label="Show" for="trace-show">
                 <select id="trace-show" class="star-input star-input--sm" (change)="setShow($event)">
@@ -292,7 +292,7 @@ export class TraceDialog {
     const firstFile = !this.fileName();
     this.fileName.set(file.name);
     this.pickedFile = { name: file.name, type: file.type };
-    // The first file replaces the drop zone, which held the focused Choose image input, so focus would fall to the page.
+    // The first file replaces the drop zone, which may have held the focused Choose image input, so focus would fall to the page.
     // After that render, move it to Choose another image, but only if it was lost.
     if (firstFile) afterNextRender(() => this.focusRepickIfLost(), { injector: this.injector });
     if (file.size > MAX_BITMAP_FILE_BYTES) { this.error.set(describeTraceFailure('trace.file-too-large')); return; }
@@ -307,7 +307,7 @@ export class TraceDialog {
 
   private focusRepickIfLost(): void {
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && this.host.contains(active)) return;
+    if (active instanceof Element && active !== document.body && this.host.contains(active)) return;
     this.host.querySelector<HTMLInputElement>('input.trace-repick')?.focus();
   }
 

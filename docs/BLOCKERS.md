@@ -18,6 +18,7 @@ These cannot be closed from the development container. Each has a turnkey kit in
 | H-03 | Manual assistive-technology and WCAG 2.2 AA audit | [at-audit.md](human-verification/at-audit.md) | Every criterion row is Pass or Not applicable across the listed configurations |
 | H-04 | External penetration test | [pentest-brief.md](human-verification/pentest-brief.md) | No Critical or High finding is open after retest |
 | H-05 | Exercised release signing and publishing | [release-runbook.md](human-verification/release-runbook.md) | A signed tag release is verified with cosign, npm provenance and the recorded evidence |
+| H-06 | Legal review of the clean-room bitmap tracer (AI author with possible training exposure; patent search) | [legal-review-brief.md](human-verification/legal-review-brief.md) | A documented decision (accept, accept after an independent similarity scan, human re-implementation, licence, or do not ship) is recorded in ADR-030 and no condition from counsel is outstanding |
 
 ## Resolved setup and specification blockers
 

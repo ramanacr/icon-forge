@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -120,12 +121,66 @@ describe('iconforge trace', () => {
     expect(huge.code).toBe(2);
     expect(huge.stderr).toContain('larger than 4096 by 4096 pixels');
     await writeFile(join(root, 'photo.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
-    expect((await run(['trace', '--image', join(root, 'photo.jpg'), '--out', out])).stderr).toContain('PNG only');
+    expect((await run(['trace', '--image', join(root, 'photo.jpg'), '--out', out])).stderr).toContain('could not be read');
+    await writeFile(join(root, 'notes.png'), 'not an image at all, whatever the extension says');
+    expect((await run(['trace', '--image', join(root, 'notes.png'), '--out', out])).stderr).toContain('Pick a PNG, JPEG or WebP image');
     expect((await run(['trace', '--image', png, '--out', out, '--threshold', '300'])).code).toBe(2);
     expect((await run(['trace', '--image', png, '--out', out, '--grid', '20'])).code).toBe(2);
     await writeFile(join(root, 'blank.png'), renderLogo(32, () => false));
     expect((await run(['trace', '--image', join(root, 'blank.png'), '--out', out])).stderr).toContain('Nothing was found to trace');
   });
+});
+
+describe('iconforge trace with JPEG, WebP and interlaced PNG (ADR-030)', () => {
+  const imageBytes = (name: string): Buffer => readFileSync(new URL(`../../../tests/fixtures/trace/images/${name}`, import.meta.url));
+
+  it('traces each format by its content and records the real MIME type in the provenance', async () => {
+    const { root, file } = await setup();
+    const reference = join(root, 'reference.svg');
+    await writeFile(join(root, 'logo.png'), logo);
+    expect((await run(['trace', '--image', join(root, 'logo.png'), '--out', reference])).code).toBe(0);
+    for (const [name, mime] of [['logo-96.jpg', 'image/jpeg'], ['logo-96-lossless.webp', 'image/webp'], ['logo-96-adam7.png', 'image/png'], ['logo-96-alpha.webp', 'image/webp']] as const) {
+      const path = join(root, name);
+      await writeFile(path, imageBytes(name));
+      const out = join(root, `${name}.svg`);
+      const result = await run(['trace', '--image', path, '--out', out, '--json']);
+      expect(result.code, `${name}: ${result.stderr}`).toBe(0);
+      expect(result.json.tracedFrom).toMatchObject({ mimeType: mime, width: 96, height: 96, sha256: createHash('sha256').update(imageBytes(name)).digest('hex') });
+      expect(await readFile(out, 'utf8')).toMatch(/^<svg [^>]*viewBox="0 0 24 24"><path fill-rule="evenodd" d="M/);
+    }
+    // Same pixels, same bytes: a lossless WebP and an interlaced PNG give the plain PNG's trace.
+    expect(await readFile(join(root, 'logo-96-lossless.webp.svg'))).toEqual(await readFile(reference));
+    expect(await readFile(join(root, 'logo-96-adam7.png.svg'))).toEqual(await readFile(reference));
+    // Into a project, a JPEG named .png still imports (content decides), with its own provenance.
+    await writeFile(join(root, 'renamed.png'), imageBytes('logo-96.jpg'));
+    const imported = await run(['trace', file, '--image', join(root, 'renamed.png'), '--json']);
+    expect(imported.code, imported.stderr).toBe(0);
+    const opened = await openProjectArchive(await readFile(file));
+    if (opened.mode !== 'read-write') throw new Error('read-only');
+    const record = opened.project.provenance.at(-1)!;
+    expect(record.tracedFrom).toMatchObject({ fileName: 'renamed.png', mimeType: 'image/jpeg' });
+    // Colour mode works from a JPEG too.
+    const coloured = await run(['trace', '--image', join(root, 'renamed.png'), '--out', join(root, 'c.svg'), '--colors', '2', '--json']);
+    expect(coloured.code, coloured.stderr).toBe(0);
+    expect(coloured.json.palette).toHaveLength(2);
+  }, 60_000);
+
+  it('refuses oversized, unreadable and unsupported images with friendly messages', async () => {
+    const { root } = await setup();
+    const out = join(root, 'o.svg');
+    for (const [name, bytes, message] of [
+      ['wide.jpg', imageBytes('wide-4100x2.jpg'), 'larger than 4096 by 4096 pixels'],
+      ['wide.webp', imageBytes('wide-4100x2.webp'), 'larger than 4096 by 4096 pixels'],
+      ['cut.webp', imageBytes('logo-96-lossy.webp').subarray(0, 60), 'could not be read'],
+      ['cut.jpg', imageBytes('logo-96.jpg').subarray(0, 400), 'could not be read'],
+      ['anim.gif', Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'latin1'), 'Pick a PNG, JPEG or WebP image'],
+    ] as const) {
+      await writeFile(join(root, name), bytes);
+      const result = await run(['trace', '--image', join(root, name), '--out', out]);
+      expect(result.code, name).toBe(2);
+      expect(result.stderr, name).toContain(message);
+    }
+  }, 60_000);
 });
 
 describe('iconforge trace --colors (ADR-030, T3)', () => {
@@ -224,6 +279,54 @@ describe('trace_image over MCP', () => {
     if (opened.mode !== 'read-write') throw new Error('read-only');
     const record = opened.project.provenance.at(-1)!;
     expect(record.tracedFrom).toMatchObject({ fileName: 'mark.png', options: { cornerThreshold: 1.2 } });
+  }, 60_000);
+
+  it('accepts .jpg, .jpeg and .webp only inside the root, decides the format by content, and keeps every limit (ADR-030)', async () => {
+    const w = await workspace(fixture());
+    cleanups.push(w.cleanup);
+    const outside = await workspace(fixture());
+    cleanups.push(outside.cleanup);
+    const images = new URL('../../../tests/fixtures/trace/images/', import.meta.url);
+    const bytes = (name: string): Buffer => readFileSync(new URL(name, images));
+    await mkdir(join(w.root, 'art'));
+    await writeFile(join(w.root, 'art', 'photo.jpg'), bytes('logo-96.jpg'));
+    await writeFile(join(w.root, 'art', 'photo.JPEG'), bytes('logo-96-progressive.jpg'));
+    await writeFile(join(w.root, 'art', 'sticker.webp'), bytes('logo-96-lossless.webp'));
+    await writeFile(join(w.root, 'art', 'liar.png'), bytes('logo-96-lossy.webp')); // WebP content, PNG name
+    await writeFile(join(w.root, 'art', 'wide.webp'), bytes('wide-4100x2.webp'));
+    await writeFile(join(w.root, 'art', 'cut.jpg'), bytes('logo-96.jpg').subarray(0, 300));
+    await writeFile(join(w.root, 'art', 'picture.gif'), Buffer.from('GIF89a'));
+    await writeFile(join(w.root, 'art', 'picture.txt'), bytes('logo-96.jpg')); // a JPEG with an extension nobody approved
+    await writeFile(join(outside.root, 'secret.jpg'), bytes('logo-96.jpg'));
+    await symlink(join(outside.root, 'secret.jpg'), join(w.root, 'art', 'linked.jpg')).catch(() => undefined);
+    const transport = new StdioClientTransport({ command: process.execPath, args: [bundle.path, 'mcp', w.file, '--root', w.root], stderr: 'pipe' });
+    const client = new Client({ name: 'iconforge-test', version: '1.0.0' });
+    await client.connect(transport);
+    cleanups.push(() => client.close());
+    const call = async (args: Record<string, unknown>) => {
+      const result = await client.callTool({ name: 'trace_image', arguments: args });
+      return { isError: result.isError === true, data: JSON.parse((result.content as { text: string }[])[0]!.text) };
+    };
+    for (const [path, name] of [['art/photo.jpg', 'photo'], ['art/photo.JPEG', 'photo-two'], ['art/sticker.webp', 'sticker'], ['art/liar.png', 'liar']] as const) {
+      const outcome = await call({ path, name });
+      expect(outcome.isError, `${path}: ${JSON.stringify(outcome.data)}`).toBe(false);
+      expect(outcome.data.status).toBe('applied');
+    }
+    for (const path of ['art/picture.gif', 'art/picture.txt', '../secret.jpg', join(outside.root, 'secret.jpg'), 'art/linked.jpg', 'art/missing.webp']) {
+      const outcome = await call({ path, dryRun: true });
+      expect(outcome.isError, path).toBe(true);
+    }
+    expect((await call({ path: 'art/picture.txt', dryRun: true })).data.error.message).toContain('.png, .jpg, .jpeg, .webp');
+    const wide = await call({ path: 'art/wide.webp', dryRun: true });
+    expect(wide.isError).toBe(true);
+    expect(wide.data.error.message).toContain('larger than 4096 by 4096 pixels');
+    const cut = await call({ path: 'art/cut.jpg', dryRun: true });
+    expect(cut.isError).toBe(true);
+    expect(cut.data.error.message).toContain('could not be read');
+    const opened = await openProjectArchive(await readFile(w.file));
+    if (opened.mode !== 'read-write') throw new Error('read-only');
+    const traced = opened.project.provenance.filter(item => item.tracedFrom).map(item => [item.tracedFrom!.fileName, item.tracedFrom!.mimeType]);
+    expect(traced).toEqual([['photo.jpg', 'image/jpeg'], ['photo.JPEG', 'image/jpeg'], ['sticker.webp', 'image/webp'], ['liar.png', 'image/webp']]);
   }, 60_000);
 
   it('traces colours: colors, layering and keepBackground, with dryRun first and bad values refused (ADR-030, T3)', async () => {

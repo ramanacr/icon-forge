@@ -13,7 +13,7 @@
 | Document | Contents |
 | --- | --- |
 | [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Current-state summary, then the full chronological record |
-| [BLOCKERS.md](BLOCKERS.md) | Environment blockers and their resolutions (B-01 to B-12) |
+| [BLOCKERS.md](BLOCKERS.md) | Environment blockers and their resolutions (B-01 to B-12) and the open human items (H-01 to H-06) |
 | [REMAINING_WORK_PLAN.md](REMAINING_WORK_PLAN.md) | Work units WU-01 to WU-41 and documented deferrals |
 | [SECURITY_VERIFICATION.md](SECURITY_VERIFICATION.md) | Threat-model checklist with automated evidence |
 | [DEPENDENCY_LICENSE_AUDIT.md](DEPENDENCY_LICENSE_AUDIT.md) | Dependency licence audit |
@@ -31,6 +31,7 @@ The remaining V1 items need people, hardware or credentials. Each kit makes one 
 | [human-verification/at-audit.md](human-verification/at-audit.md) | Manual assistive-technology and WCAG 2.2 AA audit |
 | [human-verification/pentest-brief.md](human-verification/pentest-brief.md) | External penetration test |
 | [human-verification/release-runbook.md](human-verification/release-runbook.md) | First signed release, with a dry-run path |
+| [human-verification/legal-review-brief.md](human-verification/legal-review-brief.md) | Legal review of the clean-room bitmap tracer (copyright, patents, AI authorship; decision options) |
 
 ## Design authority
 

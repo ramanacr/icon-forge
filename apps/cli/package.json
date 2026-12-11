@@ -24,6 +24,8 @@
     "@iconforge/project-model": "workspace:*",
     "@iconforge/rules": "workspace:*",
     "@iconforge/trace": "workspace:*",
+    "@jsquash/jpeg": "1.6.0",
+    "@jsquash/webp": "1.5.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "fflate": "0.8.3"
   },

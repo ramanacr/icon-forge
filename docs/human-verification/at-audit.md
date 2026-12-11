@@ -44,6 +44,24 @@ Each flow is described by the user goal; record problems against the flow id.
 | F11 | Expert mode (Alt+Shift+E): docks and tabs, Validation dock (Alt+Shift+V), numeric and node editing, Booleans | Tab and arrow patterns, tooltips on icon-only buttons (name equals tooltip), live status text |
 | F12 | Theme: System, Light, Dark toggle; reload | Pressed state announced; both themes keep contrast |
 | F13 | Two tabs: open a second tab, read the read-only state, **Take over editing** | Mode change announced |
+| F14 | Trace image (ADR-030): **Trace image** in the left rail or the palette. Choose an image (or drop one); read the **Show** list, **Mode** switch (Single colour, Colours), then in Single colour **Threshold**, **Threshold level**, **Invert**; in Colours **Number of colours**, **Keep the background colour**, **Layering** and the **Palette** swatches; the **Smoothness**, **Remove specks** and **Simplify** sliders, **Smooth small images**, **Target grid**; **Add icon**, **Cancel**; then undo the added icon. Use the three kit images below | Dialog opens with focus on **Choose image** and returns to the opener on close. **Mode** and **Layering** are named radio groups with the selected radio announced, and the arrow keys move and select. Each slider has its label, hint, min, max and current value announced and changes with arrow keys, Home, End and Page keys. **Palette** is a named group; every swatch is a checkbox read as "Colour N" plus the hex code (the colour chip is hidden from AT) with its checked state, and the only ticked swatch is announced as unavailable (the last colour cannot be removed). The live preview announcements below. No colour-only meaning anywhere (swatch colours always come with the hex text) |
+
+### F14 detail: Trace image
+
+Use three images (any small PNG or JPEG will do; keep them in the results folder so the run can be repeated): (1) a dark logo on a white background, 128 px or larger, for Single colour; (2) a flat logo with three or four colours on white for Colours mode; (3) a file that cannot be traced, for example a 5000 by 100 pixel image or a text file renamed `.png`.
+
+What to check, in this order, with the speech viewer or recording on:
+
+1. **Opening and closing.** Opening announces the dialog name "Trace image". The first control is **Choose image** (a file button). **Escape**, **Cancel** and the header close button all close it and return focus to the control that opened it. A screen-reader user can pick a file through the system file dialog without the pointer. The drop area has a text alternative ("Choose image"); drag and drop is optional, never required.
+2. **Preview announcements.** The line under the preview is a polite status region (`role="status"`). Each trace announces "Tracing…" while it runs, then "N nodes · X KB · source W × H px" (plus "· K colours" in Colours mode) once. Moving a slider must not produce a stream of announcements: expect one announcement per settled value (the preview is debounced 250 ms), not one per key press. The preview itself is an image with the name "Traced result preview" and the container reports `aria-busy` while tracing; the source image has the text alternative "Source image". Record exactly what is read when the mode, colour count or a swatch changes (the numbers change, so the statistics line is the only confirmation a non-visual user gets).
+3. **Errors.** With image 3 the failure sentence (for example "That image is larger than 4096 by 4096 pixels" or "Pick a PNG, JPEG or WebP image") is announced immediately as an alert, focus stays where it was and the previous result is not announced as if it were new. **Add icon** is unavailable and says so.
+4. **Mode switch.** **Mode** is a radio group named "Mode" with **Single colour** and **Colours**. Switching hides one set of controls and shows the other: check that focus stays on the radio, that the newly shown controls are reachable in reading order after the switch, and that the removed controls are gone from the accessibility tree (nothing stale is read).
+5. **Swatches with toggles (Colours mode).** Tab reaches the **Palette** group; read each swatch: it must be "Colour 1, #rrggbb, checkbox, checked" or equivalent, never just "checkbox". Untick one colour: the preview recomputes, the statistics line changes ("N colours") and is announced, the unticked swatch stays in place and is read as not checked. Try to untick the last ticked colour: it is disabled with its state announced. The hint "Untick a colour to leave it out of the icon" is reachable. In forced colours (config F) the colour chip must still show next to the hex text.
+6. **Sliders.** For **Smoothness**, **Remove specks**, **Simplify** and **Threshold level** (Single colour, **Choose a level**): the name, hint ("Higher rounds off more corners" and so on) and value are read; arrow keys change by one step; Home and End jump to the ends; the value shown (for example 1.0 for Smoothness, which is stored in tenths) is the value announced. Check the value text for **Smoothness** and **Simplify** is the decimal, not the stored integer.
+7. **Result.** **Add icon** closes the dialog, and the new icon's layers appear in the layer list (Single colour: one layer; Colours: layers named "Colour N #rrggbb", read in that form). The status chip announces the save. Undo (Ctrl or Cmd+Z) removes the whole icon in one step and announces it.
+8. **Zoom and contrast.** At 200 % and 400 % the dialog scrolls inside itself with no clipped control, the preview stays usable and **Add icon** and **Cancel** remain reachable; the preview has a visible boundary in light, dark and forced colours; focus rings on the radio buttons, checkboxes and sliders are visible and not hidden by the dialog edge.
+
+Record failures against flow F14 with the criterion (usually 1.3.1, 2.1.1, 2.4.3, 2.4.7, 3.3.1, 4.1.2 or 4.1.3).
 
 ## Per-criterion results table (WCAG 2.2 AA)
 
@@ -53,7 +71,7 @@ Fill each cell with **P** (pass), **F** (fail, link an issue), **NA** (not appli
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1.1.1 | Non-text content | Icon-only buttons have names; canvas and previews have text alternatives; decorative icons hidden; exported SVG `<title>` for informative icons | | | | | | | | |
 | 1.2.x | Time-based media | No audio or video in the app | NA | NA | NA | NA | NA | NA | NA | No media |
-| 1.3.1 | Info and relationships | Headings, landmarks, lists (layers, recovered changes, files), form labels, `aria-pressed` and `aria-describedby` reasons, tables if any | | | | | | | | |
+| 1.3.1 | Info and relationships | Headings, landmarks, lists (layers, recovered changes, files, trace swatches), form labels and radio groups (Trace mode and layering), `aria-pressed` and `aria-describedby` reasons, tables if any | | | | | | | | |
 | 1.3.2 | Meaningful sequence | DOM and reading order of inspector, layers, canvas, dialogs matches visual order | | | | | | | | |
 | 1.3.3 | Sensory characteristics | Instructions do not rely on shape, position or colour alone | | | | | | | | |
 | 1.3.4 | Orientation | Works in portrait and landscape (phone shows an explicit preview-only state) | | | | | | | | |
@@ -67,7 +85,7 @@ Fill each cell with **P** (pass), **F** (fail, link an issue), **NA** (not appli
 | 1.4.11 | Non-text contrast | Focus ring, control borders, selection outline, canvas grid and safe area, icon glyphs ≥ 3:1 | | | | | | | | |
 | 1.4.12 | Text spacing | Apply the WCAG text-spacing bookmarklet: no clipped text | | | | | | | | |
 | 1.4.13 | Content on hover or focus | Tooltips: dismissible with Escape, hoverable, persistent | | | | | | | | |
-| 2.1.1 | Keyboard | Every function in F1 to F13 without a pointer, including drag alternatives | | | | | | | | |
+| 2.1.1 | Keyboard | Every function in F1 to F14 without a pointer, including drag alternatives | | | | | | | | |
 | 2.1.2 | No keyboard trap | Dialogs, palette, Expert docks, canvas: Tab and Escape leave | | | | | | | | |
 | 2.1.4 | Character key shortcuts | Single-key shortcuts (if any) can be turned off or need a modifier. Listed shortcuts all use modifiers, arrows or Delete on a focused layer: confirm | | | | | | | | |
 | 2.2.1 | Timing adjustable | No time limits; the reminder and notices do not expire the task | | | | | | | | |
@@ -100,8 +118,8 @@ Fill each cell with **P** (pass), **F** (fail, link an issue), **NA** (not appli
 | 3.3.4 | Error prevention (legal, financial, data) | Destructive batch changes are previewed and undoable; data deletion paths confirmable or undoable | | | | | | | | |
 | 3.3.7 | Redundant entry | Nothing asks the user to re-enter information in the same session | | | | | | | | |
 | 3.3.8 | Accessible authentication (minimum) | No authentication in the app | NA | NA | NA | NA | NA | NA | NA | No login |
-| 4.1.2 | Name, role, value | Custom controls (canvas group, layer rows, tabs, palette, toggle groups) expose correct role, name, state and value | | | | | | | | |
-| 4.1.3 | Status messages | Save chip, import and export results, validation counts, recovery banner announced without focus | | | | | | | | |
+| 4.1.2 | Name, role, value | Custom controls (canvas group, layer rows, tabs, palette, toggle groups, Trace image sliders, radios and swatch checkboxes) expose correct role, name, state and value | | | | | | | | |
+| 4.1.3 | Status messages | Save chip, import and export results, validation counts, recovery banner, Trace image statistics line and error announced without focus | | | | | | | | |
 
 (4.1.1 Parsing is obsolete in WCAG 2.2. AAA criteria and 3.3.9 are out of scope.)
 
@@ -113,4 +131,4 @@ For every F, file an issue with: SC number, flow id, configuration and versions,
 
 1. Save the filled table, the software versions, the commit and the issue list in `docs/human-verification/results/at-audit-<date>.md`.
 2. In `docs/IMPLEMENTATION_STATUS.md` add a dated section "Manual accessibility audit (YYYY-MM-DD)": commit, reviewer role, configurations run, count of P, F and NA, open issue links, verdict.
-3. Verdict **PASS (WCAG 2.2 AA)** needs zero F in the table and every configuration A to G run for at least flows F1, F2, F7, F8 and F9. If anything is F, record "conformance not yet claimed" and list the open issues. On PASS, update `docs/SECURITY_VERIFICATION.md` (Deferred table) and the summary in `IMPLEMENTATION_STATUS.md` and `docs/BLOCKERS.md`.
+3. Verdict **PASS (WCAG 2.2 AA)** needs zero F in the table and every configuration A to G run for at least flows F1, F2, F7, F8, F9 and F14. If anything is F, record "conformance not yet claimed" and list the open issues. On PASS, update `docs/SECURITY_VERIFICATION.md` (Deferred table) and the summary in `IMPLEMENTATION_STATUS.md` and `docs/BLOCKERS.md`.

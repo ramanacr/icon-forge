@@ -6,6 +6,9 @@ import type { Sandbox } from './fs-util.js';
 import { traceFile } from './trace.js';
 import { MAX_BITMAP_FILE_BYTES } from '@iconforge/trace';
 
+/** Extensions the MCP sandbox lets `trace_image` read inside the root; the decoder still goes by the file's first bytes, not the name. */
+export const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'] as const;
+
 export const SVG_LIMIT = 2 * 1024 * 1024;
 
 export function createHost(file: ProjectFile, actor: 'cli' | 'mcp', sandbox?: Sandbox): AutomationHost {
@@ -19,7 +22,7 @@ export function createHost(file: ProjectFile, actor: 'cli' | 'mcp', sandbox?: Sa
         originalSvg: prepared.originalSvg };
     },
     traceImage: async (path, options) => {
-      const traced = await traceFile(path, options, sandbox ? p => sandbox.readFile(p, { extension: '.png', maxBytes: MAX_BITMAP_FILE_BYTES }) : undefined);
+      const traced = await traceFile(path, options, sandbox ? p => sandbox.readFile(p, { extension: IMAGE_EXTENSIONS, maxBytes: MAX_BITMAP_FILE_BYTES }) : undefined);
       return { svg: traced.svg, tracedFrom: traced.tracedFrom, fileName: traced.fileName };
     },
     compile: (project, profileName) => compileResult(project, profileName),

@@ -3,10 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { TraceImageOptions } from '@iconforge/automation';
 import type { TracedFromV1 } from '@iconforge/project-model';
-import { MAX_BITMAP_FILE_BYTES, describeTraceFailure, resolveTraceJob, runTraceJob, sniffBitmapType, tracedOptionsRecord, type TraceJobOptions, type TraceJobResult } from '@iconforge/trace';
+import { MAX_BITMAP_FILE_BYTES, describeTraceFailure, resolveTraceJob, runTraceJob, tracedOptionsRecord, type TraceJobOptions, type TraceJobResult } from '@iconforge/trace';
 import { CliError } from './errors.js';
 import { sha256Hex } from './fs-util.js';
-import { decodePngToRgba } from './png-decode.js';
+import { decodeBitmap } from './bitmap-decode.js';
 
 /**
  * Option names of the CLI and the MCP tool (`smoothness`, `removeSpecks`, `simplify`, `smoothUpscale`, `grid`, `colors`, `layering`, `keepBackground`)
@@ -30,15 +30,15 @@ export interface TracedFile { svg: Uint8Array; svgText: string; tracedFrom: Trac
 
 const fail = (code: string): never => { throw new CliError(code, 2, describeTraceFailure(code)); };
 
-/** Decode a PNG and trace it; the same limits, wording and tracer as the web dialog. The CLI decodes PNG only. */
-export function traceBytes(bytes: Uint8Array, filePath: string, options: TraceImageOptions): TracedFile {
+/** Decode a PNG, JPEG or WebP (found by its first bytes, not its name) and trace it; the same limits, wording and tracer as the web dialog. */
+export async function traceBytes(bytes: Uint8Array, filePath: string, options: TraceImageOptions): Promise<TracedFile> {
   if (bytes.length > MAX_BITMAP_FILE_BYTES) fail('trace.file-too-large');
-  const type = sniffBitmapType(bytes);
-  if (type === null) fail('trace.type-unsupported');
-  if (type !== 'image/png') throw new CliError('trace.type-unsupported', 2, 'The command line decodes PNG only. Convert the JPEG or WebP image to PNG, or use Trace image in the web app.');
   let image;
-  try { image = decodePngToRgba(bytes); }
-  catch (error) { return fail(error instanceof Error && error.message === 'trace.image-too-large' ? 'trace.image-too-large' : 'trace.decode-failed'); }
+  try { image = await decodeBitmap(bytes); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    return fail(message === 'trace.image-too-large' || message === 'trace.type-unsupported' ? message : 'trace.decode-failed');
+  }
   const resolved = resolveTraceJob(jobOptions(options));
   let job: TraceJobResult;
   try { job = runTraceJob(image, resolved); }
@@ -49,12 +49,12 @@ export function traceBytes(bytes: Uint8Array, filePath: string, options: TraceIm
   }
   if (job.stats.pathCount === 0) fail('trace.empty-result');
   const fileName = basename(filePath);
-  const tracedFrom: TracedFromV1 = { fileName: fileName.slice(0, 255), mimeType: 'image/png', byteSize: bytes.length, sha256: sha256Hex(bytes),
+  const tracedFrom: TracedFromV1 = { fileName: fileName.slice(0, 255), mimeType: image.type, byteSize: bytes.length, sha256: sha256Hex(bytes),
     width: image.width, height: image.height, tracerVersion: job.tracerVersion, options: tracedOptionsRecord(resolved, job.palette) };
   return { svg: new TextEncoder().encode(job.svg), svgText: job.svg, tracedFrom, fileName, job };
 }
 
-/** Read a PNG from disk (the CLI's own path, or inside the MCP sandbox via `read`) and trace it. */
+/** Read an image from disk (the CLI's own path, or inside the MCP sandbox via `read`) and trace it. */
 export async function traceFile(path: string, options: TraceImageOptions, read?: (path: string) => Promise<Uint8Array>): Promise<TracedFile> {
   if (!read) {
     const info = await stat(path);

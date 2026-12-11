@@ -7,7 +7,7 @@ export const MAX_BITMAP_SIDE = 4096;
 export const MAX_BITMAP_PIXELS = 4096 * 4096;
 /** Largest accepted file, in bytes (20 MiB). */
 export const MAX_BITMAP_FILE_BYTES = 20 * 1024 * 1024;
-/** Accepted image types for the picker, the web worker and the CLI (the CLI decodes PNG only). */
+/** Accepted image types for the picker, the web worker and the CLI (the CLI decodes all three, see `apps/cli/src/bitmap-decode.ts`). */
 export const BITMAP_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export type BitmapType = (typeof BITMAP_TYPES)[number];
 

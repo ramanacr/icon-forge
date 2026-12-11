@@ -33,6 +33,8 @@ await build({
   define: {
     __RESVG_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/export-raster/node_modules/@resvg/resvg-wasm/index_bg.wasm')).toString('base64')),
     __OUTLINE_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm')).toString('base64')),
+    __JPEG_DEC_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, 'node_modules/@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm')).toString('base64')),
+    __WEBP_DEC_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, 'node_modules/@jsquash/webp/codec/dec/webp_dec.wasm')).toString('base64')),
     __WOFF2_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/export-font/node_modules/woff2-encode-wasm/dist/encoder.wasm')).toString('base64')),
   },
 });

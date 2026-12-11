@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { beginnerCapabilities } from './capabilities.js';
 import { matchShortcut, paletteCommands, runPaletteCommand, searchCommands, SHORTCUTS, type PaletteHost } from './palette-registry.js';
 
-function host(state: Partial<{ project: boolean; icon: boolean; edit: boolean; selected: boolean; expert: boolean }> = {}): PaletteHost {
-  const on = { project: true, icon: true, edit: true, selected: true, expert: false, ...state };
+/** `edit` is editing permitted; `busy` is a command in flight (controls disabled, but a new command may still wait its turn). */
+function host(state: Partial<{ project: boolean; icon: boolean; edit: boolean; busy: boolean; selected: boolean; expert: boolean }> = {}): PaletteHost {
+  const on = { project: true, icon: true, edit: true, busy: false, selected: true, expert: false, ...state };
   const calls = vi.fn();
   return new Proxy({
-    hasProject: () => on.project, hasIcon: () => on.icon, canEdit: () => on.edit, selected: () => on.selected,
+    hasProject: () => on.project, hasIcon: () => on.icon, canEdit: () => on.edit && !on.busy, canQueueEdit: () => on.edit, selected: () => on.selected,
     canGroup: () => false, canUngroup: () => false, expert: () => on.expert, showGrid: () => true, showOverview: () => false,
     caps: () => beginnerCapabilities(null, 0, false), booleanReason: () => 'Select two shapes.', outlineReason: () => null,
     icons: () => [{ id: 'a', name: 'arrow' }, { id: 'b', name: 'home' }], activeIconId: () => 'a',
@@ -25,6 +26,9 @@ describe('command palette registry', () => {
     const find = (h: PaletteHost, id: string) => paletteCommands(h).find(command => command.id === id)!;
     expect(find(host({ project: false }), 'icon.add').unavailable).toMatch(/project/);
     expect(find(host({ edit: false }), 'shape.rectangle').unavailable).toMatch(/read-only/);
+    // A command in flight is not a reason: the new command is queued behind it (App.run), so shortcuts and the palette stay usable.
+    expect(find(host({ busy: true }), 'shape.rectangle').unavailable).toBeNull();
+    expect(find(host({ busy: true }), 'history.undo').unavailable).toBeNull();
     expect(find(host(), 'shape.path').unavailable).toMatch(/Expert/);
     expect(find(host({ expert: true }), 'shape.path').unavailable).toBeNull();
     expect(find(host(), 'layout.left').unavailable).toMatch(/two or more/);

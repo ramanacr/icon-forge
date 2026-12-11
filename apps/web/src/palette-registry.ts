@@ -12,7 +12,7 @@ export type DockTabName = 'SVG' | 'Paths' | 'Components' | 'Variants' | 'Font' |
 
 /** The slice of the editor host the registry reads and calls. The App component satisfies it structurally. */
 export interface PaletteHost {
-  readonly hasProject: Flag; readonly hasIcon: Flag; readonly canEdit: Flag; readonly selected: Flag;
+  readonly hasProject: Flag; readonly hasIcon: Flag; readonly canEdit: Flag; readonly canQueueEdit: Flag; readonly selected: Flag;
   readonly canGroup: Flag; readonly canUngroup: Flag; readonly expert: Flag;
   readonly showGrid: Flag; readonly showOverview: Flag;
   readonly caps: Value<BeginnerCapabilities>;
@@ -53,7 +53,7 @@ interface Entry {
 const needProject = (host: PaletteHost): string | null => host.hasProject() ? null : 'Create or open a project first.';
 const needIcon = (host: PaletteHost): string | null => needProject(host) ?? (host.hasIcon() ? null : 'Add or choose an icon first.');
 const needEdit = (host: PaletteHost): string | null => needIcon(host)
-  ?? (host.canEdit() ? null : 'Editing is unavailable (read-only, busy or recovering).');
+  ?? (host.canQueueEdit() ? null : 'Editing is unavailable (read-only or recovering).'); // a command in flight is no reason: the new one waits its turn
 const needSelection = (host: PaletteHost): string | null => needEdit(host) ?? (host.selected() ? null : 'Select a layer first.');
 const needExpert = (host: PaletteHost): string | null => host.expert() ? null : 'Switch on Expert mode first.';
 const needExpertEdit = (host: PaletteHost): string | null => needExpert(host) ?? needEdit(host);

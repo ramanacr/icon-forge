@@ -514,6 +514,8 @@ export class App implements OnInit, OnDestroy {
   readonly confirmUpdateReload = signal(false);
   private fileReminderTimer: ReturnType<typeof setTimeout> | null = null;
   readonly canEdit = signal(false);
+  /** Editing is allowed ignoring a command in flight: keyboard shortcuts and the palette may queue behind it, controls stay disabled meanwhile. */
+  readonly canQueueEdit = signal(false);
   /** The editing toolbar (ADR-029 R3): data, so one template renders every icon-only button. `label` is a function because the grid toggle's text follows its state. */
   private tool(label: string | (() => string), icon: IconName, run: () => void, off: () => boolean,
     options: { keys?: string; attrs?: Record<string, string> } = {}): ToolButton {
@@ -641,7 +643,7 @@ export class App implements OnInit, OnDestroy {
       && !(target instanceof HTMLInputElement && /^(checkbox|radio|button|range)$/.test(target.type));
     if (editing && id !== 'mode.expert') return;
     event.preventDefault();
-    if (this.canEdit() || id === 'mode.expert' || id === 'dock.validation') this.registry!.runPaletteCommand(this, id);
+    if (this.canQueueEdit() || id === 'mode.expert' || id === 'dock.validation') this.registry!.runPaletteCommand(this, id);
   };
 
   /** Service worker update flow (DO "Release and versioning"): prompt, never reload over unsaved-to-file work unconfirmed. */
@@ -787,8 +789,10 @@ export class App implements OnInit, OnDestroy {
     this.needsRecovery.set(this.workspace.needsRecovery);
     this.checkpointRecovery.set(this.workspace.checkpointRecovery);
     this.variantName.set(this.workspace.activeVariant?.name ?? '');
-    this.canEdit.set(Boolean(project) && this.workspace.writable && !this.workspace.needsRecovery
-      && !this.busy() && !this.previewOnly() && !this.variantName());
+    const queueable = Boolean(project) && this.workspace.writable && !this.workspace.needsRecovery
+      && !this.previewOnly() && !this.variantName();
+    this.canQueueEdit.set(queueable);
+    this.canEdit.set(queueable && !this.busy());
     // While an action is in flight the chip keeps saying so: a refresh triggered by something else (storage durability, lock events)
     // must not show the previous "Saved ..." text next to an edit whose write has not completed.
     this.status.set(this.activity || this.workspace.saveStatus);
@@ -953,21 +957,57 @@ export class App implements OnInit, OnDestroy {
   /** Status text of the action currently in flight; empty when idle. */
   private activity = '';
 
-  private async run(action: () => Promise<void>, failureStatus = 'Save failed'): Promise<void> {
-    if (this.busy() || this.previewOnly()) return;
-    this.busy.set(true);
-    this.canEdit.set(false);
-    this.activity = 'Saving…';
-    this.status.set(this.activity);
-    // Render the disabled state before the click returns: otherwise the next click or edit can reach controls
-    // that are about to be replaced, or be dropped by the busy guard above.
-    this.appRef.tick();
-    try { await action(); }
-    catch (error) {
-      this.workspace.error = this.message(error);
-      this.workspace.saveStatus = failureStatus;
+  /**
+   * Editing commands run one at a time, in the order they were issued. A command that arrives while an earlier one is still being
+   * persisted (a keyboard shortcut, the end of a drag, a click that raced the disabled state under heavy CPU load) waits in this queue
+   * instead of being dropped. The editor stays busy until the queue is empty, so controls stay disabled and the status chip says
+   * "Saving…" for the whole run. Every entry runs exactly once.
+   */
+  private readonly commandQueue: { action: () => Promise<void>; failureStatus: string; activity: string; done: () => void }[] = [];
+  private draining = false;
+  /** Pending commands beyond this are refused with a message: a held-down shortcut must not build an unbounded backlog. */
+  private static readonly MAX_PENDING_COMMANDS = 64;
+
+  /** Resolves when `action` has finished (or was refused). Callers that do not need the result use `void this.run(...)`. */
+  private run(action: () => Promise<void>, failureStatus = 'Save failed', activity = 'Saving…'): Promise<void> {
+    // Something else that is not a queued command (starting up, an export download) holds the editor: not a state to queue behind.
+    if (this.previewOnly() || (this.busy() && !this.draining)) return Promise.resolve();
+    if (this.commandQueue.length >= App.MAX_PENDING_COMMANDS) {
+      this.error.set('Too many actions are waiting. Try again in a moment.');
+      return Promise.resolve();
     }
-    finally { this.activity = ''; this.busy.set(false); this.refresh(); }
+    return new Promise<void>(done => {
+      this.commandQueue.push({ action, failureStatus, activity, done });
+      if (!this.draining) void this.drain();
+    });
+  }
+
+  private async drain(): Promise<void> {
+    this.draining = true;
+    try {
+      for (let next = this.commandQueue.shift(); next; next = this.commandQueue.shift()) {
+        if (this.previewOnly()) { next.done(); continue; } // the window became a phone-sized preview while this waited
+        this.busy.set(true);
+        this.canEdit.set(false);
+        this.activity = next.activity;
+        this.status.set(this.activity);
+        // Render the disabled state before the click returns: otherwise the next click or edit can reach controls
+        // that are about to be replaced.
+        this.appRef.tick();
+        try { await next.action(); }
+        catch (error) {
+          this.workspace.error = this.message(error);
+          this.workspace.saveStatus = next.failureStatus;
+        }
+        finally {
+          this.activity = '';
+          // Still busy while more commands wait, so the controls do not flicker enabled between two queued commands.
+          if (this.commandQueue.length === 0) this.busy.set(false);
+          this.refresh();
+          next.done();
+        }
+      }
+    } finally { this.draining = false; }
   }
 
   private async loadRecent(): Promise<void> {
@@ -1134,18 +1174,15 @@ export class App implements OnInit, OnDestroy {
     void this.run(() => this.workspace.updateSetPadding(Number(padding)));
   }
   runPreviewBatch(kind: BatchKind, subsetIconIds?: string[], selected = false): void {
-    if (this.busy() || this.previewOnly()) return;
-    this.busy.set(true);
-    this.canEdit.set(false);
-    this.activity = 'Preparing preview…';
-    this.status.set(this.activity);
-    void this.workspace.previewBatchStyle(kind, subsetIconIds, selected).then(preview => {
-      this.batchPreview.set(preview);
-      this.workspace.error = '';
-    }).catch(error => {
-      this.batchPreview.set(null);
-      this.workspace.error = this.message(error);
-    }).finally(() => { this.activity = ''; this.busy.set(false); this.refresh(); });
+    void this.run(async () => {
+      try {
+        this.batchPreview.set(await this.workspace.previewBatchStyle(kind, subsetIconIds, selected));
+        this.workspace.error = '';
+      } catch (error) {
+        this.batchPreview.set(null);
+        this.workspace.error = this.message(error);
+      }
+    }, 'Save failed', 'Preparing preview…');
   }
   /** Make Consistent: dry-run the combined stroke, corner and paint policy for the selected icons, else the whole set. */
   runMakeConsistent(): void {
@@ -1328,10 +1365,10 @@ export class App implements OnInit, OnDestroy {
       const dock = this.expertDockHost.createComponent(ExpertDock);
       dock.instance.pointChange.subscribe(ref => { this.workspace.selectPathPoint(ref); this.refresh(); });
       dock.instance.pathEdit.subscribe(request => {
-        if (this.expertEditable() && !this.busy()) void this.run(() => this.workspace.editSelectedPath(request.edits, request.next));
+        if (this.expertEditable()) void this.run(() => this.workspace.editSelectedPath(request.edits, request.next));
       });
       dock.instance.sourceApply.subscribe(request => {
-        if (this.workspace.writable && !this.workspace.needsRecovery && !this.busy()) void this.run(() => this.workspace.replaceIconSource(request));
+        if (this.workspace.writable && !this.workspace.needsRecovery) void this.run(() => this.workspace.replaceIconSource(request));
       });
       dock.instance.failed.subscribe(message => this.error.set(message));
       dock.instance.selectDiagnostic.subscribe(item => this.jumpToDiagnostic(item));
@@ -1368,7 +1405,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   applyExpert(ops: NodeUpdateOp[]): void {
-    if (!this.expertEditable() || this.busy()) return;
+    if (!this.expertEditable()) return;
     void this.run(() => this.workspace.updateSelectedNode(ops));
   }
 

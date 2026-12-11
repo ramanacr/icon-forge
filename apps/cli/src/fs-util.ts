@@ -103,9 +103,11 @@ export class Sandbox {
     }
   }
 
-  async readFile(path: string, options: { extension: string; maxBytes: number }): Promise<Uint8Array> {
+  /** `extension` is one suffix (`.svg`) or several (`.png`, `.jpg`, `.jpeg`, `.webp` for images); matched case-insensitively on the resolved path. */
+  async readFile(path: string, options: { extension: string | readonly string[]; maxBytes: number }): Promise<Uint8Array> {
     const absolute = await this.resolve(path, { mustExist: true });
-    if (!absolute.toLowerCase().endsWith(options.extension)) throw new CliError('sandbox.extension', 2, `Only ${options.extension} files can be read`);
+    const extensions = typeof options.extension === 'string' ? [options.extension] : options.extension;
+    if (!extensions.some(extension => absolute.toLowerCase().endsWith(extension))) throw new CliError('sandbox.extension', 2, `Only ${extensions.join(', ')} files can be read`);
     const info = await stat(absolute);
     if (!info.isFile()) throw new CliError('sandbox.not-a-file', 2, 'Not a regular file');
     if (info.size > options.maxBytes) throw new CliError('sandbox.size-limit', 2, 'File is too large');

@@ -184,9 +184,9 @@ const importSvg: Handler = async args => {
 };
 
 /**
- * ADR-030: trace a PNG into a single-colour icon, or (T3) a multi-colour icon with one layer per colour. With a project the result is imported through the same hardened importer and
+ * ADR-030: trace a PNG, JPEG or WebP (found by its first bytes) into a single-colour icon, or (T3) a multi-colour icon with one layer per colour. With a project the result is imported through the same hardened importer and
  * command as `import` (so it is journalled, undoable and carries provenance: file name, size, SHA-256, tracer version and options;
- * the PNG itself is not stored). `--out` also writes the traced SVG; without a project it only writes the SVG.
+ * the image itself is not stored). `--out` also writes the traced SVG; without a project it only writes the SVG.
  */
 const trace: Handler = async args => {
   const image = flag(args, 'image');
@@ -376,10 +376,10 @@ Usage: iconforge <command> [options]
   inspect  <project>
   import   <project> --svg <file.svg> [--name n] [--license l] [--dry-run] [--strict] [--format text|json|sarif]
            (gradients become a flat colour and are reported; --strict rejects them instead)
-  trace    [<project>] --image <file.png> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
+  trace    [<project>] --image <file.png|jpg|webp> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
            [--smoothness 0-2] [--remove-specks px] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32]
            [--colors 2-8|auto] [--layering stacked|cutout] [--keep-background]
-           (trace a PNG up to 4096 x 4096 into a single-colour icon, or with --colors/--layering/--keep-background into one layer per colour;
+           (trace a PNG, JPEG or WebP up to 4096 x 4096 and 20 MiB into a single-colour icon, or with --colors/--layering/--keep-background into one layer per colour;
             imports into the project, or only writes --out without one)
   make-consistent <project> [--ops stroke,corner,paint] [--icons id,id] (--dry-run | --confirm <id>)
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]

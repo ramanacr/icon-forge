@@ -84,6 +84,20 @@ test.describe('explicit choice', () => {
     expect(await pageColor(page)).toBe(LIGHT);
   });
 
+  test('the top bar does not move when the status text changes', async ({ page }) => {
+    // A status that changes length (start-up, "Saving…") used to re-wrap the top bar and move the theme buttons, so a click
+    // that landed during the change missed them.
+    await page.goto(baseUrl);
+    await expect(page.getByRole('button', { name: 'Create project' })).toBeEnabled();
+    const boxes = () => page.evaluate(() => [...document.querySelectorAll('.topbar .theme-group, .topbar star-button')]
+      .map(element => { const box = element.getBoundingClientRect(); return [box.x, box.y, box.width, box.height].map(Math.round).join(','); }));
+    const before = await boxes();
+    for (const text of ['', 'Loading project…', 'Opened as a copy, not saved to a file yet, and a much longer status than any real one']) {
+      await page.evaluate(value => { document.querySelector('.topbar .status')!.textContent = value; }, text);
+      expect(await boxes(), `status "${text}"`).toEqual(before);
+    }
+  });
+
   test('the theme buttons are icon-only with an aria-label equal to the tooltip text and no title', async ({ page }) => {
     await page.goto(baseUrl);
     for (const name of ['System theme', 'Light theme', 'Dark theme'] as const) await expect(choice(page, name)).not.toHaveAttribute('title', /.+/);

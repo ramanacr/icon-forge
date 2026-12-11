@@ -82,8 +82,11 @@ test('Trace image: pick a PNG, change an option and see the preview change, Add 
   await expect(dialog.getByText('Drop a PNG, JPEG or WebP image here')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Add icon' })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await expect(dialog.locator('input[type=file]').first()).toBeFocused();
   await pick(page, 'logo.png', logo);
   await expect(preview(page)).toHaveCount(1);
+  // The drop zone that held the focused Choose image input is gone: focus moves to Choose another image, not to the page.
+  await expect(dialog.locator('input.trace-repick')).toBeFocused();
   await expect(stats(page)).toContainText(/\d+ nodes · .* · source 96 × 96 px/);
   const firstNodes = await nodeCount(page);
   const firstPath = await preview(page).getAttribute('d');

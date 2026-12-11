@@ -63,7 +63,9 @@ button:focus-visible, input:focus-visible, .inspector:focus-visible { outline: 3
 .project-name { font-weight: 600; }
 .grid-preset { display: flex; flex-direction: column; gap: var(--space-1); white-space: nowrap; }
 .grid-preset select { min-height: 36px; }
-.status { margin-left: auto; font-size: 13px; color: var(--text-muted); }
+/* The status text changes during start-up and every action ("Loading project…", "Saving…", ""). A fixed flex basis keeps its
+   length out of the top bar's line breaking, so the buttons after it never move under the pointer; long text is cut, not wrapped. */
+.status { flex: 1 1 0; min-width: 16ch; text-align: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--text-muted); }
 .storage-warning { color: var(--warning); font-size: 13px; }
 .file-reminder { color: var(--warning); font-size: 13px; max-width: 190px; }
 .layout { display: grid; grid-template-columns: 220px minmax(300px, 1fr) 220px; flex: 1; min-height: 0; }

@@ -114,7 +114,7 @@ export function renderIconSvg(document: Document, input: ProjectV1, iconInput: I
   const svg = element('svg');
   svg.setAttribute('viewBox', icon.viewBox.map(n).join(' '));
   svg.setAttribute('data-icon-id', icon.id);
-  if (icon.accessibility.kind === 'decorative') svg.setAttribute('aria-hidden', 'true');
+  if (icon.accessibility.kind !== 'informative') svg.setAttribute('aria-hidden', 'true');
   else {
     svg.setAttribute('role', 'img');
     const title = element('title');

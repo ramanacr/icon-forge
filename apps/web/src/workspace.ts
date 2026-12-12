@@ -590,12 +590,13 @@ export class BrowserWorkspace {
     const project = this.project;
     const icon = this.icon;
     if (!project || !icon) throw new TypeError('Select an icon first');
-    if (kind !== 'decorative' && kind !== 'informative') throw new TypeError('Unknown icon accessibility kind');
+    if (kind !== 'decorative' && kind !== 'informative' && kind !== 'interactive') throw new TypeError('Unknown icon accessibility kind');
     const label = requestedLabel.trim();
-    if (kind === 'informative' && (!label || label.length > 120)) {
-      throw new TypeError('Informative icons need a label of 1–120 characters');
+    if (kind !== 'decorative' && (!label || label.length > 120)) {
+      throw new TypeError(kind === 'informative' ? 'Informative icons need a label of 1–120 characters'
+        : 'Interactive icons need the name of their button or link, 1–120 characters');
     }
-    const accessibility = kind === 'decorative' ? { kind } : { kind, label };
+    const accessibility: IconV1['accessibility'] = kind === 'decorative' ? { kind } : { kind, label };
     if (JSON.stringify(icon.accessibility) === JSON.stringify(accessibility)) return;
     await this.persist({ ...this.base(project.id), type: 'icon.updateMetadata',
       payload: { iconId: icon.id, patch: { accessibility } } });
@@ -1601,7 +1602,9 @@ export class BrowserWorkspace {
       this.fileSavedRevision = this.project?.revision ?? null;
       this.fileHandle = handle;
       this.saveStatus = this.savedStatus();
-      this.notice = 'Restored from project file';
+      this.notice = opened.migratedFrom
+        ? `Restored from project file. It was saved in format ${opened.migratedFrom}; saving to file writes format ${opened.project.schemaVersion}, which older IconForge versions open read only.`
+        : 'Restored from project file';
     }
     this.recoveredChanges = null;
     this.storageDurability = null;

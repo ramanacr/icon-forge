@@ -6,7 +6,7 @@ import { compileSvgProfile } from './svg-profile.js';
 
 const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
 const project: ProjectV1 = {
-  schemaVersion: '1.0', id: id(1), name: 'Medical', revision: 1,
+  schemaVersion: '1.1', id: id(1), name: 'Medical', revision: 1,
   designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
     style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
     defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -35,6 +35,21 @@ describe('SVG profile compiler', () => {
     expect(new TextDecoder().decode(result.manifestBytes)).toBe(canonicalJson(result.manifest));
     expect(canonicalJson(project)).toBe(before);
     expect(compileSvgProfile(project, 'web-svg')).toEqual(result);
+  });
+
+  it('hides interactive icons and lists their control names in the manifest only when there are some', () => {
+    expect(compileSvgProfile(project, 'web-svg').manifest).not.toHaveProperty('controlLabels');
+    const interactive = structuredClone(project);
+    interactive.icons[0]!.accessibility = { kind: 'interactive', label: 'Close dialog' };
+    interactive.icons[1]!.accessibility = { kind: 'informative', label: 'Alpha' };
+    const result = compileSvgProfile(interactive, 'web-svg');
+    const zeta = new TextDecoder().decode(result.artifacts['zeta.svg']);
+    expect(zeta).toContain(' aria-hidden="true">');
+    expect(zeta).not.toContain('<title>');
+    expect(zeta).not.toContain('Close dialog');
+    expect(new TextDecoder().decode(result.artifacts['alpha.svg'])).toContain('role="img"><title>Alpha</title>');
+    expect(result.manifest.controlLabels).toEqual([{ icon: 'zeta', label: 'Close dialog' }]);
+    expect(new TextDecoder().decode(result.manifestBytes)).toBe(canonicalJson(result.manifest));
   });
 
   it('rejects missing and non-SVG profiles', () => {

@@ -4,7 +4,7 @@ import { SelectionModel } from './selection.js';
 
 const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
 const project: ProjectV1 = {
-  schemaVersion: '1.0', id: id(1), name: 'Selection', revision: 1,
+  schemaVersion: '1.1', id: id(1), name: 'Selection', revision: 1,
   designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
     style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
     defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },

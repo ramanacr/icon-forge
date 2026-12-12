@@ -84,6 +84,14 @@ describe('framework package generator', () => {
     expect(JSON.parse(text(first['angular/package.json']))).toMatchObject({ name: '@acme/icons-angular' });
   });
 
+  it('renders an interactive icon hidden, like a decorative one, and explains where its control name goes', () => {
+    const interactive = generateFrameworkPackages([{ name: 'close', svg: dot, accessibility: { kind: 'interactive', label: 'Close' } }], options);
+    const decorative = generateFrameworkPackages([{ name: 'close', svg: dot, accessibility: { kind: 'decorative' } }], options);
+    expect(Object.keys(interactive)).toEqual(Object.keys(decorative));
+    for (const path of Object.keys(interactive)) expect(text(interactive[path])).toBe(text(decorative[path]));
+    expect(text(interactive['react/README.md'])).toContain('controlLabels');
+  });
+
   it('only writes the frameworks asked for', () => {
     const out = generateFrameworkPackages(icons, { ...options, frameworks: ['vue'] });
     expect(new Set(Object.keys(out).map(path => path.split('/')[0]))).toEqual(new Set(['vue']));

@@ -13,7 +13,7 @@ const icon = (n: number, name: string, width: number): IconV1 => ({ id: id(n), n
   nodes: [{ id: id(n + 100), type: 'rect', visible: true, locked: false, x: 4, y: 4, width: 16, height: 16, rx: 0, ry: 0,
     fill: { kind: 'none' }, stroke: stroke(width) }] });
 const project = (): ProjectV1 => ({
-  schemaVersion: '1.0', id: id(1), name: 'Automation fixture', revision: 1,
+  schemaVersion: '1.1', id: id(1), name: 'Automation fixture', revision: 1,
   designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 }, style: 'outline',
     stroke: { width: 2, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2, defaultPaintToken: 'currentColor',
     naming: { pattern: 'kebab', reserved: [] }, severities: {} },

@@ -1,4 +1,4 @@
-import { assertProject, canonicalJson, type ProjectV1 } from '@iconforge/project-model';
+import { assertProject, canonicalJson, CURRENT_SCHEMA_VERSION, openProjectDocument, type ProjectV1 } from '@iconforge/project-model';
 import { applyProjectCommand, assertCommandEnvelope, type CommandEnvelopeV1, type HandlerResult, type StructuralPatch } from '@iconforge/commands';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -44,6 +44,55 @@ function hashCanonical(value: unknown): string {
 
 function checksum(entry: Omit<JournalEntry, 'checksum'>): string {
   return hashCanonical(entry);
+}
+
+/** A whole-project value saved by an older build, upgraded with the same pure steps as an opened file; anything else as is. */
+function upgradeDocument<T>(value: T): T {
+  if (typeof value !== 'object' || value === null || !('schemaVersion' in value) || value.schemaVersion === CURRENT_SCHEMA_VERSION) return value;
+  try {
+    const opened = openProjectDocument(value);
+    return opened.mode === 'read-write' ? opened.project as T : value;
+  } catch { return value; }
+}
+
+function upgradePatches(patches: StructuralPatch[]): StructuralPatch[] {
+  return patches.map(patch => patch.op === 'replace' && patch.path.length === 0
+    ? { ...patch, before: upgradeDocument(patch.before), after: upgradeDocument(patch.after) } : patch);
+}
+
+/**
+ * Upgrades a project saved in this browser by an older build (schema 1.0) so that it replays under the current schema.
+ * Only the snapshot and whole-project patches (from `project.create`) carry the version; each is upgraded with the pure
+ * file migrations and the hashes covering it are recomputed. A checkpoint or journal entry whose stored hash is already
+ * wrong is left untouched, so replay still reports damage exactly where it did before.
+ */
+export function upgradeStoredProject<T extends { snapshot: ProjectV1 | null; journal: JournalEntry[]; checkpoint?: DispatcherCheckpoint }>(row: T): T {
+  const snapshot = upgradeDocument(row.snapshot);
+  let changed = snapshot !== row.snapshot;
+  let checkpoint = row.checkpoint;
+  if (checkpoint && snapshot !== row.snapshot) {
+    const { checksum: stored, ...payload } = checkpoint;
+    if (hashCanonical(payload) === stored && payload.projectHash === hashCanonical(row.snapshot)) {
+      const undo = payload.undo.map(item => ({ patches: upgradePatches(item.patches), inversePatches: upgradePatches(item.inversePatches) }));
+      const redo = payload.redo.map(item => ({ patches: upgradePatches(item.patches), inversePatches: upgradePatches(item.inversePatches) }));
+      const next = { ...payload, projectHash: hashCanonical(snapshot), undo, redo };
+      checkpoint = { ...next, checksum: hashCanonical(next) };
+    }
+  }
+  const journal: JournalEntry[] = [];
+  let intact = true;
+  for (const entry of row.journal) {
+    const { checksum: stored, ...payload } = entry;
+    intact &&= checksum(payload) === stored;
+    if (!intact) { journal.push(entry); continue; }
+    const next = { ...payload, patches: upgradePatches(entry.patches), inversePatches: upgradePatches(entry.inversePatches) };
+    if (canonicalJson(next) === canonicalJson(payload)) { journal.push(entry); continue; }
+    journal.push({ ...next, checksum: checksum(next) });
+    changed = true;
+  }
+  changed ||= checkpoint !== row.checkpoint;
+  if (!changed) return row;
+  return { ...row, snapshot, journal, ...(checkpoint ? { checkpoint } : {}) };
 }
 
 /** In-memory application boundary; repository adapters persist snapshots and journal. */

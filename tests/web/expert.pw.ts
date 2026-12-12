@@ -261,7 +261,13 @@ test('Weight and Roundness on a filled shape thicken it and round its corners as
   const rounded = await page.locator('svg path[data-node-id]').getAttribute('d');
   expect(rounded!.split('L').length).toBeGreaterThan(square!.split('L').length + 8);
   // Thinning away the whole shape changes nothing and says why.
-  await page.getByRole('spinbutton', { name: 'Thicken by (negative thins)', exact: true }).fill('-30');
+  // The field keeps what was typed only once the previous command has settled, so commit it by leaving the field and
+  // check it held (in Firefox the rounding's re-render could otherwise reset it to 0, which changes nothing silently).
+  await expect(async () => {
+    await thicken.fill('-30');
+    await thicken.blur();
+    await expect(thicken).toHaveValue('-30', { timeout: 500 });
+  }).toPass();
   await page.getByRole('button', { name: 'Apply thickness' }).click();
   await expect(page.getByText(/reshape\.empty-result/)).toBeVisible();
   await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', rounded!);

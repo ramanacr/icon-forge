@@ -10,7 +10,7 @@ const dispatcher = new ProjectDispatcher();
 dispatcher.dispatch({ commandVersion: '1.0', projectId: id, commandId: '0198e09b-a810-7000-8000-000000000002',
   issuedAt: '2026-10-02T00:00:00Z', actor: { kind: 'user' }, type: 'project.create', payload: { id, name: 'Medical' } });
 const project = dispatcher.project!;
-const ARCHIVE_GOLDEN_SHA256 = '90240fc56d073449342e0f0968dd7ad812aca8b2dda0aac36689cf1076a77a4c';
+const ARCHIVE_GOLDEN_SHA256 = '0f2a27618720f35b20ab68959e8269f341a4a8e86a795d52f1bf646eaa9061c7';
 
 describe('.iconproj ZIP', () => {
   it('encodes deterministic bytes and validates the project hash on read', async () => {

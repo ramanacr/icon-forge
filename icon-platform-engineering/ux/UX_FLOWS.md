@@ -48,4 +48,4 @@ Text edits are parsed in the import worker on idle (300 ms debounce). Valid edit
 No opaque 'invalid SVG'. Show location, unsupported construct, security reason where relevant, and safe remediation. Preserve original input separately when import cannot be losslessly represented.
 
 ## Accessibility UX
-Icon semantics: Decorative / Informative / Interactive asset. Meaningful icons require a suggested accessible name for generated framework examples. Decorative examples emit aria-hidden behavior.
+Icon semantics: Decorative / Informative / Interactive asset ("Interactive (only content of a button or link)" in the inspector, schema 1.1). Informative icons require an accessible name, exported as the SVG title. Interactive icons require the name of their host control: the graphic exports hidden, like a decorative one, and the name is listed in each build manifest's `controlLabels`. Decorative examples emit aria-hidden behavior.

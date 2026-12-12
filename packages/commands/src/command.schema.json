@@ -873,7 +873,7 @@
                     "$ref": "#/$defs/UUID"
                   },
                   "propertyNames": {
-                    "description": "Persisted v1 document types. SCHEMAS.md is the normative contract."
+                    "description": "Persisted v1 document types (schema 1.1). SCHEMAS.md is the normative contract."
                   }
                 }
               },
@@ -2543,7 +2543,7 @@
     },
     "UUID": {
       "type": "string",
-      "description": "Persisted v1 document types. SCHEMAS.md is the normative contract."
+      "description": "Persisted v1 document types (schema 1.1). SCHEMAS.md is the normative contract."
     },
     "DesignSystemV1": {
       "type": "object",
@@ -2777,23 +2777,7 @@
           }
         },
         "accessibility": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "enum": [
-                "decorative",
-                "informative"
-              ]
-            },
-            "label": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/IconAccessibilityV1"
         },
         "font": {
           "type": "object",
@@ -3690,6 +3674,47 @@
         }
       ]
     },
+    "IconAccessibilityV1": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "decorative",
+                "informative"
+              ]
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "interactive"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "How an icon is announced. `decorative` is hidden from assistive technology; `informative` is a standalone image named by `label` (the icon name when absent). `interactive` (schema 1.1) sits inside a control that owns the accessible name: the graphic is hidden and `label` is the name the host control should carry, so it is required."
+    },
     "ProvenanceRecordV1": {
       "type": "object",
       "properties": {
@@ -3867,23 +3892,7 @@
           }
         },
         "accessibility": {
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "enum": [
-                "decorative",
-                "informative"
-              ]
-            },
-            "label": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "additionalProperties": false
+          "$ref": "#/$defs/IconAccessibilityV1"
         },
         "ruleOverrides": {
           "type": "object",

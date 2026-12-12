@@ -17,6 +17,18 @@ export interface BuildManifestV1 {
   artifacts: { path: string; sha256: string; bytes: number }[];
   /** Font builds only: name ↔ codepoint ↔ glyph map (CE font outputs). */
   glyphs?: { name: string; glyph: string; codepoint: number; ligature?: string }[];
+  /**
+   * Schema 1.1: the accessible name each interactive icon's host control should carry, by icon name in code-point order.
+   * The exported graphics stay hidden. Absent when the project has no interactive icons, so older builds are unchanged.
+   */
+  controlLabels?: { icon: string; label: string }[];
+}
+
+/** `controlLabels` for a build manifest, or nothing when no icon is interactive. */
+export function controlLabels(project: ProjectV1): Pick<BuildManifestV1, 'controlLabels'> {
+  const rows = project.icons.flatMap(icon => icon.accessibility.kind === 'interactive' ? [{ icon: icon.name, label: icon.accessibility.label }] : [])
+    .sort((a, b) => (a.icon < b.icon ? -1 : a.icon > b.icon ? 1 : 0));
+  return rows.length ? { controlLabels: rows } : {};
 }
 
 export interface SvgProfileBuild {
@@ -64,6 +76,7 @@ export function compileSvgProfile(input: ProjectV1, profileName: string): SvgPro
     compilerVersion: SVG_COMPILER_VERSION,
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: descriptors,
+    ...controlLabels(project),
   };
   return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };
 }

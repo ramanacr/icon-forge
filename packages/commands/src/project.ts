@@ -198,7 +198,7 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
     if (project !== null || command.projectId !== command.payload.id) throw new TypeError('project.create.invalid-target');
     validName(command.payload.name);
     const next: ProjectV1 = assertProject({
-      schemaVersion: '1.0', id: command.payload.id, name: command.payload.name, revision: 1,
+      schemaVersion: '1.1', id: command.payload.id, name: command.payload.name, revision: 1,
       designSystem: command.payload.designSystem ?? DEFAULT_DESIGN_SYSTEM,
       tokens: [], components: [], icons: [], exportProfiles: [], provenance: [],
     });

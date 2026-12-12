@@ -63,7 +63,8 @@ export function serializeIconSvg(projectInput: ProjectV1, iconInput: IconV1, opt
   const [x, y, width, height] = icon.viewBox;
   let root = `<svg xmlns="http://www.w3.org/2000/svg"${attr('viewBox', [x, y, width, height].map(value => canonicalNumber(value)).join(' '))}`;
   if (options.sizeAttrs) root += attr('width', canonicalNumber(width)) + attr('height', canonicalNumber(height));
-  if (icon.accessibility.kind === 'decorative') root += ' aria-hidden="true">';
+  // Decorative and interactive graphics are hidden: an interactive icon's host control carries its name (SCHEMAS.md §2).
+  if (icon.accessibility.kind !== 'informative') root += ' aria-hidden="true">';
   else root += ' role="img">' + `<title>${escapeXml(icon.accessibility.label ?? icon.name)}</title>`;
   if (options.metadata) {
     const records = project.provenance.filter(record => icon.provenanceIds.includes(record.id));

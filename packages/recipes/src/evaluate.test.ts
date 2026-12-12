@@ -12,7 +12,7 @@ const NS = '0198e09b-a810-7000-8000-000000000001';
 const sha = (value: unknown): string => createHash('sha256').update(canonicalJson(value)).digest('hex');
 
 function asProject(evaluation: RecipeEvaluation): ProjectV1 {
-  return { schemaVersion: '1.0', id: NS, name: 'Recipe fixture', revision: 1,
+  return { schemaVersion: '1.1', id: NS, name: 'Recipe fixture', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 }, style: 'outline',
       stroke: { width: 2, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2, defaultPaintToken: 'currentColor',
       naming: { pattern: 'kebab', reserved: [] }, severities: {} },

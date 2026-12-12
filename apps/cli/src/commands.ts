@@ -1,11 +1,12 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { AutomationSession, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions } from '@iconforge/automation';
+import { AutomationSession, RELEASE_CHANGELOG_FILE, RELEASE_INDEX_FILE, ReleaseError, changelogEntry, checkVersion, diffRelease, nextVersion,
+  parseReleaseIndex, releaseIndex, type ReleaseIndexV1, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions } from '@iconforge/automation';
 import { runQuery, type QueryV1 } from '@iconforge/application/queries';
 import { QUERY_TYPES } from '@iconforge/application/queries';
 import '@iconforge/application/command-schemas';
 import { encodeProjectArchive, openProjectArchive } from '@iconforge/persistence';
-import type { ProjectV1 } from '@iconforge/project-model';
+import { canonicalJson, type ProjectV1 } from '@iconforge/project-model';
 import { parseArgs, type CommandSpec, type ParsedArgs } from './args.js';
 import { buildFiles, buildFrameworkFiles, buildProfile } from './build.js';
 import { CliError, type ExitCode } from './errors.js';
@@ -82,6 +83,74 @@ const validate: Handler = async args => {
   for (const diagnostic of diagnostics) counts[diagnostic.severity]++;
   return { exitCode, ...(format === 'json' ? { json: true as const } : {}), data: { ok: exitCode === 0, revision: file.project.revision, counts, failing, diagnostics },
     text: diagnostics.length ? `${diagnosticText(file.project, diagnostics)}\n${counts.error} errors, ${counts.warning} warnings, ${counts.info} info` : 'no diagnostics' };
+};
+
+const MAX_RELEASE_INDEX_BYTES = 16 * 1024 * 1024;
+
+/** The previous bundle's index and changelog, from the folder given with --since. */
+async function previousRelease(dir: string, project: ProjectV1): Promise<{ index: ReleaseIndexV1; changelog: string }> {
+  const indexPath = resolve(dir, RELEASE_INDEX_FILE);
+  let text: string;
+  try {
+    if ((await stat(indexPath)).size > MAX_RELEASE_INDEX_BYTES) throw new CliError('release.previous.invalid', 2, `${indexPath} is too large`);
+    text = await readFile(indexPath, 'utf8');
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw new CliError('release.previous.not-found', 2, `No ${RELEASE_INDEX_FILE} in ${dir}`);
+  }
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { throw new CliError('release.previous.invalid', 2, `${indexPath} is not valid JSON`); }
+  const index = parseReleaseIndex(json);
+  if (index.projectId !== project.id) throw new CliError('release.previous.other-project', 2, 'The previous release was made from another project');
+  let changelog = '';
+  try { changelog = await readFile(resolve(dir, RELEASE_CHANGELOG_FILE), 'utf8'); } catch { changelog = ''; }
+  return { index, changelog };
+}
+
+const release: Handler = async args => {
+  const action = oneOf(args.positionals[0], ['plan', 'build'] as const, 'plan', 'action');
+  const projectPath = args.positionals[1]!;
+  const project = (await new ProjectFile(projectPath).load()).project;
+  const projectSha256 = sha256Hex(new TextEncoder().encode(canonicalJson(project)));
+  const hash = (text: string) => sha256Hex(new TextEncoder().encode(text));
+  const requested = flag(args, 'profile')?.split(',').map(item => item.trim()).filter(Boolean);
+  const profiles = requested ?? project.exportProfiles.filter(profile => profile.target !== 'project').map(profile => profile.name);
+  const unknown = profiles.filter(name => !project.exportProfiles.some(profile => profile.name === name));
+  if (unknown.length) throw new CliError('cli.argument.invalid', 2, `No export profile named ${unknown[0]}`);
+  if (!profiles.length) throw new CliError('release.no-profiles', 2, 'The project has no export profile to build');
+  try {
+    const since = flag(args, 'since');
+    const previous = since === undefined ? null : await previousRelease(since, project);
+    const draft = releaseIndex(project, previous?.index.version ?? '0.0.0', projectSha256, profiles, hash);
+    const diff = diffRelease(previous?.index ?? null, draft);
+    const suggested = nextVersion(previous?.index.version ?? null, diff.bump === 'none' && previous ? 'patch' : diff.bump);
+    const version = flag(args, 'version') ?? suggested;
+    checkVersion(previous?.index ?? null, version, diff);
+    const summary = `${previous ? `since ${previous.index.version}` : 'first release'}: ${diff.added.length} added, ${diff.removed.length} removed, ${
+      diff.renamed.length} renamed, ${diff.changed.length} changed; ${previous ? `${diff.bump} change, ` : ''}version ${version}`;
+    if (action === 'plan') {
+      return { exitCode: 0, data: { ok: true, previous: previous?.index.version ?? null, suggested, version, profiles, ...diff }, text: summary };
+    }
+    const out = flag(args, 'out');
+    if (!out) throw new CliError('cli.argument.required', 2, 'Missing --out');
+    const index = { ...draft, version };
+    const files: Record<string, Uint8Array> = {};
+    for (const name of profiles) {
+      for (const [path, bytes] of Object.entries(buildFiles(await buildProfile(project, name)))) files[`${name}/${path}`] = bytes;
+    }
+    const date = (flag(args, 'date') ?? new Date().toISOString()).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new CliError('cli.argument.invalid', 2, '--date must be YYYY-MM-DD');
+    const entry = changelogEntry(version, date, diff, previous === null);
+    const rest = previous?.changelog.replace(/^# Changelog\n+/, '') ?? '';
+    files[RELEASE_CHANGELOG_FILE] = new TextEncoder().encode(`# Changelog\n\n${entry}${rest ? `\n${rest}` : ''}`);
+    files[RELEASE_INDEX_FILE] = new TextEncoder().encode(`${JSON.stringify(index, null, 2)}\n`);
+    await writeDirectoryAtomic(resolve(out), files);
+    return { exitCode: 0, data: { ok: true, out: resolve(out), version, previous: previous?.index.version ?? null, profiles, files: Object.keys(files).length, ...diff },
+      text: `${summary}\nwrote ${Object.keys(files).length} files to ${resolve(out)} (nothing was published)` };
+  } catch (error) {
+    if (error instanceof ReleaseError) throw new CliError(error.code, 2, error.message);
+    throw error;
+  }
 };
 
 const frameworkFlags = { framework: 'string', 'package-name': 'string', 'package-version': 'string', 'element-prefix': 'string' } as const;
@@ -375,6 +444,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
   fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
   schemas: { spec: { positionals: [], flags: { ...common, command: 'string' } }, handler: schemas },
+  release: { spec: { positionals: ['action', 'project'], flags: { ...common, since: 'string', version: 'string', out: 'string', profile: 'string', date: 'string' } }, handler: release },
 };
 
 const TRACE_USAGE = `  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
@@ -400,6 +470,9 @@ ${__ICONFORGE_TRACER__ ? TRACE_USAGE : ''}  make-consistent <project> [--ops str
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
   migrate  <project> --out <file>
   schemas  [--command <type>]
+  release  plan <project> [--since <previous bundle>] [--version x.y.z] [--profile a,b]
+  release  build <project> --out <dir> [--since <previous bundle>] [--version x.y.z] [--profile a,b] [--date YYYY-MM-DD]
+           (a versioned folder of built icons with release.json and CHANGELOG.md; nothing is published)
   mcp      <project> [--read-only] [--root <dir>]
 
 Global: --json machine-readable output, --help, --version.

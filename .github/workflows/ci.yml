@@ -93,7 +93,7 @@ jobs:
             echo
             echo "::endgroup::"
           done
-      - name: Keep traces and page snapshots of failed browser tests
+      - name: Keep screenshots and page snapshots of failed browser tests
         if: failure()
         uses: actions/upload-artifact@v4
         with:

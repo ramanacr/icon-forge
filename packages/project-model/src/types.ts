@@ -50,6 +50,8 @@ export interface IconV1 {
   variants: VariantV1[];
   accessibility: IconAccessibilityV1;
   font?: { codepoint?: number; glyphName?: string; ligature?: string; advance?: number; lsb?: number };
+  /** Schema 1.1: a ready-made motion, exported as CSS (`motion.css`). Raster and font exports stay still. */
+  motion?: IconMotionV1;
   recipeRef?: UUID;
   provenanceIds: UUID[];
   ruleOverrides?: Partial<Record<RuleCode, Severity>>;
@@ -63,6 +65,14 @@ export interface IconV1 {
 export type IconAccessibilityV1 =
   | { kind: 'decorative' | 'informative'; label?: string }
   | { kind: 'interactive'; label: string };
+
+/**
+ * Schema 1.1: one ready-made motion for the whole icon. `spin`, `pulse` and `bounce` move the icon's element; `draw-on`
+ * traces its strokes (inline SVG or sprite `use` only). `durationMs` is a whole number from 200 to 10000; `once` plays one time and
+ * keeps the last frame.
+ */
+export interface IconMotionV1 { preset: MotionPresetV1; durationMs: number; repeat: 'infinite' | 'once' }
+export type MotionPresetV1 = 'spin' | 'pulse' | 'bounce' | 'draw-on';
 
 export interface NodeBaseV1 {
   id: UUID;

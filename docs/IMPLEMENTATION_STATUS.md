@@ -523,3 +523,11 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Exports.** PNG and ICO draw each base size from the chosen drawing (sources are cached per drawing) and write no artifacts for masters; explicit variants still draw themselves. SVG, sprite, font and framework list masters as variants. Existing golden bytes are unchanged.
 - **Editor.** Variants tab: an *Optical-size master* checkbox on the add and edit forms; a master needs a size and no style or state; the list marks it "master".
 - **Tests.** Selection rules, validation rules, and a raster test where a blank 16px master leaves only the 16px PNG and ICO frame empty.
+
+## Ready-made icon motion (roadmap Later item, 2026-12-12)
+
+- **Scope.** The user chose ready-made motions over a keyframe timeline: spin, pulse, bounce and draw-on per icon, saved in the file and exported as CSS.
+- **Model (format 1.1).** `IconV1.motion?: { preset; durationMs 200–10000 (whole); repeat 'infinite' | 'once' }`, set, replaced or removed by `icon.updateMetadata` (`patch.motion`, `null` removes; `icon.motion.not-set` when there is nothing to remove). Older files are unchanged.
+- **Export.** `motionCss(project)` in `@iconforge/project-model` writes deterministic `motion.css`; `motionArtifacts` adds it to SVG, sprite and framework builds only when an icon moves, so existing golden bytes are unchanged. `draw-on` uses `strokeLengthBound`, an upper bound from control polygons that covers instances and variants. A reduced-motion rule turns every motion off.
+- **Editor.** Inspector Motion, duration and repeat fields with *Apply motion*; *Preview motion* plays the same keyframes with the Web Animations API (loops three times). The motion code loads on demand, so the startup bundle does not grow.
+- **Tests.** CSS output and ordering, stroke bound, timing, validation, the command patch, SVG and sprite artifacts, and a browser test for apply, clamp, preview, reload, sprite export and undo.

@@ -11,7 +11,7 @@ import type { Framework } from '@iconforge/compiler-core';
 import type { ExportPlan } from './export-wizard.js';
 import { overviewWindow } from './overview-window.js';
 import { validateSetInWorker, type SetValidation } from './validate-set.js';
-import type { IconV1, SceneNodeV1, TracedFromV1 } from '@iconforge/project-model';
+import type { IconMotionV1, IconV1, MotionPresetV1, SceneNodeV1, TracedFromV1 } from '@iconforge/project-model';
 import type { IconGridPreset, NodeUpdateOp } from '@iconforge/commands';
 import type { BooleanOp } from '@iconforge/geometry';
 import type { ExpertDock, ExpertInspector } from './expert-panels.js';
@@ -295,6 +295,27 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
             <star-button variant="secondary" fullWidth (pressed)="runIconAccessibility(iconUse.value, accessibleName.value)"
               [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply icon use</star-button>
           </div>
+          <div class="icon-motion-fields">
+            <star-field label="Motion" for="icon-motion">
+              <select id="icon-motion" class="star-input star-input--sm" #motionPresetField [value]="motionPreset()" [disabled]="!canEdit() || !hasIcon()">
+                <option value="none">None</option><option value="spin">Spin</option><option value="pulse">Pulse</option>
+                <option value="bounce">Bounce</option><option value="draw-on">Draw on (traces strokes)</option>
+              </select>
+            </star-field>
+            <star-field label="Motion duration (ms)">
+              <star-input-number #motionDurationField size="sm" [value]="motionDuration()" [min]="200" [max]="10000" [step]="100"
+                [maxFractionDigits]="0" [useGrouping]="false" [disabled]="!canEdit() || !hasIcon()" />
+            </star-field>
+            <star-field label="Motion repeat" for="icon-motion-repeat">
+              <select id="icon-motion-repeat" class="star-input star-input--sm" #motionRepeatField [value]="motionRepeat()" [disabled]="!canEdit() || !hasIcon()">
+                <option value="infinite">Loop</option><option value="once">Once</option>
+              </select>
+            </star-field>
+            <star-button variant="secondary" fullWidth (pressed)="runIconMotion(motionPresetField.value, num(motionDurationField.value()), motionRepeatField.value)"
+              [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply motion</star-button>
+            <star-button variant="secondary" fullWidth (pressed)="void previewMotion()" [disabled]="!hasIcon() || motionPreset() === 'none'">Preview motion</star-button>
+            <p class="hint">Exports add motion.css with one class per moving icon. Motion stops for people who ask for reduced motion.</p>
+          </div>
           <h2>Validation</h2>
           @if (ruleDiagnostics().length) {
             <ul class="rule-diagnostics">
@@ -517,6 +538,11 @@ export class App implements OnInit, OnDestroy {
   readonly activeIconName = signal('');
   readonly accessibilityKind = signal<IconAccessibilityKind>('decorative');
   readonly accessibilityLabel = signal('');
+  readonly motionPreset = signal<MotionPresetV1 | 'none'>('none');
+  readonly motionDuration = signal(1000);
+  readonly motionRepeat = signal<IconMotionV1['repeat']>('infinite');
+  private motionPreviews: Animation[] = [];
+  private static readonly MOTION_PRESETS: readonly MotionPresetV1[] = ['spin', 'pulse', 'bounce', 'draw-on'];
   readonly selected = signal(false);
   readonly hasIcon = signal(false);
   readonly hasProject = signal(false);
@@ -757,6 +783,9 @@ export class App implements OnInit, OnDestroy {
     this.activeIconName.set(icon?.name ?? '');
     this.accessibilityKind.set(icon?.accessibility.kind ?? 'decorative');
     this.accessibilityLabel.set(icon?.accessibility.label ?? icon?.name ?? '');
+    this.motionPreset.set(icon?.motion?.preset ?? 'none');
+    this.motionDuration.set(icon?.motion?.durationMs ?? 1000);
+    this.motionRepeat.set(icon?.motion?.repeat ?? 'infinite');
     const selectedIds = this.workspace.selection.snapshot.nodeIds;
     this.selected.set(selectedIds.length > 0);
     const layerBases = icon?.nodes.map(node => ({ id: node.id, visible: node.visible, locked: node.locked,
@@ -1183,6 +1212,38 @@ export class App implements OnInit, OnDestroy {
   runIconAccessibility(kind: string, label: string): void {
     if (!isAccessibilityKind(kind)) return;
     void this.run(() => this.workspace.setIconAccessibility(kind, label));
+  }
+  runIconMotion(preset: string, duration: string, repeat: string): void {
+    if (preset === 'none') { void this.run(() => this.workspace.setIconMotion(null)); return; }
+    if (!App.MOTION_PRESETS.includes(preset as MotionPresetV1) || (repeat !== 'infinite' && repeat !== 'once')) return;
+    const durationMs = Number(duration);
+    if (!duration.trim() || !Number.isInteger(durationMs) || durationMs < 200 || durationMs > 10000) {
+      this.error.set('Enter a duration from 200 to 10000 milliseconds'); return;
+    }
+    void this.run(() => this.workspace.setIconMotion({ preset: preset as MotionPresetV1, durationMs, repeat }));
+  }
+  /** Plays the applied motion on the canvas with the same keyframes the export writes; a loop plays three times. */
+  async previewMotion(): Promise<void> {
+    const { MOTION_PRESETS, motionTiming, strokeLengthBound } = await import('@iconforge/project-model');
+    const project = this.workspace.project;
+    const icon = this.workspace.icon;
+    const svg = this.canvas?.nativeElement.querySelector('svg');
+    if (!project || !icon || !svg) return;
+    if (!icon.motion) { this.error.set('Apply a motion first, then preview it.'); return; }
+    for (const animation of this.motionPreviews) animation.cancel();
+    const preset = MOTION_PRESETS[icon.motion.preset];
+    const timing = { ...motionTiming(icon.motion), iterations: icon.motion.repeat === 'once' ? 1 : 3 };
+    if (preset.transforms) {
+      svg.style.transformOrigin = '50% 50%';
+      this.motionPreviews = [svg.animate(preset.frames.map(frame => ({ offset: frame.offset,
+        ...(frame.transform === undefined ? {} : { transform: frame.transform }),
+        ...(frame.opacity === undefined ? {} : { opacity: frame.opacity }) })), timing)];
+      return;
+    }
+    const length = String(strokeLengthBound(project, icon));
+    const strokes = [...svg.querySelectorAll<SVGGeometryElement>('[data-node-id]')];
+    this.motionPreviews = strokes.map(element => element.animate([
+      { offset: 0, strokeDasharray: length, strokeDashoffset: length }, { offset: 1, strokeDasharray: length, strokeDashoffset: '0' }], timing));
   }
   runUpdateSetStyle(style: string, width: string, roundness: string): void {
     if (!width.trim() || !roundness.trim()) { this.error.set('Enter stroke width and roundness'); return; }

@@ -2,7 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { assertProject, canonicalJson, type ProjectV1 } from '@iconforge/project-model';
 import { serializeIconSvg } from '@iconforge/export-svg';
-import { licenceArtifacts } from './licence.js';
+import { licenceArtifacts, motionArtifacts } from './licence.js';
 import { assertSelfCheck, selfCheckIconSvg, type CompileDiagnostic } from './self-check.js';
 
 export const SVG_COMPILER_VERSION = '0.2.0';
@@ -68,7 +68,7 @@ export function compileSvgProfile(input: ProjectV1, profileName: string): SvgPro
     artifacts[path] = bytes;
   }
   assertSelfCheck(diagnostics);
-  Object.assign(artifacts, licenceArtifacts(project));
+  Object.assign(artifacts, licenceArtifacts(project), motionArtifacts(project));
   const descriptors = describeArtifacts(artifacts);
   const manifest: BuildManifestV1 = {
     format: 'iconforge-build', formatVersion: 1,

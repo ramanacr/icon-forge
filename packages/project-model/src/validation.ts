@@ -172,6 +172,13 @@ export function assertProject(input: unknown): ProjectV1 {
     collectNodeIds(icon.nodes);
     checkNodes(icon.nodes, 0);
     const masterSizes = new Set<number>();
+    if (icon.motion !== undefined) {
+      const { preset, durationMs, repeat } = icon.motion;
+      if (!['spin', 'pulse', 'bounce', 'draw-on'].includes(preset) || (repeat !== 'infinite' && repeat !== 'once')
+        || !Number.isInteger(durationMs) || durationMs < 200 || durationMs > 10000) {
+        throw new TypeError('Icon motion needs a known preset, a whole-number duration from 200 to 10000 ms and a repeat of infinite or once');
+      }
+    }
     for (const variant of icon.variants) {
       addId(variant.id);
       checkSlug(variant.name);

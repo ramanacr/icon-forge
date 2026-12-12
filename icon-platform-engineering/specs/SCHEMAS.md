@@ -74,6 +74,7 @@ type IconV1 = {
     | { kind: "decorative" | "informative"; label?: string }
     | { kind: "interactive"; label: string };  // 1.1; label is not blank
   font?: { codepoint?: number; glyphName?: string; ligature?: string; advance?: number; lsb?: number };
+  motion?: { preset: 'spin' | 'pulse' | 'bounce' | 'draw-on'; durationMs: number; repeat: 'infinite' | 'once' }; // 1.1
   recipeRef?: UUID;                            // reserved; Phase 9
   provenanceIds: UUID[];
   ruleOverrides?: Partial<Record<RuleCode, "off" | "info" | "warning" | "error">>;
@@ -144,6 +145,8 @@ type ComponentV1 = {
 ```
 
 **Optical-size masters (1.1).** A variant with `opticalMaster: true` is the icon redrawn for one pixel size. It sets `size` and no other dimension; the size is a whole number from 1 to 1024, at most one master per size, and never the base grid width (`viewBox[2]`), which the base drawing already covers. PNG and ICO exports draw each requested size from the nearest drawing among the base (counted at its grid width) and the masters, a tie going to the larger drawing, and write no separate raster files for masters. SVG, sprite, font and framework exports list masters like any other variant. Other variants never use masters. Files without the flag are unchanged.
+
+**Icon motion (1.1).** `motion` gives an icon one ready-made animation: `spin`, `pulse`, `bounce` or `draw-on`, a whole-number `durationMs` from 200 to 10000, and `repeat` `infinite` or `once`. SVG, sprite and framework builds then add `motion.css` (absent when no icon moves, so other builds are unchanged): keyframes for the presets in use, one rule per moving icon on the class `iconforge-motion-<icon name>` in icon-name order, and a `prefers-reduced-motion: reduce` rule that turns every motion off. `draw-on` animates the stroke dash with `--iconforge-stroke-length`, an upper bound of the icon's longest stroke, so it traces strokes in inline SVG and sprite `use`; an `<img>` shows the icon still. Raster and font exports ignore motion.
 
 
 Bindings target nodes owned by the component, including nodes in nested groups. Each target field may be bound once. Numeric parameters bind to `stroke.width`, `rx` or `ry`; boolean parameters bind to `visible`. The target must support the field and already have a stroke for `stroke.width`. Instance arguments override defaults without changing stored component nodes; export rejects geometry that violates node constraints. `bindings` is optional for existing v1 documents, so opening them needs no migration. A parameter with no binding still produces `svg.instance.parameters-unbound` at export.

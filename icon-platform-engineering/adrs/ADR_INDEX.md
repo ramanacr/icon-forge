@@ -27,7 +27,7 @@ Accepted.
 Accepted. `compile.run` is a query.
 
 ## ADR-009 — Third-party plugin runtime deferred beyond V1
-Accepted.
+Accepted. Superseded for the CLI by docs/adr/ADR-031-plugin-sandbox.md (2026-12-12); the editor still runs no third-party code.
 
 ## ADR-010 — Font tooling uses mature implementation
 Accepted. Do not implement OpenType/WOFF2 binary internals from scratch. (Wrapping, glue and verification are ours; table serialization is not.)

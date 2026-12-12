@@ -21,6 +21,7 @@
       "@iconforge/cli": ["./apps/cli/src/main.ts"],
       "@iconforge/geometry": ["./packages/geometry/src/index.ts"],
       "@iconforge/rules": ["./packages/rules/src/index.ts"],
+      "@iconforge/plugin-sdk": ["./packages/plugin-sdk/src/index.ts"],
       "@iconforge/geometry-paper": ["./packages/geometry-paper/src/index.ts"],
       "@iconforge/export-raster": ["./packages/export-raster/src/index.ts"],
       "@iconforge/export-raster/png": ["./packages/export-raster/src/png.ts"],

@@ -21,12 +21,15 @@
     "@iconforge/import-svg": "workspace:*",
     "@iconforge/outline": "workspace:*",
     "@iconforge/persistence": "workspace:*",
+    "@iconforge/plugin-sdk": "workspace:*",
     "@iconforge/project-model": "workspace:*",
     "@iconforge/rules": "workspace:*",
     "@iconforge/trace": "workspace:*",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@jsquash/jpeg": "1.6.0",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "fflate": "0.8.3"
+    "fflate": "0.8.3",
+    "quickjs-emscripten-core": "0.32.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

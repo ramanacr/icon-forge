@@ -9,7 +9,7 @@ import { traceBytes } from './trace.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { logoShape, pngClaiming, renderLogo } from '../../../tests/helpers/png.js';
 
-// ADR-030: the CLI/MCP bitmap decoders (PNG incl. Adam7 and JPEG; WebP is refused). Fixtures are tiny files from independent encoders (Pillow, ImageMagick),
+// ADR-030: the CLI/MCP bitmap decoders (PNG incl. Adam7, JPEG and WebP). Fixtures are tiny files from independent encoders (Pillow, ImageMagick),
 // documented in tests/fixtures/trace/images/README.md.
 const image = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../../../tests/fixtures/trace/images/${name}`, import.meta.url)));
 const logoPng = renderLogo(96, logoShape(96));
@@ -149,22 +149,52 @@ describe('JPEG', () => {
   });
 });
 
-describe('WebP (deliberately not decoded, ADR-030)', () => {
-  const message = "WebP is not supported by the CLI yet; convert to PNG or JPEG, or use the web app's Trace image.";
-  it('is recognised by its first bytes and refused before any decoder runs', async () => {
-    const webp = image('logo-96-lossy.webp');
-    await expect(decodeBitmap(webp)).rejects.toThrow('trace.webp-unsupported');
-    await expect(decodeBitmap(webp.subarray(0, 12))).rejects.toThrow('trace.webp-unsupported'); // RIFF....WEBP is enough
-    const riff = (chunkId: string, body: number[]): Uint8Array =>
-      Uint8Array.from([...Buffer.from('RIFF'), 0, 0, 0, 0, ...Buffer.from('WEBP'), ...Buffer.from(chunkId), body.length, 0, 0, 0, ...body, ...new Array(8).fill(0)]);
-    // Even a header that claims the format's maximum canvas never reaches a decoder.
-    await expect(decodeBitmap(riff('VP8X', [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]))).rejects.toThrow('trace.webp-unsupported');
+describe('WebP (pure-Rust image-webp in pinned WASM, ADR-030)', () => {
+  /** Largest per-channel difference between two RGBA pictures of the same size. */
+  const maxDifference = (a: Uint8Array, b: Uint8Array): number => { let max = 0; for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i]! - b[i]!)); return max; };
+
+  it('decodes lossless WebP to exactly the source pixels', async () => {
+    const source = decodePngToRgba(image('logo-96-adam7.png'));
+    const decoded = await decodeBitmap(image('logo-96-lossless.webp'));
+    expect(decoded).toMatchObject({ type: 'image/webp', width: 96, height: 96 });
+    expect(Buffer.from(decoded.data).equals(Buffer.from(source.data))).toBe(true);
   });
 
-  it('gives the user a friendly error, whatever the file is called', async () => {
-    for (const name of ['photo.webp', 'photo.png', 'photo']) {
-      await expect(traceBytes(image('logo-96-lossy.webp'), name, {})).rejects.toMatchObject({ code: 'trace.webp-unsupported', message });
+  it('decodes lossy WebP, with and without alpha, like libwebp', async () => {
+    for (const [file, reference] of [['logo-96-lossy.webp', 'logo-96-lossy.libwebp.png'], ['logo-96-alpha-lossy.webp', 'logo-96-alpha-lossy.libwebp.png']] as const) {
+      const decoded = await decodeBitmap(image(file));
+      const expected = decodePngToRgba(image(reference));
+      expect(decoded).toMatchObject({ type: 'image/webp', width: 96, height: 96 });
+      expect(maxDifference(decoded.data, expected.data), file).toBeLessThanOrEqual(8);
+      expect(meanRedDifference(decoded, expected), file).toBeLessThan(1);
     }
+    const alpha = await decodeBitmap(image('logo-96-alpha-lossy.webp'));
+    expect(alpha.data[3]).toBe(0); // the white corner became transparent
+    expect(meanRedDifference(alpha, logo)).toBeLessThan(40); // over white it is still the logo, recoloured
+  });
+
+  it('refuses animated, oversized, truncated and damaged files without crashing, and recovers for the next file', async () => {
+    await expect(decodeBitmap(image('anim-16-2frames.webp'))).rejects.toThrow('trace.webp-animated');
+    const riff = (chunkId: string, body: number[]): Uint8Array =>
+      Uint8Array.from([...Buffer.from('RIFF'), 0, 0, 0, 0, ...Buffer.from('WEBP'), ...Buffer.from(chunkId), body.length, 0, 0, 0, ...body, ...new Array(8).fill(0)]);
+    // A header that claims the format's maximum canvas is refused from the header, before the decoder allocates.
+    await expect(decodeBitmap(riff('VP8X', [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]))).rejects.toThrow('trace.image-too-large');
+    const lossy = image('logo-96-lossy.webp');
+    await expect(decodeBitmap(lossy.subarray(0, 12))).rejects.toThrow('trace.decode-failed');
+    await expect(decodeBitmap(lossy.subarray(0, 60))).rejects.toThrow('trace.decode-failed');
+    const damaged = lossy.slice();
+    for (let i = 40; i < damaged.length; i += 7) damaged[i] = damaged[i]! ^ 0x5a;
+    await decodeBitmap(damaged).then(result => expect(result.width).toBe(96), error => expect(String(error)).toContain('trace.decode-failed'));
+    expect((await decodeBitmap(image('logo-96-lossless.webp'))).width).toBe(96);
+  });
+
+  it('traces a WebP whatever the file is called, and names animated WebP in the error', async () => {
+    for (const name of ['photo.webp', 'photo.png', 'photo']) {
+      const traced = await traceBytes(image('logo-96-lossless.webp'), name, {});
+      expect(traced.tracedFrom).toMatchObject({ mimeType: 'image/webp', width: 96, height: 96 });
+    }
+    await expect(traceBytes(image('anim-16-2frames.webp'), 'a.webp', {}))
+      .rejects.toMatchObject({ code: 'trace.webp-animated', message: 'Animated WebP cannot be traced; save one frame as PNG, JPEG or WebP.' });
   });
 });
 

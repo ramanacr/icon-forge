@@ -1,0 +1,20 @@
+[package]
+name = "iconforge-webp-dec"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Pure-Rust WebP decoder (MIT OR Apache-2.0, no unsafe code): replaces libwebp, see ADR-030.
+image-webp = "=0.2.5"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

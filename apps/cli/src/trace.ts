@@ -28,19 +28,19 @@ export function jobOptions(options: TraceImageOptions): Partial<TraceJobOptions>
 
 export interface TracedFile { svg: Uint8Array; svgText: string; tracedFrom: TracedFromV1; fileName: string; job: TraceJobResult }
 
-/** WebP is recognised but not decoded here (ADR-030: the available WASM libwebp predates the CVE-2023-4863 fix); the web dialog still takes it. */
-export const WEBP_UNSUPPORTED_MESSAGE = "WebP is not supported by the CLI yet; convert to PNG or JPEG, or use the web app's Trace image.";
-const cliMessage = (code: string): string => code === 'trace.webp-unsupported' ? WEBP_UNSUPPORTED_MESSAGE : code === 'trace.type-unsupported' ? 'Pick a PNG or JPEG image.' : describeTraceFailure(code);
+/** A trace needs one still picture; the web dialog reads the first frame through the browser, the CLI refuses the file. */
+export const WEBP_ANIMATED_MESSAGE = 'Animated WebP cannot be traced; save one frame as PNG, JPEG or WebP.';
+const cliMessage = (code: string): string => code === 'trace.webp-animated' ? WEBP_ANIMATED_MESSAGE : describeTraceFailure(code);
 const fail = (code: string): never => { throw new CliError(code, 2, cliMessage(code)); };
 
-/** Decode a PNG or JPEG (found by its first bytes, not its name) and trace it; the same limits, wording and tracer as the web dialog. */
+/** Decode a PNG, JPEG or WebP (found by its first bytes, not its name) and trace it; the same limits, wording and tracer as the web dialog. */
 export async function traceBytes(bytes: Uint8Array, filePath: string, options: TraceImageOptions): Promise<TracedFile> {
   if (bytes.length > MAX_BITMAP_FILE_BYTES) fail('trace.file-too-large');
   let image;
   try { image = await decodeBitmap(bytes); }
   catch (error) {
     const message = error instanceof Error ? error.message : '';
-    return fail(message === 'trace.image-too-large' || message === 'trace.type-unsupported' || message === 'trace.webp-unsupported' ? message : 'trace.decode-failed');
+    return fail(message === 'trace.image-too-large' || message === 'trace.type-unsupported' || message === 'trace.webp-animated' ? message : 'trace.decode-failed');
   }
   const resolved = resolveTraceJob(jobOptions(options));
   let job: TraceJobResult;

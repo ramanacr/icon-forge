@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | [USER_GUIDE.md](USER_GUIDE.md) | Designers, beginners and experts | Creating projects, importing SVG, rules and fixes, components, Font Lab, recipes, exports, saving, offline, shortcuts |
 | [CLI_AND_MCP.md](CLI_AND_MCP.md) | Build engineers, agent users | Every CLI command, flags, exit codes, JSON/SARIF, dry-run flow, MCP server, WebMCP flag |
+| [SYNC_SERVER.md](SYNC_SERVER.md) | People running a shared project store | Self-run sync server: setup, tokens, HTTPS, backups, API |
 | [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) | Contributors | Architecture, setup, scripts, tests, CI, WASM rebuild, schemas, budgets, extending, deployment, releases |
 
 ## Progress and decisions

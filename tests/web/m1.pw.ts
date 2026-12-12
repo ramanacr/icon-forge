@@ -1009,7 +1009,7 @@ test('ready-made motion is saved with the icon, previews on the canvas and expor
   await page.getByRole('button', { name: 'Apply motion' }).click();
   await expect(page.getByRole('button', { name: 'Preview motion' })).toBeEnabled();
   await page.getByRole('button', { name: 'Preview motion' }).click();
-  expect(await page.locator('.canvas svg').evaluate(svg => svg.getAnimations().length)).toBe(1);
+  await expect.poll(() => page.locator('.canvas svg').evaluate(svg => svg.getAnimations().length)).toBe(1);
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'Motion', exact: true })).toHaveValue('pulse');
   await expect(page.getByRole('spinbutton', { name: 'Motion duration (ms)' })).toHaveValue('3000');

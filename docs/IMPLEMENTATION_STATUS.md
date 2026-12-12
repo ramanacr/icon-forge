@@ -492,3 +492,11 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Editor.** Icon use offers "Interactive (only content of a button or link)", with a hint under it; the accessible name is required.
 - **Goldens.** Every compiler golden's `manifestSha256` and the pinned archive bytes changed only because the project hash covers `schemaVersion`; no SVG, PNG, ICO, font or framework artifact bytes changed. The project corpus keeps the 1.0 files as historical fixtures (now `migratedFrom: '1.0'`) and adds `representative-1.1` (same canonical bytes as the upgraded 1.0 copy), `interactive-1.1`, `interactive-blank-label` (rejected) and `later-minor-1.2` (read only).
 - **Tests.** Migration unit tests (upgrade, chain limits, later minor, interactive label), stored-row upgrade tests (1.0 journal replays without truncation, checkpoint re-signed with working undo, damaged data untouched), SVG profile manifest test, framework parity test, Chromium/Firefox/WebKit tests for the inspector option and for a 1.0 IndexedDB row.
+
+## Optical-size masters (roadmap Later item, 2026-12-12)
+
+- **Model (format 1.1).** `VariantV1.opticalMaster?: true` marks a size-only variant as the icon redrawn for that pixel size. Validation: `size` is the only dimension, a whole number 1–1024, one master per size, not the base grid width. Older files are unchanged.
+- **Selection.** `opticalMasterFor(icon, pixelSize)` picks the nearest drawing among the base (at `viewBox[2]`) and the masters; a tie goes to the larger drawing.
+- **Exports.** PNG and ICO draw each base size from the chosen drawing (sources are cached per drawing) and write no artifacts for masters; explicit variants still draw themselves. SVG, sprite, font and framework list masters as variants. Existing golden bytes are unchanged.
+- **Editor.** Variants tab: an *Optical-size master* checkbox on the add and edit forms; a master needs a size and no style or state; the list marks it "master".
+- **Tests.** Selection rules, validation rules, and a raster test where a blank 16px master leaves only the 16px PNG and ICO frame empty.

@@ -17,7 +17,7 @@ export interface PanelHost { run(action: (workspace: BrowserWorkspace) => Promis
 const STYLES = ['', 'outline', 'filled', 'duotone'] as const;
 /** The star-ng controls, icon component and tooltip the Expert dock panels share (ADR-029 R3). */
 const PANEL_CONTROLS = [StarButton, StarIconTemplate, StarField, StarInput, StarCheckbox, IconForgeIcon, LazyIcon, IfTooltip] as const;
-const VARIANT_CONTROLS = [StarButton, StarIconTemplate, StarField, StarInput, IconForgeIcon, IfTooltip] as const;
+const VARIANT_CONTROLS = [StarButton, StarIconTemplate, StarField, StarInput, StarCheckbox, IconForgeIcon, IfTooltip] as const;
 
 /**
  * Components dock (SC §4). Every button is one journalled command: `component.add`, `component.update`,
@@ -332,6 +332,7 @@ export class ComponentsPanel {
         <star-field label="Style" for="variant-add-style"><select id="variant-add-style" class="star-input star-input--sm" #style>@for (item of styles; track item) { <option [value]="item">{{ item || 'Any' }}</option> }</select></star-field>
         <star-field label="Size"><input starInput size="sm" #size type="text" inputmode="numeric" placeholder="none"></star-field>
         <star-field label="State"><input starInput size="sm" #state type="text" maxlength="32" placeholder="none"></star-field>
+        <star-checkbox size="sm" [checked]="addMaster()" (change)="addMaster.set($any($event.target).checked)">Optical-size master (PNG and ICO use it near its size)</star-checkbox>
         <star-button variant="primary" (pressed)="add(name, style.value, size.value, state.value)"
           [disabled]="!editable() || !icon() || editing()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Add variant</star-button>
       </fieldset>
@@ -358,6 +359,7 @@ export class ComponentsPanel {
             <star-field label="Style" for="variant-edit-style"><select id="variant-edit-style" class="star-input star-input--sm" #restyle [disabled]="!editable()">@for (item of styles; track item) { <option [value]="item" [selected]="item === (variant.dimensions.style ?? '')">{{ item || 'Any' }}</option> }</select></star-field>
             <star-field label="Size"><input starInput size="sm" #resize type="text" inputmode="numeric" [value]="variant.dimensions.size ?? ''" [disabled]="!editable()"></star-field>
             <star-field label="State"><input starInput size="sm" #restate type="text" maxlength="32" [value]="variant.dimensions.state ?? ''" [disabled]="!editable()"></star-field>
+            <star-checkbox size="sm" [checked]="!!variant.opticalMaster" (change)="editMaster.set($any($event.target).checked)" [disabled]="!editable()">Optical-size master</star-checkbox>
             <star-button variant="primary" (pressed)="update(variant, renameField.value, restyle.value, resize.value, restate.value)" [disabled]="!editable()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Save details</star-button>
           </div>
           <h4>Overrides</h4>
@@ -385,13 +387,17 @@ export class VariantsPanel {
   readonly editingId = input<string | null>(null);
   readonly host = input<PanelHost | null>(null);
   readonly message = signal('');
+  readonly addMaster = signal(false);
+  /** The edit form's master checkbox once touched; untouched, the variant keeps its stored flag. */
+  readonly editMaster = signal<boolean | null>(null);
   readonly styles = STYLES;
   readonly editing = computed(() => this.icon()?.variants.find(variant => variant.id === this.editingId()) ?? null);
   readonly overrides = computed(() => { const variant = this.editing(); const icon = this.icon(); return variant && icon ? overrideSummary(variant, icon) : []; });
 
   label(variant: VariantV1): string { return variantLabel(variant); }
 
-  private dimensions(style: string, size: string, state: string): VariantV1['dimensions'] {
+  private dimensions(style: string, size: string, state: string, master = false): VariantV1['dimensions'] {
+    if (master && (style || state.trim() || !size.trim())) throw new TypeError('An optical-size master has a size and no style or state');
     const dimensions: VariantV1['dimensions'] = {};
     if (style) dimensions.style = style as 'outline' | 'filled' | 'duotone';
     if (size.trim()) {
@@ -410,20 +416,28 @@ export class VariantsPanel {
 
   add(nameField: HTMLInputElement, style: string, size: string, state: string): void {
     this.message.set('');
-    try { const dimensions = this.dimensions(style, size, state); this.act(async workspace => { await workspace.addVariant(nameField.value, dimensions); nameField.value = ''; }, 'Variant added. Edit its geometry next.'); }
+    const master = this.addMaster();
+    try {
+      const dimensions = this.dimensions(style, size, state, master);
+      this.act(async workspace => { await workspace.addVariant(nameField.value, dimensions, master); nameField.value = ''; this.addMaster.set(false); },
+        master ? 'Optical-size master added. Redraw it for its size next.' : 'Variant added. Edit its geometry next.'); }
     catch (error) { this.message.set(componentMessage(error)); }
   }
 
   update(variant: VariantV1, name: string, style: string, size: string, state: string): void {
     this.message.set('');
     try {
-      const next = { ...variant, name: slugName(name, 'Variant name'), dimensions: this.dimensions(style, size, state) };
-      this.act(workspace => workspace.saveVariant(next), 'Variant saved.');
+      const master = this.editMaster() ?? !!variant.opticalMaster;
+      const { opticalMaster: _flag, ...rest } = variant;
+      const next: VariantV1 = { ...rest, name: slugName(name, 'Variant name'), dimensions: this.dimensions(style, size, state, master),
+        ...(master ? { opticalMaster: true as const } : {}) };
+      this.act(async workspace => { await workspace.saveVariant(next); this.editMaster.set(null); }, 'Variant saved.');
     } catch (error) { this.message.set(componentMessage(error)); }
   }
 
   remove(variant: VariantV1): void { this.act(workspace => workspace.removeVariant(variant.id), 'Variant removed.'); }
   toggle(variant: VariantV1): void {
+    this.editMaster.set(null);
     this.act(async workspace => { workspace.editingVariantId = workspace.editingVariantId === variant.id ? null : variant.id; workspace.selection.clear(); },
       variant.id === this.editingId() ? 'Back to the base icon.' : `Editing ${variant.name}.`);
   }

@@ -37,11 +37,11 @@ export function parseCanonicalSvg(source: string): SvgRoot {
   let index = 0;
   const fail = (): never => { throw new TypeError('framework.svg-invalid'); };
   const tag = (): { name: string; attrs: [string, string][]; selfClosing: boolean } => {
-    const match = /^<([a-zA-Z]+)((?: [a-zA-Z:-]+="[^"<]*")*)(\/?)>/.exec(text.slice(index));
+    const match = /^<([a-zA-Z]+)((?: [a-zA-Z][a-zA-Z0-9:-]*="[^"<]*")*)(\/?)>/.exec(text.slice(index));
     if (!match) return fail();
     index += match[0].length;
     const attrs: [string, string][] = [];
-    for (const part of match[2]!.matchAll(/ ([a-zA-Z:-]+)="([^"<]*)"/g)) {
+    for (const part of match[2]!.matchAll(/ ([a-zA-Z][a-zA-Z0-9:-]*)="([^"<]*)"/g)) {
       if (attrs.some(([name]) => name === part[1])) fail();
       attrs.push([part[1]!, decode(part[2]!)]);
     }

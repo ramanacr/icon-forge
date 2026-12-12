@@ -48,6 +48,12 @@ describe('canonical SVG reader', () => {
     expect(tree.children[0]!.children[0]!.attrs[0]).toEqual(['d', 'M3 10L12 3L21 10Z']);
   });
 
+  it('reads lines, whose attribute names contain digits', () => {
+    const tree = parseCanonicalSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="4" x2="20" y2="20" stroke="currentColor"/></svg>\n');
+    expect(tree.children[0]!.attrs).toEqual([['x1', '4'], ['y1', '4'], ['x2', '20'], ['y2', '20'], ['stroke', 'currentColor']]);
+    expect(() => parseCanonicalSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line z9="1"/></svg>')).toThrow('framework.svg-invalid');
+  });
+
   it.each([
     ['script', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script/></svg>'],
     ['event handler', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect onclick="x"/></svg>'],

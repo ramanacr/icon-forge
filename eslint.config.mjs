@@ -16,7 +16,7 @@ export default [
           { sourceTag: 'layer:commands', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry', 'layer:rules', 'layer:commands'] },
           { sourceTag: 'layer:application', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:rules', 'layer:compiler-core', 'layer:application'] },
           { sourceTag: 'layer:export-svg', onlyDependOnLibsWithTags: ['layer:model', 'layer:export-svg'] },
-          { sourceTag: 'layer:compiler-core', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry', 'layer:export-svg', 'layer:import-svg', 'layer:export-raster', 'layer:export-ico', 'layer:export-font', 'layer:compiler-core'] },
+          { sourceTag: 'layer:compiler-core', onlyDependOnLibsWithTags: ['layer:model', 'layer:geometry', 'layer:export-svg', 'layer:import-svg', 'layer:export-raster', 'layer:export-ico', 'layer:export-font', 'layer:export-framework', 'layer:compiler-core'] },
           { sourceTag: 'layer:editor-core', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:application', 'layer:editor-core'] },
           { sourceTag: 'layer:cli', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:application', 'layer:rules', 'layer:compiler-core', 'layer:import-svg', 'layer:export-raster', 'layer:outline', 'layer:persistence', 'layer:automation', 'layer:trace', 'layer:cli'] },
           { sourceTag: 'layer:automation', onlyDependOnLibsWithTags: ['layer:model', 'layer:commands', 'layer:application', 'layer:rules', 'layer:automation'] },
@@ -31,6 +31,8 @@ export default [
           { sourceTag: 'layer:export-raster', onlyDependOnLibsWithTags: ['layer:export-raster'] },
           { sourceTag: 'layer:export-ico', onlyDependOnLibsWithTags: ['layer:export-raster', 'layer:export-ico'] },
           { sourceTag: 'layer:export-font', onlyDependOnLibsWithTags: ['layer:model', 'layer:export-font'] },
+          // Framework generators read compiled SVG text only (COMPILER_EXPORTS "Framework packages"): no workspace imports.
+          { sourceTag: 'layer:export-framework', onlyDependOnLibsWithTags: ['layer:export-framework'] },
           { sourceTag: 'layer:recipes', onlyDependOnLibsWithTags: ['layer:model', 'layer:recipes'] },
           { sourceTag: 'layer:persistence', onlyDependOnLibsWithTags: ['layer:model', 'layer:application', 'layer:persistence'] },
           // ADR-030: the clean-room tracer is a leaf: pure TypeScript, no workspace or third-party imports.

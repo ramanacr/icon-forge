@@ -12,7 +12,8 @@
     "@iconforge/export-ico": "workspace:*",
     "fflate": "0.8.3",
     "@iconforge/geometry": "workspace:*",
-    "@iconforge/export-font": "workspace:*"
+    "@iconforge/export-font": "workspace:*",
+    "@iconforge/export-framework": "workspace:*"
   },
   "exports": {
     ".": "./src/index.ts",

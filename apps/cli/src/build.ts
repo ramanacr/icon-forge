@@ -1,4 +1,6 @@
-import { compileProfile, profileTarget, RASTER_TARGETS, type ProfileBuild } from '@iconforge/compiler-core';
+import {
+  compileFrameworkPackages, compileProfile, FRAMEWORKS, profileTarget, RASTER_TARGETS, type Framework, type ProfileBuild,
+} from '@iconforge/compiler-core';
 import { compileFontProfile } from '@iconforge/compiler-core/font';
 import { createResvgRasterizer } from '@iconforge/export-raster';
 import { WasmOutlineEngine } from '@iconforge/outline';
@@ -7,7 +9,7 @@ import type { ProjectV1 } from '@iconforge/project-model';
 import { loadResvgWasm } from './resvg-wasm.js';
 import { loadFontWasm } from './font-wasm.js';
 import { sha256Hex } from './fs-util.js';
-import { classify } from './errors.js';
+import { classify, CliError } from './errors.js';
 
 /** Every compile target, with the pinned WASM modules loaded only for the targets that need them. */
 export async function buildProfile(project: ProjectV1, profileName: string): Promise<ProfileBuild> {
@@ -19,6 +21,21 @@ export async function buildProfile(project: ProjectV1, profileName: string): Pro
   const rasterizer = target && (RASTER_TARGETS as readonly string[]).includes(target)
     ? await createResvgRasterizer(await loadResvgWasm()) : undefined;
   return compileProfile(project, profileName, rasterizer);
+}
+
+/** Options for `compile --framework`: generated React/Vue/Angular/Web Component packages from an SVG profile. */
+export interface FrameworkFlags { frameworks: string; packageName?: string | undefined; version?: string | undefined; elementPrefix?: string | undefined }
+
+export function buildFrameworkFiles(project: ProjectV1, profileName: string, flags: FrameworkFlags): ProfileBuild {
+  const frameworks = flags.frameworks.split(',').map(item => item.trim()).filter(Boolean);
+  const unknown = frameworks.filter(item => !(FRAMEWORKS as readonly string[]).includes(item));
+  if (!frameworks.length || unknown.length) {
+    throw new CliError('cli.argument.invalid', 2, `--framework takes a comma-separated list of ${FRAMEWORKS.join(', ')}`);
+  }
+  if (!flags.packageName) throw new CliError('cli.argument.required', 2, 'Missing --package-name (needed with --framework)');
+  return compileFrameworkPackages(project, profileName, {
+    frameworks: frameworks as Framework[], packageName: flags.packageName, version: flags.version ?? '0.1.0', elementPrefix: flags.elementPrefix ?? 'if',
+  });
 }
 
 export function buildFiles(build: ProfileBuild): Record<string, Uint8Array> {

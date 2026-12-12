@@ -6,7 +6,7 @@ import { QUERY_TYPES } from '@iconforge/application/queries';
 import { encodeProjectArchive, openProjectArchive } from '@iconforge/persistence';
 import type { ProjectV1 } from '@iconforge/project-model';
 import { parseArgs, type CommandSpec, type ParsedArgs } from './args.js';
-import { buildFiles, buildProfile } from './build.js';
+import { buildFiles, buildFrameworkFiles, buildProfile } from './build.js';
 import { CliError, type ExitCode } from './errors.js';
 import { exists, sha256Hex, writeDirectoryAtomic, writeFileAtomic } from './fs-util.js';
 import { createHost } from './host.js';
@@ -83,13 +83,22 @@ const validate: Handler = async args => {
     text: diagnostics.length ? `${diagnosticText(file.project, diagnostics)}\n${counts.error} errors, ${counts.warning} warnings, ${counts.info} info` : 'no diagnostics' };
 };
 
+const frameworkFlags = { framework: 'string', 'package-name': 'string', 'package-version': 'string', 'element-prefix': 'string' } as const;
+
 const compile: Handler = async args => {
   const profile = flag(args, 'profile');
   const out = flag(args, 'out');
   if (!profile) throw new CliError('cli.argument.required', 2, 'Missing --profile');
   if (!out) throw new CliError('cli.argument.required', 2, 'Missing --out');
+  const framework = flag(args, 'framework');
+  const packageFlags = { packageName: flag(args, 'package-name'), version: flag(args, 'package-version'), elementPrefix: flag(args, 'element-prefix') };
+  if (framework === undefined && Object.values(packageFlags).some(value => value !== undefined)) {
+    throw new CliError('cli.argument.invalid', 2, '--package-name, --package-version and --element-prefix need --framework');
+  }
   const file = await new ProjectFile(args.positionals[0]!).load();
-  const files = buildFiles(await buildProfile(file.project, profile));
+  const files = buildFiles(framework === undefined
+    ? await buildProfile(file.project, profile)
+    : buildFrameworkFiles(file.project, profile, { frameworks: framework, ...packageFlags }));
   const dir = resolve(out);
   if (args.flags.check === true) {
     for (const [path, bytes] of Object.entries(files)) {
@@ -349,8 +358,8 @@ const common = { json: 'boolean' } as const;
 
 export const COMMANDS: Record<string, CommandEntry> = {
   validate: { spec: { positionals: ['project'], flags: { ...common, format: 'string', 'fail-on': 'string' } }, handler: validate },
-  compile: { spec: { positionals: ['project'], flags: { ...common, profile: 'string', out: 'string', check: 'boolean' } }, handler: compile },
-  export: { spec: { positionals: ['project'], flags: { ...common, profile: 'string', out: 'string', check: 'boolean' } }, handler: compile },
+  compile: { spec: { positionals: ['project'], flags: { ...common, profile: 'string', out: 'string', check: 'boolean', ...frameworkFlags } }, handler: compile },
+  export: { spec: { positionals: ['project'], flags: { ...common, profile: 'string', out: 'string', check: 'boolean', ...frameworkFlags } }, handler: compile },
   exec: { spec: { positionals: ['project'], flags: { ...common, command: 'string', 'dry-run': 'boolean', confirm: 'string' } }, handler: exec },
   query: { spec: { positionals: ['project', 'type'], flags: { ...common, params: 'string' } }, handler: query },
   inspect: { spec: { positionals: ['project'], flags: { ...common } }, handler: inspect },
@@ -379,6 +388,8 @@ Usage: iconforge <command> [options]
 
   validate <project> [--format text|json|sarif] [--fail-on info|warning|error]
   compile  <project> --profile <name> --out <dir> [--check]      (alias: export)
+           [--framework react,vue,angular,web-component --package-name <npm name> [--package-version 0.1.0] [--element-prefix if]]
+           (framework packages are generated from an SVG profile; nothing is published)
   exec     <project> --command <file.json> [--dry-run | --confirm <dryRunCommandId>]
   query    <project> <type> [--params <json>]
   inspect  <project>

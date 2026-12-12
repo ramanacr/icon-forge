@@ -272,6 +272,9 @@ importers:
       '@iconforge/export-font':
         specifier: workspace:*
         version: link:../export-font
+      '@iconforge/export-framework':
+        specifier: workspace:*
+        version: link:../export-framework
       '@iconforge/export-ico':
         specifier: workspace:*
         version: link:../export-ico
@@ -330,6 +333,8 @@ importers:
       fontkit:
         specifier: 2.0.4
         version: 2.0.4
+
+  packages/export-framework: {}
 
   packages/export-ico:
     dependencies:

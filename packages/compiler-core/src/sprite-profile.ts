@@ -60,7 +60,6 @@ export function compileSpriteProfile(input: ProjectV1, profileName: string): Svg
     compilerVersion: SVG_COMPILER_VERSION,
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: descriptors,
-
     ...controlLabels(project),
   };
   return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };

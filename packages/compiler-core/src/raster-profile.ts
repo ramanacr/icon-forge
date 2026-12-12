@@ -85,7 +85,6 @@ function finish(project: ProjectV1, profile: ExportProfileV1, artifacts: Record<
     compilerVersion: rasterCompilerVersion(rasterizer),
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: describeArtifacts(artifacts),
-
     ...controlLabels(project),
   };
   return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };

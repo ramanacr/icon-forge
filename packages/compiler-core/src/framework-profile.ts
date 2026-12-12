@@ -53,7 +53,6 @@ export function compileFrameworkPackages(input: ProjectV1, svgProfileName: strin
     compilerVersion: `${SVG_COMPILER_VERSION}+framework-${FRAMEWORK_GENERATOR_VERSION}`,
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(optionsHashed))) },
     artifacts: describeArtifacts(artifacts),
-
     ...controlLabels(project),
   };
   return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };

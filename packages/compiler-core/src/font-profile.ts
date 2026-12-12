@@ -223,7 +223,6 @@ export async function compileFontProfile(input: ProjectV1, profileName: string, 
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: describeArtifacts(artifacts),
     glyphs: entries.map(({ name, glyph, codepoint, ligature }) => ({ name, glyph, codepoint, ...(ligature ? { ligature } : {}) })),
-
     ...controlLabels(project),
   };
   const assignedCodepoints: Record<string, number> = {};

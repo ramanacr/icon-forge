@@ -185,6 +185,14 @@ iconforge release build <project> --out <dir> [--since <previous bundle>] [--ver
 
 Builds a release bundle ([ADR-034](adr/ADR-034-release-bundles.md)): a new folder with one subfolder per export profile (all but `project` profiles by default), `release.json` and `CHANGELOG.md`. With `--since`, the previous bundle's `release.json` is compared by icon id: removals, renames that drop the old name and dropped aliases need a major version, additions and aliased renames a minor one, other changes a patch (one level lower before 1.0.0). Without `--version` the smallest such version is used; a given version that is not newer or too small is refused. `plan` only reports. Nothing is published, tagged or uploaded.
 
+### policy
+
+```text
+iconforge policy check <project> [--policy iconforge-policy.json] [--format text|json|sarif] [--fail-on info|warning|error]
+```
+
+Checks the project against an organization policy file and reports; changes nothing. See [POLICY.md](POLICY.md). An invalid or missing policy file exits 2.
+
 ### mcp
 
 ```text
@@ -213,7 +221,11 @@ iconforge make-consistent set.iconproj --confirm 01a23297-e839-7ef3-a1a9-deb649d
 iconforge validate set.iconproj --fail-on warning || exit 1
 iconforge compile  set.iconproj --profile web-svg --out dist/icons --check
 iconforge review status set.iconproj --require-approval
+
+iconforge policy check set.iconproj --policy iconforge-policy.json --format sarif > policy.sarif
 ```
+
+A full GitHub Actions job that uploads the policy result to code scanning is in `examples/ci/icon-policy.yml`.
 
 ## MCP server
 

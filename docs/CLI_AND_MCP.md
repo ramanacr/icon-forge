@@ -24,9 +24,9 @@ The examples below use `iconforge` for `node apps/cli/dist/iconforge.mjs`. The r
 | Code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | Diagnostics at or above `--fail-on`, or a `compile --check` mismatch |
+| 1 | Diagnostics at or above `--fail-on`, a `compile --check` mismatch, or a `sync` conflict (`sync.conflict`, `sync.local-changes`, `sync.not-found`) |
 | 2 | Invalid input (bad arguments, missing or unreadable file, rejected command, path outside sandbox, output exists, ...) |
-| 3 | Internal error |
+| 3 | Internal error, or a sync server that cannot be reached or fails (`sync.unreachable`, `sync.server-error`) |
 
 ## Commands
 
@@ -192,6 +192,23 @@ iconforge policy check <project> [--policy iconforge-policy.json] [--format text
 ```
 
 Checks the project against an organization policy file and reports; changes nothing. See [POLICY.md](POLICY.md). An invalid or missing policy file exits 2.
+
+### sync
+
+```text
+iconforge sync push <project> [--server <url>]
+iconforge sync pull <project> [--server <url> --id <project id>] [--out <other file>]
+iconforge sync status <project>
+iconforge sync share|shares <project>
+iconforge sync unshare <project> --share <id>
+```
+
+Pushes and pulls a project to a self-run sync server ([SYNC_SERVER.md](SYNC_SERVER.md), [ADR-035](adr/ADR-035-sync-server.md)). The token comes from `ICONFORGE_SYNC_TOKEN`, or the variable named by `--token-env`, and is never written to disk. The server must be `https://`, except `localhost`; redirects are not followed.
+
+- The first `push` (with `--server`) uploads the project and writes `<project>.sync.json` with the server, project id and the SHA-256 and revision last synced. Later pushes send that SHA-256 as `If-Match`, so if someone pushed in between, nothing is written and the command exits 1 with `sync.conflict`.
+- `pull` downloads the newest revision, checks that it opens and is the same project, and replaces the file atomically. With unpushed local changes it exits 1 with `sync.local-changes` and changes nothing. `pull <new file> --server <url> --id <id>` downloads a project that is not on this computer yet and links it. `--out <other file>` saves the server copy elsewhere without touching the project or its link, to compare after a conflict.
+- `status` reports `up-to-date`, `local-changes`, `server-changes`, `diverged` or `deleted-on-server`.
+- `share` prints a read-only download link that always serves the newest revision; it is shown once. `shares` lists links by id and `unshare --share <id>` revokes one.
 
 ### mcp
 

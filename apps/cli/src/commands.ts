@@ -17,6 +17,7 @@ import { exists, sha256Hex, writeDirectoryAtomic, writeFileAtomic } from './fs-u
 import { createHost } from './host.js';
 import { handleProposals, loadPlugin, runLoadedPlugin } from './plugin.js';
 import { ProjectFile } from './project-file.js';
+import { sync } from './sync.js';
 import { CLI_VERSION } from './version.js';
 
 export interface CommandResult { exitCode: 0 | 1; data: Record<string, unknown>; text?: string; json?: true }
@@ -609,6 +610,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
   plugin: { spec: { positionals: ['action', 'plugin'], optional: ['project'], flags: { ...common, apply: 'boolean', 'fail-on': 'string', verbose: 'boolean' } }, handler: plugin },
   release: { spec: { positionals: ['action', 'project'], flags: { ...common, since: 'string', version: 'string', out: 'string', profile: 'string', date: 'string' } }, handler: release },
   policy: { spec: { positionals: ['action', 'project'], flags: { ...common, policy: 'string', format: 'string', 'fail-on': 'string' } }, handler: policy },
+  sync: { spec: { positionals: ['action', 'project'], flags: { ...common, server: 'string', 'token-env': 'string', id: 'string', out: 'string', share: 'string' } }, handler: sync },
 };
 
 const TRACE_USAGE = `  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
@@ -647,6 +649,12 @@ ${__ICONFORGE_TRACER__ ? TRACE_USAGE : ''}  make-consistent <project> [--ops str
            (a versioned folder of built icons with release.json and CHANGELOG.md; nothing is published)
   policy   check <project> [--policy iconforge-policy.json] [--format text|json|sarif] [--fail-on info|warning|error]
            (checks the project against an organization policy file; changes nothing)
+  sync     push <project> [--server <url>]           (the first push links the project to the server in <project>.sync.json)
+  sync     pull <project> [--server <url> --id <project id>] [--out <other file>]
+  sync     status <project>
+  sync     share|shares <project>
+  sync     unshare <project> --share <id>
+           (self-run sync server, see docs/SYNC_SERVER.md; the token is read from ICONFORGE_SYNC_TOKEN, or --token-env <name>)
   mcp      <project> [--read-only] [--root <dir>]
 
 Global: --json machine-readable output, --help, --version.

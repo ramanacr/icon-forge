@@ -553,3 +553,10 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Code.** `packages/automation/src/policy.ts` (`parsePolicy`, `checkPolicy`); CLI handler in `apps/cli/src/commands.ts`.
 - **Tests.** 18 unit tests (parsing refusals, rule floors on set and icon, a stricter project left alone, licences, traced icons, metadata, naming, limits, nested layers, SARIF) and 8 CLI tests (pass and fail, failOn precedence, SARIF schema, invalid, missing and oversized files, the sample policy).
 - **Not done.** The editor does not show policy findings; attaching a policy to a project is a product decision for later.
+
+## Self-run sync and sharing server (post-V1 "Later" list, cloud (ASP.NET Core) sync/sharing, 2026-12-12)
+
+- **What.** `apps/sync-server`: an ASP.NET Core 8 minimal-API server that stores `.iconproj` archives with strong SHA-256 ETags, required preconditions (428 without, 412 when stale), kept earlier revisions, hashed bearer tokens and revocable read-only share links with per-client rate limiting ([ADR-035](adr/ADR-035-sync-server.md), [SYNC_SERVER.md](SYNC_SERVER.md)). Framework references only, no NuGet packages. Run by whoever wants it; nothing is hosted or published.
+- **CLI.** `iconforge sync push|pull|status|share|shares|unshare` (`apps/cli/src/sync.ts`): link kept in `<project>.sync.json` without the token, https required except localhost, no redirects, pull refuses unpushed changes and writes with a compare-and-swap, `pull --out` for resolving conflicts by hand.
+- **Tests.** `apps/sync-server/tests`: 18 checks against the real server on a free local port (tokens, preconditions, a two-writer race with exactly one winner, archive checks, size cap, pruning, share links, rate limit, restart, delete), run in the new `sync-server` CI job with warnings as errors. `apps/cli/src/sync.test.ts`: 6 tests against a stand-in server (push, link, pull into a second copy, both-sides-changed refusals, share links, no redirects).
+- **Not done.** The web editor is not a sync client yet (its `connect-src 'self'` and a token prompt are a product decision); no accounts, per-project permissions or live co-editing.

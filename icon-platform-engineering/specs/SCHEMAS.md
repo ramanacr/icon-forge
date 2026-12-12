@@ -124,6 +124,7 @@ type VariantV1 = {
   name: Slug;
   dimensions: { style?: "outline" | "filled" | "duotone"; size?: number; state?: string; [custom: `x-${string}`]: string | number | undefined };
   overrides: VariantOverrideV1[];             // applied in order to the base icon's nodes
+  opticalMaster?: true;                       // 1.1: a redrawing for small or large sizes (see below)
 };
 
 type VariantOverrideV1 =
@@ -141,6 +142,9 @@ type ComponentV1 = {
   nodes: SceneNodeV1[];                       // V1: numeric parameters bind to stroke width/radius; boolean to visibility
 };
 ```
+
+**Optical-size masters (1.1).** A variant with `opticalMaster: true` is the icon redrawn for one pixel size. It sets `size` and no other dimension; the size is a whole number from 1 to 1024, at most one master per size, and never the base grid width (`viewBox[2]`), which the base drawing already covers. PNG and ICO exports draw each requested size from the nearest drawing among the base (counted at its grid width) and the masters, a tie going to the larger drawing, and write no separate raster files for masters. SVG, sprite, font and framework exports list masters like any other variant. Other variants never use masters. Files without the flag are unchanged.
+
 
 Bindings target nodes owned by the component, including nodes in nested groups. Each target field may be bound once. Numeric parameters bind to `stroke.width`, `rx` or `ry`; boolean parameters bind to `visible`. The target must support the field and already have a stroke for `stroke.width`. Instance arguments override defaults without changing stored component nodes; export rejects geometry that violates node constraints. `bindings` is optional for existing v1 documents, so opening them needs no migration. A parameter with no binding still produces `svg.instance.parameters-unbound` at export.
 

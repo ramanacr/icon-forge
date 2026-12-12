@@ -68,6 +68,23 @@ describe('raster compiler goldens (WU-20, WU-21)', () => {
     expect(decodeIco(ico.artifacts['box.ico']!).map(frame => frame.size)).toEqual([16, 32, 64]);
   });
 
+  it('draws PNG and ICO sizes from the nearest optical-size master and writes no artifacts for the master itself', () => {
+    const project = structuredClone(RASTER_GOLDEN_CASES['minimal-1-icon']!.project);
+    const icon = project.icons[0]!;
+    // A blank 16px master: any frame drawn from it is fully transparent, so the test can see which drawing was used.
+    icon.variants = [{ id: '0198e09b-a810-7000-8000-000000005f01', name: 'small', dimensions: { size: 16 }, opticalMaster: true,
+      overrides: icon.nodes.map(node => ({ op: 'hide' as const, nodeId: node.id })) }];
+    const blank = (rgba: Uint8Array): boolean => rgba.every((value, index) => index % 4 !== 3 || value === 0);
+    const png = compilePngProfile(project, 'web-png', rasterizer);
+    expect(Object.keys(png.artifacts).filter(path => path.endsWith('.png'))).toEqual(['box-16.png', 'box-32.png', 'box-64.png']);
+    expect(blank(decodePng(png.artifacts['box-16.png']!).rgba)).toBe(true);
+    expect(blank(decodePng(png.artifacts['box-32.png']!).rgba)).toBe(false);
+    const ico = compileIcoProfile(project, 'app-ico', rasterizer);
+    expect(Object.keys(ico.artifacts).filter(path => path.endsWith('.ico'))).toEqual(['box.ico']);
+    const frames = decodeIco(ico.artifacts['box.ico']!);
+    expect(frames.map(frame => [frame.size, blank(frame.rgba)])).toEqual([[16, true], [32, false], [48, false], [64, false], [256, false]]);
+  });
+
   it('fails the whole compile with diagnostics when any stage fails and returns no partial build', () => {
     const { project } = RASTER_GOLDEN_CASES['outline-24']!;
     let calls = 0;

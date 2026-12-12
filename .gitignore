@@ -29,3 +29,7 @@ iconforge.cdx.json
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 .vitest/
+
+# .NET build output (apps/sync-server)
+apps/sync-server/**/bin/
+apps/sync-server/**/obj/

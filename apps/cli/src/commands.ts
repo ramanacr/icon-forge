@@ -14,6 +14,7 @@ import { CliError, type ExitCode } from './errors.js';
 import { exists, sha256Hex, writeDirectoryAtomic, writeFileAtomic } from './fs-util.js';
 import { createHost } from './host.js';
 import { ProjectFile } from './project-file.js';
+import { sync } from './sync.js';
 import { CLI_VERSION } from './version.js';
 
 export interface CommandResult { exitCode: 0 | 1; data: Record<string, unknown>; text?: string; json?: true }
@@ -457,6 +458,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
   schemas: { spec: { positionals: [], flags: { ...common, command: 'string' } }, handler: schemas },
   review: { spec: { positionals: ['action', 'project'], flags: { ...common, author: 'string', text: 'string', icon: 'string', thread: 'string', note: 'string', 'require-approval': 'boolean' } }, handler: review },
+  sync: { spec: { positionals: ['action', 'project'], flags: { ...common, server: 'string', 'token-env': 'string', id: 'string', out: 'string', share: 'string' } }, handler: sync },
 };
 
 const TRACE_USAGE = `  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
@@ -487,6 +489,12 @@ ${__ICONFORGE_TRACER__ ? TRACE_USAGE : ''}  make-consistent <project> [--ops str
   review   resolve <project> --author <name> --thread <id>
   review   approve|request-changes <project> --author <name> [--note <text>]
            (comments and decisions live in <project>.review.json; the project itself is not changed)
+  sync     push <project> [--server <url>]           (the first push links the project to the server in <project>.sync.json)
+  sync     pull <project> [--server <url> --id <project id>] [--out <other file>]
+  sync     status <project>
+  sync     share|shares <project>
+  sync     unshare <project> --share <id>
+           (self-run sync server, see docs/SYNC_SERVER.md; the token is read from ICONFORGE_SYNC_TOKEN, or --token-env <name>)
   mcp      <project> [--read-only] [--root <dir>]
 
 Global: --json machine-readable output, --help, --version.

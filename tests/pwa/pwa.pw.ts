@@ -68,10 +68,23 @@ test('served headers match the specification and cache policy', async ({ request
 });
 
 test('B-12: no default Trusted Types policy; script URLs outside the named allowlist are refused; the editor and service worker still start', async ({ page, browserName }) => {
-  const { url } = external ? { url: external } : await serve(build);
+  const local = external ? null : await serve(build);
+  const url = external ?? local!.url;
   const violations: string[] = [];
   page.on('console', message => { if (/trusted ?type|Refused to/i.test(message.text())) violations.push(message.text()); });
-  await page.goto(url);
+  // In Firefox this first navigation now and then never commits (no response within the test timeout). Record what the
+  // browser sent and what the server received, so a failure says which side stalled.
+  const seen: string[] = [];
+  local?.server.on('request', request => seen.push(`server received ${request.method} ${request.url}`));
+  page.on('request', request => seen.push(`browser sent ${request.method()} ${request.url()}`));
+  page.on('response', response => seen.push(`browser got ${response.status()} ${response.url()}`));
+  page.on('requestfailed', request => seen.push(`browser failed ${request.url()}: ${request.failure()?.errorText}`));
+  try {
+    await page.goto(url, { waitUntil: 'commit', timeout: 20_000 });
+  } catch (error) {
+    console.log(`B-12 first navigation did not commit (${browserName}):\n${seen.join('\n') || '(no request seen on either side)'}`);
+    throw error;
+  }
   await page.waitForSelector('[data-testid="app-ready"], main, app-root');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   const startupViolations = violations.filter(text => /trusted ?type/i.test(text));

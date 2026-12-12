@@ -204,10 +204,10 @@ describe('mutations', () => {
       .toBe('tool.unavailable');
     const calls: unknown[] = [];
     const project = setup().session.project;
-    const session = new AutomationSession(project, {}, { compileFramework: async (_project, profileName, options) => {
+    const session = new AutomationSession(project, {}, { actor: 'mcp', newId, now: () => 1_700_000_000_000, compileFramework: async (_project, profileName, options) => {
       calls.push({ profileName, options });
       return { status: 'compiled', revision: 1, artifacts: [{ path: 'react/package.json', bytes: 2, sha256: 'a'.repeat(64), mediaType: 'application/json' }], files: {}, diagnostics: [] };
-    } } as AutomationHost);
+    } });
     expect(session.listTools().map(tool => tool.name)).toContain('compile_framework_packages');
     const result = await ok(session, 'compile_framework_packages', { profileName: 'web-svg', frameworks: ['react', 'vue'], packageName: '@acme/icons' });
     expect(result.status).toBe('compiled');

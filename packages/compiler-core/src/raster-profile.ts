@@ -6,7 +6,7 @@ import { decodePng } from '@iconforge/export-raster/png';
 import { decodeIco, encodeIco, ICO_SIZES } from '@iconforge/export-ico';
 import { licenceArtifacts } from './licence.js';
 import { assertSelfCheck, selfCheckIconSvg, type CompileDiagnostic } from './self-check.js';
-import { describeArtifacts, sortArtifacts, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
+import { describeArtifacts, sortArtifacts, controlLabels, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
 
 /** Port implemented by `@iconforge/export-raster` (structural, so compiler-core never loads WASM itself). */
 export interface RasterizerPort {
@@ -85,6 +85,8 @@ function finish(project: ProjectV1, profile: ExportProfileV1, artifacts: Record<
     compilerVersion: rasterCompilerVersion(rasterizer),
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: describeArtifacts(artifacts),
+
+    ...controlLabels(project),
   };
   return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };
 }

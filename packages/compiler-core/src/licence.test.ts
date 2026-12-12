@@ -11,7 +11,7 @@ const icon = (part: number, name: string, provenanceIds: string[]): ProjectV1['i
   nodes: [{ id: id(part + 50), type: 'rect', visible: true, locked: false, x: 1, y: 1, width: 8, height: 8, rx: 0, ry: 0 }],
 });
 const project: ProjectV1 = {
-  schemaVersion: '1.0', id: id(1), name: 'Mixed | set', revision: 1,
+  schemaVersion: '1.1', id: id(1), name: 'Mixed | set', revision: 1,
   designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 1, right: 1, bottom: 1, left: 1 },
     style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
     defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },

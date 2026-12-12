@@ -7,7 +7,7 @@ import {
 } from '@iconforge/export-framework';
 import { licenceArtifacts } from './licence.js';
 import { assertSelfCheck, selfCheckIconSvg, type CompileDiagnostic } from './self-check.js';
-import { SVG_COMPILER_VERSION, describeArtifacts, sortArtifacts, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
+import { SVG_COMPILER_VERSION, describeArtifacts, sortArtifacts, controlLabels, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
 
 const encoder = new TextEncoder();
 const hash = (bytes: Uint8Array): string => bytesToHex(sha256(bytes));
@@ -53,6 +53,8 @@ export function compileFrameworkPackages(input: ProjectV1, svgProfileName: strin
     compilerVersion: `${SVG_COMPILER_VERSION}+framework-${FRAMEWORK_GENERATOR_VERSION}`,
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(optionsHashed))) },
     artifacts: describeArtifacts(artifacts),
+
+    ...controlLabels(project),
   };
   return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };
 }

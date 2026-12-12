@@ -37,6 +37,10 @@ import { setThemePreference, storedThemePreference, type ThemePreference } from 
 import { loadTraceDialog } from './trace-loader.js';
 import type { IconName } from './icons.generated.js';
 
+type IconAccessibilityKind = IconV1['accessibility']['kind'];
+const isAccessibilityKind = (value: string): value is IconAccessibilityKind =>
+  value === 'decorative' || value === 'informative' || value === 'interactive';
+
 interface ToolButton { label: () => string; icon: IconName; run: () => void; off: () => boolean; keys?: string;
   pt: { nativeButton: { attrs: Record<string, string> } } | null }
 
@@ -277,12 +281,16 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
               <select id="icon-use" class="star-input star-input--sm" #iconUse [value]="accessibilityKind()" (change)="setAccessibilityKind($event)"
                 [disabled]="!canEdit() || !hasIcon()">
                 <option value="decorative">Decorative</option><option value="informative">Informative</option>
+                <option value="interactive">Interactive (only content of a button or link)</option>
               </select>
             </star-field>
             <star-field label="Accessible name">
               <input starInput size="sm" #accessibleName type="text" maxlength="120"
                 [value]="accessibilityLabel()" [disabled]="!canEdit() || !hasIcon() || accessibilityKind() === 'decorative'">
             </star-field>
+            @if (accessibilityKind() === 'interactive') {
+              <p class="hint">The icon is hidden from screen readers. Exports list this name for the button or link that holds it.</p>
+            }
             <star-button variant="secondary" fullWidth (pressed)="runIconAccessibility(iconUse.value, accessibleName.value)"
               [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply icon use</star-button>
           </div>
@@ -504,7 +512,7 @@ export class App implements OnInit, OnDestroy {
   readonly layers = signal<{ id: string; label: string; selected: boolean; visible: boolean; locked: boolean }[]>([]);
   readonly activeIconId = signal<string | null>(null);
   readonly activeIconName = signal('');
-  readonly accessibilityKind = signal<'decorative' | 'informative'>('decorative');
+  readonly accessibilityKind = signal<IconAccessibilityKind>('decorative');
   readonly accessibilityLabel = signal('');
   readonly selected = signal(false);
   readonly hasIcon = signal(false);
@@ -1165,12 +1173,13 @@ export class App implements OnInit, OnDestroy {
   runRenameIcon(name: string): void { void this.run(() => this.workspace.renameIcon(name)); }
   setAccessibilityKind(event: Event): void {
     const input = event.target;
-    if (input instanceof HTMLSelectElement && (input.value === 'decorative' || input.value === 'informative')) {
+    if (input instanceof HTMLSelectElement && isAccessibilityKind(input.value)) {
       this.accessibilityKind.set(input.value);
     }
   }
   runIconAccessibility(kind: string, label: string): void {
-    void this.run(() => this.workspace.setIconAccessibility(kind as 'decorative' | 'informative', label));
+    if (!isAccessibilityKind(kind)) return;
+    void this.run(() => this.workspace.setIconAccessibility(kind, label));
   }
   runUpdateSetStyle(style: string, width: string, roundness: string): void {
     if (!width.trim() || !roundness.trim()) { this.error.set('Enter stroke width and roundness'); return; }

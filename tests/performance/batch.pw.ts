@@ -44,7 +44,7 @@ test.afterAll(async () => {
 });
 
 test('@perf Phase 4 100-icon batch dry-run stays within the worker compute budget', async ({ page }, testInfo) => {
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(1), name: 'Batch', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(1), name: 'Batch', revision: 1,
     designSystem: defaultDesignSystem(), tokens: [], components: [], exportProfiles: [], provenance: [],
     icons: Array.from({ length: 100 }, (_, index) => ({ id: id(index + 2), name: `icon-${index}`,
       aliases: [], tags: [], viewBox: [0, 0, 24, 24] as [number, number, number, number],
@@ -99,7 +99,7 @@ test('@perf Phase 4 100-icon batch dry-run stays within the worker compute budge
 });
 
 test('@perf WU-17 validate 500 icons in a worker stays within the 2 s budget', async ({ page }, testInfo) => {
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(1), name: 'Validate', revision: 7,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(1), name: 'Validate', revision: 7,
     designSystem: defaultDesignSystem(), tokens: [], components: [], exportProfiles: [], provenance: [],
     icons: Array.from({ length: 500 }, (_, index) => ({ id: id(index + 2), name: `icon-${index}`,
       aliases: [], tags: [], viewBox: [0, 0, 24, 24] as [number, number, number, number],

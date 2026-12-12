@@ -17,7 +17,7 @@ const icon = (n: number, name: string, width: number): IconV1 => ({ id: id(n), n
 
 /** Outline project with one conforming icon and one whose stroke width violates the set (a fixable warning). */
 export const fixture = (): ProjectV1 => ({
-  schemaVersion: '1.0', id: id(1), name: 'CLI fixture', revision: 1,
+  schemaVersion: '1.1', id: id(1), name: 'CLI fixture', revision: 1,
   designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 }, style: 'outline',
     stroke: { width: 2, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2, defaultPaintToken: 'currentColor',
     naming: { pattern: 'kebab', reserved: [] }, severities: {} },

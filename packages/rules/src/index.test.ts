@@ -11,7 +11,7 @@ const stroke = { paint: { kind: 'token' as const, token: 'currentColor' }, width
 const line: SceneNodeV1 = { id: id(3), type: 'line', visible: true, locked: false,
   x1: 2, y1: 2, x2: 18, y2: 18, stroke };
 const project: ProjectV1 = {
-  schemaVersion: '1.0', id: id(1), name: 'Set', revision: 0,
+  schemaVersion: '1.1', id: id(1), name: 'Set', revision: 0,
   designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
     style: 'outline', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 },
     cornerRadius: 2, defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },

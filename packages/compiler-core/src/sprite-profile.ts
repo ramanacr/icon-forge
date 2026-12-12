@@ -4,7 +4,7 @@ import { assertProject, canonicalJson, canonicalNumber, type ProjectV1 } from '@
 import { serializeIconSvg } from '@iconforge/export-svg';
 import { assertSelfCheck, selfCheckIconSvg, selfCheckSvgDocument, type CompileDiagnostic } from './self-check.js';
 import { licenceArtifacts } from './licence.js';
-import { SVG_COMPILER_VERSION, describeArtifacts, sortArtifacts, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
+import { SVG_COMPILER_VERSION, describeArtifacts, sortArtifacts, controlLabels, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
 
 const encoder = new TextEncoder();
 const hash = (bytes: Uint8Array): string => bytesToHex(sha256(bytes));
@@ -60,6 +60,8 @@ export function compileSpriteProfile(input: ProjectV1, profileName: string): Svg
     compilerVersion: SVG_COMPILER_VERSION,
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: descriptors,
+
+    ...controlLabels(project),
   };
   return { artifacts: sortArtifacts(artifacts), manifest, manifestBytes: encoder.encode(canonicalJson(manifest)) };
 }

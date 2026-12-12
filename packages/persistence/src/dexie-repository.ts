@@ -1,6 +1,6 @@
 import { Dexie, type Table } from 'dexie';
 import { assertProject, type ProjectV1 } from '@iconforge/project-model';
-import { ProjectDispatcher, type DispatcherCheckpoint, type JournalEntry } from '@iconforge/application';
+import { ProjectDispatcher, upgradeStoredProject, type DispatcherCheckpoint, type JournalEntry } from '@iconforge/application';
 import type { IProjectRepository, SavedProject } from './contracts.js';
 import { asProjectStorageError } from './storage-error.js';
 
@@ -29,7 +29,8 @@ export class DexieProjectRepository implements IProjectRepository {
 
   async load(id: string): Promise<SavedProject | null> {
     const row = await this.database.projects.get(id);
-    return row ? structuredClone(row) : null;
+    // Rows written by an older build are upgraded on read; the next compaction stores them in the current schema.
+    return row ? upgradeStoredProject(structuredClone(row)) : null;
   }
 
   async append(id: string, expectedRevision: number, nextRevision: number, entry: JournalEntry): Promise<void> {

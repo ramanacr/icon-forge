@@ -55,7 +55,7 @@ Opacity and duotone `secondary` layers are not representable in a monochrome gly
 - Verification: parse with an independent reader; load in a headless browser page and compare each glyph raster to the SVG raster (IoU ≥ 0.98 at 48 px).
 
 ## Framework packages (post-V1)
-React/Angular/Vue/Web Component generators consume compiled SVG output, never editor internals. Accessible decorative/informative APIs, tree-shakeable exports, TypeScript declarations.
+React/Angular/Vue/Web Component generators consume compiled SVG output, never editor internals. Accessible decorative/informative APIs (interactive icons render hidden; their control names are in the manifest's `controlLabels`), tree-shakeable exports, TypeScript declarations.
 
 ## Export profiles
 Profiles are data (`ExportProfileV1`), invocable from UI, CLI and MCP.

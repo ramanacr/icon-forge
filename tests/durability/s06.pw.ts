@@ -122,6 +122,30 @@ test('S-06 IndexedDB append, reopen, stale writer and compaction', async ({ page
   expect(reopenedAfterReload).toEqual({ revision: 2, name: 'Clinical' });
 });
 
+test('S-06 a project saved by a schema 1.0 build opens upgraded to 1.1', async ({ page }) => {
+  await page.goto(baseUrl);
+  const result = await page.evaluate(async () => {
+    const { ProjectDispatcher } = await import(new URL('/application.js', location.origin).href);
+    const { DexieProjectRepository } = await import(new URL('/persistence.js', location.origin).href);
+    const id = '0198e09b-a810-7000-8000-000000000011';
+    const base = { commandVersion: '1.0', projectId: id, issuedAt: '2026-10-02T00:00:00Z', actor: { kind: 'user' } };
+    const dispatcher = new ProjectDispatcher();
+    dispatcher.dispatch({ ...base, commandId: '0198e09b-a810-7000-8000-000000000012', type: 'project.create', payload: { id, name: 'Legacy' } });
+    const repository = new DexieProjectRepository('iconforge-s06-legacy');
+    // Store the row exactly as a 1.0 build left it: a 1.0 snapshot after compaction, no journal.
+    const legacy = { ...dispatcher.project, schemaVersion: '1.0' };
+    await (repository as unknown as { database: { projects: { put(row: unknown): Promise<unknown> } } })
+      .database.projects.put({ id, revision: 1, snapshot: legacy, journal: [] });
+    const loaded = await repository.load(id);
+    const reopened = ProjectDispatcher.replay(loaded.snapshot, loaded.journal);
+    reopened.dispatch({ ...base, commandId: '0198e09b-a810-7000-8000-000000000013', type: 'project.rename',
+      payload: { name: 'Upgraded' }, expectedRevision: 1 });
+    repository.close();
+    return { version: loaded.snapshot.schemaVersion, name: reopened.project?.name, projectVersion: reopened.project?.schemaVersion };
+  });
+  expect(result).toEqual({ version: '1.1', name: 'Upgraded', projectVersion: '1.1' });
+});
+
 test('S-06 SVG original and import journal commit atomically', async ({ page }) => {
   await page.goto(baseUrl);
   const result = await page.evaluate(async () => {

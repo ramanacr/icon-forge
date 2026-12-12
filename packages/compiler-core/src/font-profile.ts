@@ -5,7 +5,7 @@ import { assignPuaCodepoints, WOFF2_WASM_SHA256, buildOtfFont, buildTtfFont, enc
   type OtfFontInput } from '@iconforge/export-font';
 import { licenceArtifacts } from './licence.js';
 import { CompileSelfCheckError, type CompileDiagnostic } from './self-check.js';
-import { describeArtifacts, sortArtifacts, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
+import { describeArtifacts, sortArtifacts, controlLabels, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
 import { normalizeWinding, outlineIconForFont, type FontOutlineDiagnostic, type OutlinePort } from './font-outline.js';
 
 /**
@@ -223,6 +223,8 @@ export async function compileFontProfile(input: ProjectV1, profileName: string, 
     profile: { name: profile.name, optionsSha256: hash(encoder.encode(canonicalJson(profile.options))) },
     artifacts: describeArtifacts(artifacts),
     glyphs: entries.map(({ name, glyph, codepoint, ligature }) => ({ name, glyph, codepoint, ...(ligature ? { ligature } : {}) })),
+
+    ...controlLabels(project),
   };
   const assignedCodepoints: Record<string, number> = {};
   for (const target of targets) {

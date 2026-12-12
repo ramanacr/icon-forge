@@ -1,4 +1,4 @@
-/** Persisted v1 document types. SCHEMAS.md is the normative contract. */
+/** Persisted v1 document types (schema 1.1). SCHEMAS.md is the normative contract. */
 export type UUID = string;
 export type Slug = string;
 export type Coord = number;
@@ -9,7 +9,7 @@ export type Severity = 'off' | 'info' | 'warning' | 'error';
 export type MatrixV1 = [number, number, number, number, Coord, Coord];
 
 export interface ProjectV1 {
-  schemaVersion: '1.0';
+  schemaVersion: '1.1';
   id: UUID;
   name: string;
   revision: number;
@@ -48,12 +48,21 @@ export interface IconV1 {
   viewBox: [Coord, Coord, Coord, Coord];
   nodes: SceneNodeV1[];
   variants: VariantV1[];
-  accessibility: { kind: 'decorative' | 'informative'; label?: string };
+  accessibility: IconAccessibilityV1;
   font?: { codepoint?: number; glyphName?: string; ligature?: string; advance?: number; lsb?: number };
   recipeRef?: UUID;
   provenanceIds: UUID[];
   ruleOverrides?: Partial<Record<RuleCode, Severity>>;
 }
+
+/**
+ * How an icon is announced. `decorative` is hidden from assistive technology; `informative` is a standalone image named by
+ * `label` (the icon name when absent). `interactive` (schema 1.1) sits inside a control that owns the accessible name: the
+ * graphic is hidden and `label` is the name the host control should carry, so it is required.
+ */
+export type IconAccessibilityV1 =
+  | { kind: 'decorative' | 'informative'; label?: string }
+  | { kind: 'interactive'; label: string };
 
 export interface NodeBaseV1 {
   id: UUID;

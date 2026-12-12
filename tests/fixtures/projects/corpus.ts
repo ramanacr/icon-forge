@@ -11,7 +11,7 @@ export interface ProjectFixtureExpectation {
   migratedFrom?: string | null;
   canonicalSha256?: string;
   reason?: 'future-major' | 'unsupported-version';
-  /** Use the synthetic 0.9 → 1.0 migration registry. */
+  /** Add the synthetic 0.9 → 1.0 step (the built-in 1.0 → 1.1 step always applies). */
   migrations?: boolean;
 }
 
@@ -25,17 +25,24 @@ export const SYNTHETIC_MIGRATIONS: MigrationStep[] = [{ from: '0.9', to: '1.0', 
   return { ...rest, schemaVersion: '1.0', name: title, designSystem: { ...rest.designSystem, cornerRadius: radius } };
 } }];
 
-const REPRESENTATIVE = 'a23bd50674ec66971ffebd009e0f946a05f5ffb13dc958fb52d8f16b2ab174c7';
+const REPRESENTATIVE = 'b81e51ff45a1a29c1c32599bbd0aaa865b86da859ad0e8d84f512edf454fb925';
 
 export const PROJECT_FIXTURES: Record<string, ProjectFixtureExpectation> = {
-  'empty-v1': { outcome: 'read-write', migratedFrom: null,
-    canonicalSha256: '4eb419efa85c64ecabde347d8407867ce94a2a68695bd81bd2450231e2f07d83' },
-  'representative-v1': { outcome: 'read-write', migratedFrom: null, canonicalSha256: REPRESENTATIVE },
-  // Migrating the 0.9 copy reproduces the representative v1 document byte-for-byte.
+  // The `-v1` files are schema 1.0 documents (historical fixtures): they open through the built-in 1.0 → 1.1 step.
+  'empty-v1': { outcome: 'read-write', migratedFrom: '1.0',
+    canonicalSha256: '4c8ef084b6e5d18be2725170cb53669609cdd36fd98653e7e15707dc4a502e21' },
+  'representative-v1': { outcome: 'read-write', migratedFrom: '1.0', canonicalSha256: REPRESENTATIVE },
+  // The same document saved as 1.1 opens unchanged, byte-for-byte equal to the upgraded 1.0 copy.
+  'representative-1.1': { outcome: 'read-write', migratedFrom: null, canonicalSha256: REPRESENTATIVE },
+  'interactive-1.1': { outcome: 'read-write', migratedFrom: null,
+    canonicalSha256: '5b4df2089984118d8af323429f0c59bd56252e3434465d55e7d8aceffd0b6298' },
+  'interactive-blank-label': { outcome: 'rejected', code: 'project.invalid' },
+  'later-minor-1.2': { outcome: 'read-only', reason: 'unsupported-version' },
+  // Migrating the 0.9 copy (0.9 → 1.0 → 1.1) reproduces the representative document byte-for-byte.
   'previous-minor-0.9': { outcome: 'read-write', migratedFrom: '0.9', migrations: true, canonicalSha256: REPRESENTATIVE },
   'previous-minor-0.9-without-step': { outcome: 'rejected', code: 'migration.unavailable' },
-  'unknown-extension-preserved': { outcome: 'read-write', migratedFrom: null,
-    canonicalSha256: '7944160b1c1899e25204e283c6a28151172aef5cf832cec56474aa6d4552ce0e' },
+  'unknown-extension-preserved': { outcome: 'read-write', migratedFrom: '1.0',
+    canonicalSha256: '442efddeaef665a782e91f81e7afca64662cc2afe2cf369451e923ba3d2339ac' },
   'unknown-field-rejected': { outcome: 'rejected', code: 'project.unknown-field' },
   'duplicate-ids': { outcome: 'rejected', code: 'project.duplicate-or-invalid-id' },
   'missing-reference': { outcome: 'rejected', code: 'project.missing-reference' },

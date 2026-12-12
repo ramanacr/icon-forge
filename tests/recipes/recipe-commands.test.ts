@@ -15,7 +15,7 @@ const recipe = (radius: number) => ({ version: 1, canvas: { width: 24, height: 2
   paint: { stroke: 'currentColor', strokeWidth: 1.75 } });
 
 function emptyProject(): ProjectV1 {
-  return assertProject({ schemaVersion: '1.0', id: pid, name: 'p', revision: 1, designSystem: defaultDesignSystem(24), tokens: [], components: [],
+  return assertProject({ schemaVersion: '1.1', id: pid, name: 'p', revision: 1, designSystem: defaultDesignSystem(24), tokens: [], components: [],
     icons: [], exportProfiles: [], provenance: [] });
 }
 function iconFrom(source: object, id = nextId(), recipeRef = nextId()): IconV1 {

@@ -1,7 +1,7 @@
 {
   "minimal-1-icon": {
     "web-png": {
-      "manifestSha256": "d5a23796ff576b5d1701e34b01039578b470f864d49fb2a2cf216a720e369e75",
+      "manifestSha256": "5a0d97d36b1f1cdfefc451f128c2b0b88aa06b8f8426e0a125545a6c5b544e76",
       "artifacts": {
         "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
         "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",
@@ -11,7 +11,7 @@
       }
     },
     "app-ico": {
-      "manifestSha256": "8a40a3c079a627fed083921a92d11f412b680270e25ed4752988c8e834735ff2",
+      "manifestSha256": "6ba1dc3d08f7afaba6f5adf73a1470fd5699f86bd95592cc0252d9bf5af378d0",
       "artifacts": {
         "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
         "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",
@@ -21,7 +21,7 @@
   },
   "outline-24": {
     "web-png": {
-      "manifestSha256": "47b0d4902b6964edd650058fa21f9dad446141db93aa02838814b7a56b4af13a",
+      "manifestSha256": "20b5731a8872af97c0824004c3770a05a73fdbf44650823aa19bbe055f261293",
       "artifacts": {
         "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
         "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
@@ -100,7 +100,7 @@
       }
     },
     "dark-png": {
-      "manifestSha256": "53e043160b5f5fcf8cc4e93388b9d082c5e2737a0501bea87def80f6d44033e5",
+      "manifestSha256": "948ecb94f81fb0bd4764cf021e52f813b1cbae2eafaedc4c9a80d992d0692a79",
       "artifacts": {
         "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
         "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
@@ -131,7 +131,7 @@
       }
     },
     "app-ico": {
-      "manifestSha256": "5642ddb5a372ec6bf836b4eda8b01604be600bbb6a4addde3eb2169fcfe6c68d",
+      "manifestSha256": "8073fdd84a41d3e4a18cb7a615c8d48f46d59631ed9335266f7cb0c1f99bd405",
       "artifacts": {
         "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
         "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
@@ -164,7 +164,7 @@
   },
   "filled": {
     "web-png": {
-      "manifestSha256": "7c0f386d23d1653f6920a2896f390f68d4eae5133816ff92d864c3a7199f7858",
+      "manifestSha256": "6c944798f86d8ad5ed98b6bcdf75f5c187ca8ddea147c56636ff18a814777db7",
       "artifacts": {
         "ATTRIBUTIONS.md": "4b68b7eebb363d9cc32fe94d5ad163f98dfc63d467ab07aeadd18bd88c0d6142",
         "LICENSES.txt": "8c84672da1da010f3339b290852b555c5317b392d1e5d1acd6642eef5068cfdb",
@@ -180,7 +180,7 @@
       }
     },
     "app-ico": {
-      "manifestSha256": "93bd40bea468ee96a8359e83f4f921ee53ce38ac9f4651b8c7ef787b59d1a591",
+      "manifestSha256": "50555227a7451a399f0392ffa411e117888819416fce9f2cbae3d6557cc890cb",
       "artifacts": {
         "ATTRIBUTIONS.md": "4b68b7eebb363d9cc32fe94d5ad163f98dfc63d467ab07aeadd18bd88c0d6142",
         "LICENSES.txt": "8c84672da1da010f3339b290852b555c5317b392d1e5d1acd6642eef5068cfdb",
@@ -192,7 +192,7 @@
   },
   "duotone": {
     "web-png": {
-      "manifestSha256": "8d3ff14f1e0c3e7ecbe1bfb959a51de4baed08e3ca2d12609c7d8b76076cc2ef",
+      "manifestSha256": "a74844e164abe05b81327fc935190caf48ad7552dbd25a06a644c78cc9f68fc9",
       "artifacts": {
         "ATTRIBUTIONS.md": "a8cccd00ad7bc4842a5c534c763719da7cd0cd7fcbf3e43dd31bc16e4fcc9210",
         "LICENSES.txt": "c6279af14522638f69cbac134d3d33fb15a9d495d5bdaffad84a6ebbb3257421",
@@ -201,7 +201,7 @@
       }
     },
     "app-ico": {
-      "manifestSha256": "4d492f20824f334379822bea31b6afb07e91b92b1fc656547cf6507521a02fb7",
+      "manifestSha256": "861d13d969099dea6f9fa4bd8d5188bc510477d7c9bab5f040a789ac9f6dd8bb",
       "artifacts": {
         "ATTRIBUTIONS.md": "a8cccd00ad7bc4842a5c534c763719da7cd0cd7fcbf3e43dd31bc16e4fcc9210",
         "LICENSES.txt": "c6279af14522638f69cbac134d3d33fb15a9d495d5bdaffad84a6ebbb3257421",
@@ -211,7 +211,7 @@
   },
   "tokenized-colors": {
     "light-png": {
-      "manifestSha256": "23e9731ec9ef86be36b2cda1e390ad449c63a7b552b5f21dba34ee7c9417538b",
+      "manifestSha256": "db0a78f1ba7056c1dc4d1f4882b53bc76a8cd772901107707f56a77081e8eeef",
       "artifacts": {
         "ATTRIBUTIONS.md": "2558426e0b0249f03f94b67a1b9d6f5e8c8a1ae8c2579a7dce6ea02a78974265",
         "LICENSES.txt": "c2a66f802fe2608e2a260b21c27bf9988c786c782ed93b9ec26370c00cec0ff2",
@@ -220,7 +220,7 @@
       }
     },
     "dark-png": {
-      "manifestSha256": "0562f697398deee01536fcbfdcbcaaae00e185fc30cca35b7dbed6fd6f3866b5",
+      "manifestSha256": "cbad4443431907b16acd772741543fb4f051e87579cb8876051080c84773bb4d",
       "artifacts": {
         "ATTRIBUTIONS.md": "2558426e0b0249f03f94b67a1b9d6f5e8c8a1ae8c2579a7dce6ea02a78974265",
         "LICENSES.txt": "c2a66f802fe2608e2a260b21c27bf9988c786c782ed93b9ec26370c00cec0ff2",
@@ -229,7 +229,7 @@
       }
     },
     "app-ico": {
-      "manifestSha256": "69607bbf3a7d7994e6c1c707873fbcb113f083a25813a18ec99a62af66d920de",
+      "manifestSha256": "cc93cf3370bd3aa7902a74f7618260eb4b741a77931c8a284ec5ca219a68c12a",
       "artifacts": {
         "ATTRIBUTIONS.md": "2558426e0b0249f03f94b67a1b9d6f5e8c8a1ae8c2579a7dce6ea02a78974265",
         "LICENSES.txt": "c2a66f802fe2608e2a260b21c27bf9988c786c782ed93b9ec26370c00cec0ff2",
@@ -239,7 +239,7 @@
   },
   "unicode-names-ordering": {
     "web-png": {
-      "manifestSha256": "57f8b56512343091331653845d72627db14df3410a3163d21b57c994c2718ffc",
+      "manifestSha256": "de93451cb91d41ed70ee4a3e3786a2374caae7293ff421ea38eaa810a112d478",
       "artifacts": {
         "ATTRIBUTIONS.md": "9e0ddc26bf14eb98cf2f95edf93c974b6d9fcac97cf8d9aed637b957882d5cf5",
         "LICENSES.txt": "68a956fa4387654b8c13ce34f3cfe0e84b3f4b8d4e2dc6510afb0ecefdb24cc5",
@@ -260,7 +260,7 @@
       }
     },
     "app-ico": {
-      "manifestSha256": "60d6f8bed4777a440431e410f62fa6e8db3e34184e2b3d9c5e78478afe0adab5",
+      "manifestSha256": "45475496011a2442a956877000506e62c68755fbcab786d39426217e42c6c1ef",
       "artifacts": {
         "ATTRIBUTIONS.md": "9e0ddc26bf14eb98cf2f95edf93c974b6d9fcac97cf8d9aed637b957882d5cf5",
         "LICENSES.txt": "68a956fa4387654b8c13ce34f3cfe0e84b3f4b8d4e2dc6510afb0ecefdb24cc5",
@@ -276,7 +276,7 @@
   },
   "non-square-variants": {
     "web-png": {
-      "manifestSha256": "9884958fe9a4ffcf45cb2ef1b56d1b0774095884855e69305a6c01b1a1515814",
+      "manifestSha256": "3a9ff8507ebda78d0043c619b1c28750909f141a93dd74f31b2c4fcd95c55f85",
       "artifacts": {
         "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
         "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",
@@ -287,7 +287,7 @@
       }
     },
     "app-ico": {
-      "manifestSha256": "d1d4cf79677dfdcffd23e18a7928b82de4c306d4299930b776a3ac0369558283",
+      "manifestSha256": "bb6e485b863c6b335222da4864bde86e92d23c79c541de602b49c055ff7275ec",
       "artifacts": {
         "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
         "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",

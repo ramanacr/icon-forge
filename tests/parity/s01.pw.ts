@@ -93,7 +93,7 @@ test('S-01 static component and selected variant SVG match Node and Chromium', a
     x: 2, y: 2, width: 20, height: 20, rx: 0, ry: 0, fill: { kind: 'color', value: '#334455' } };
   const instance: SceneNodeV1 = { id: id(5), type: 'instance', visible: true, locked: false,
     componentId: id(3), arguments: {} };
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(1), name: 'Variant corpus', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(1), name: 'Variant corpus', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -119,7 +119,7 @@ test('S-01 static component and selected variant SVG match Node and Chromium', a
 test('S-01 parameterized component SVG matches Node and Chromium', async ({ page }) => {
   const compiler = await import(pathToFileURL(join(outputDir, 'compiler.js')).href);
   const id = (number: number): string => `0198e09b-a810-7000-8000-${number.toString(16).padStart(12, '0')}`;
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(31), name: 'Bound component', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(31), name: 'Bound component', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -191,7 +191,7 @@ test('Phase 1 SVG profile artifacts and manifest match Node and Chromium', async
 test('Phase 1 bounds and grid queries match Node and Chromium', async ({ page }) => {
   const geometry = await import(pathToFileURL(join(outputDir, 'geometry.js')).href);
   const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(101), name: 'Geometry parity', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(101), name: 'Geometry parity', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'filled', stroke: { width: 1, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 0,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -271,7 +271,7 @@ test('Phase 1 transform gesture commits and replays identically in Node and Chro
 
 test('Phase 1 programmatic SVG renderer matches exported scene pixels', async ({ page }) => {
   const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(91), name: 'Renderer fixture', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(91), name: 'Renderer fixture', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'custom', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -400,7 +400,7 @@ test('S-01 deterministic corpus has pinned JSON and SVG hashes', async ({ page }
   const rect = (number: number): Extract<SceneNodeV1, { type: 'rect' }> => ({ id: id(number), type: 'rect', visible: true, locked: false,
     x: 2, y: 2, width: 20, height: 20, rx: 1, ry: 1, fill: { kind: 'token', token: 'currentColor' } });
   const makeProject = (name: string, nodes: SceneNodeV1[]): ProjectV1 => ({
-    schemaVersion: '1.0', id: id(1), name: 'Corpus', revision: 1,
+    schemaVersion: '1.1', id: id(1), name: 'Corpus', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },

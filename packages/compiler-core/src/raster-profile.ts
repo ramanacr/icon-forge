@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { assertProject, canonicalJson, canonicalNumber, quantize, type ExportProfileV1, type IconV1, type ProjectV1 } from '@iconforge/project-model';
+import { assertProject, canonicalJson, canonicalNumber, opticalMasterFor, quantize, type ExportProfileV1, type IconV1, type ProjectV1 } from '@iconforge/project-model';
 import { serializeIconSvg, type SvgSerializeOptions } from '@iconforge/export-svg';
 import { decodePng } from '@iconforge/export-raster/png';
 import { decodeIco, encodeIco, ICO_SIZES } from '@iconforge/export-ico';
@@ -71,9 +71,30 @@ function targets(project: ProjectV1, suffix: (name: string) => string): RasterTa
   };
   for (const icon of [...project.icons].sort(byName)) {
     add(icon, icon.name);
-    for (const variant of [...icon.variants].sort(byName)) add(icon, `${icon.name}-${variant.name}`, variant.id);
+    // Optical-size masters are drawn inside the base icon's images (see `sourceFor`), not exported on their own.
+    for (const variant of [...icon.variants].sort(byName)) if (!variant.opticalMaster) add(icon, `${icon.name}-${variant.name}`, variant.id);
   }
   return list;
+}
+
+/**
+ * The self-checked raster source for one target at one pixel size: a variant target always draws its variant; the base draws
+ * its nearest optical-size master (`opticalMasterFor`). Sources are cached per drawing.
+ */
+function sourceFor(project: ProjectV1, target: RasterTarget, size: number, theme: 'light' | 'dark', padding: number, square: boolean,
+  cache: Map<string, string>, diagnostics: CompileDiagnostic[]): string {
+  const variantId = target.variantId ?? opticalMasterFor(target.icon, size);
+  const key = `${target.label}\u0000${variantId ?? ''}`;
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const options: SvgSerializeOptions = { precision: 3, sizeAttrs: false, paintMode: 'resolved', metadata: false, theme,
+    ...(variantId ? { variantId } : {}) };
+  const svg = serializeIconSvg(project, target.icon, options);
+  const master = variantId && !target.variantId ? target.icon.variants.find(variant => variant.id === variantId)!.name : null;
+  diagnostics.push(...selfCheckIconSvg(project, target.icon, options, svg, master ? `${target.label}@${master}.svg` : `${target.label}.svg`));
+  const source = rasterSource(svg, target.icon.viewBox, padding, square, theme);
+  cache.set(key, source);
+  return source;
 }
 
 function finish(project: ProjectV1, profile: ExportProfileV1, artifacts: Record<string, Uint8Array>,
@@ -129,15 +150,12 @@ export function compilePngProfile(input: ProjectV1, profileName: string, rasteri
   const artifacts: Record<string, Uint8Array> = {};
   const diagnostics: CompileDiagnostic[] = [];
   const pathFor = (name: string): string => name;
+  const cache = new Map<string, string>();
   for (const target of targets(project, pathFor)) {
-    const options: SvgSerializeOptions = { precision: 3, sizeAttrs: false, paintMode: 'resolved', metadata: false, theme,
-      ...(target.variantId ? { variantId: target.variantId } : {}) };
-    const svg = serializeIconSvg(project, target.icon, options);
-    diagnostics.push(...selfCheckIconSvg(project, target.icon, options, svg, `${target.label}.svg`));
-    const source = rasterSource(svg, target.icon.viewBox, padding, false, theme);
     for (const size of sizes) {
       const path = `${target.label}-${size}.png`;
       if (path in artifacts) throw new TypeError('raster.path-collision');
+      const source = sourceFor(project, target, size, theme, padding, false, cache, diagnostics);
       const result = render(rasterizer, source, size, path, diagnostics);
       if (result) artifacts[path] = result.png;
     }
@@ -154,15 +172,12 @@ export function compileIcoProfile(input: ProjectV1, profileName: string, rasteri
   const sizes = checkSizes(requested, size => (ICO_SIZES as readonly number[]).includes(size), 'ico.sizes.invalid');
   const artifacts: Record<string, Uint8Array> = {};
   const diagnostics: CompileDiagnostic[] = [];
+  const cache = new Map<string, string>();
   for (const target of targets(project, name => name)) {
-    const options: SvgSerializeOptions = { precision: 3, sizeAttrs: false, paintMode: 'resolved', metadata: false, theme,
-      ...(target.variantId ? { variantId: target.variantId } : {}) };
-    const svg = serializeIconSvg(project, target.icon, options);
-    diagnostics.push(...selfCheckIconSvg(project, target.icon, options, svg, `${target.label}.svg`));
-    const source = rasterSource(svg, target.icon.viewBox, 0, true, theme);
     const path = `${target.label}.ico`;
     const frames: { size: number; png: Uint8Array }[] = [];
     for (const size of sizes) {
+      const source = sourceFor(project, target, size, theme, 0, true, cache, diagnostics);
       const result = render(rasterizer, source, size, `${path}#${size}`, diagnostics);
       if (result) frames.push({ size, png: result.png });
     }

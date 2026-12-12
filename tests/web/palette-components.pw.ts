@@ -203,7 +203,7 @@ test('WU-29 variants: add, edit geometry as overrides, reset, export parity and 
   const add = panel.getByRole('group', { name: 'Add variant' });
   await add.getByLabel('Name').fill('Bold Wide');
   await add.getByLabel('Style').selectOption('outline');
-  await add.getByLabel('Size').fill('24');
+  await add.getByLabel('Size', { exact: true }).fill('24');
   await add.getByRole('button', { name: 'Add variant' }).click();
   await expect(panel.getByText('bold-wide · outline · 24px')).toBeVisible();
   await expect(page.getByText('Editing variant bold-wide: edits change only this variant.')).toBeVisible();

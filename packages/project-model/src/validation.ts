@@ -171,9 +171,19 @@ export function assertProject(input: unknown): ProjectV1 {
     };
     collectNodeIds(icon.nodes);
     checkNodes(icon.nodes, 0);
+    const masterSizes = new Set<number>();
     for (const variant of icon.variants) {
       addId(variant.id);
       checkSlug(variant.name);
+      if (variant.opticalMaster) {
+        // A master stands for one pixel size of the base drawing: size is its only dimension, unique, and not the grid width.
+        const { size, ...others } = variant.dimensions;
+        if (size === undefined || !Number.isInteger(size) || size < 1 || size > 1024 || Object.keys(others).length) {
+          throw new TypeError('Optical-size master needs a whole-number size as its only dimension');
+        }
+        if (size === icon.viewBox[2] || masterSizes.has(size)) throw new TypeError(`Duplicate optical-size master: ${size}`);
+        masterSizes.add(size);
+      }
       for (const override of variant.overrides) {
         if (!nodeIds.has(override.nodeId)) throw new TypeError(`Missing variant target: ${override.nodeId}`);
         if (override.op === 'replaceNode') checkNodes([override.node], 0);

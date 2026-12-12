@@ -1,11 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { AutomationSession, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions } from '@iconforge/automation';
+import { AutomationSession, MAX_REVIEW_BYTES, ReviewError, addComment, emptyReview, parseReview, recordDecision, resolveThread, reviewStatus,
+  type ReviewFileV1, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions } from '@iconforge/automation';
 import { runQuery, type QueryV1 } from '@iconforge/application/queries';
 import { QUERY_TYPES } from '@iconforge/application/queries';
 import '@iconforge/application/command-schemas';
 import { encodeProjectArchive, openProjectArchive } from '@iconforge/persistence';
-import type { ProjectV1 } from '@iconforge/project-model';
+import { canonicalJson, type ProjectV1 } from '@iconforge/project-model';
 import { parseArgs, type CommandSpec, type ParsedArgs } from './args.js';
 import { buildFiles, buildFrameworkFiles, buildProfile } from './build.js';
 import { CliError, type ExitCode } from './errors.js';
@@ -82,6 +84,85 @@ const validate: Handler = async args => {
   for (const diagnostic of diagnostics) counts[diagnostic.severity]++;
   return { exitCode, ...(format === 'json' ? { json: true as const } : {}), data: { ok: exitCode === 0, revision: file.project.revision, counts, failing, diagnostics },
     text: diagnostics.length ? `${diagnosticText(file.project, diagnostics)}\n${counts.error} errors, ${counts.warning} warnings, ${counts.info} info` : 'no diagnostics' };
+};
+
+const REVIEW_ACTIONS = ['status', 'list', 'comment', 'resolve', 'approve', 'request-changes'] as const;
+
+/** The review sidecar next to a project: an absent file is an empty review; a bad one is invalid input (exit 2). */
+async function loadReview(path: string, project: ProjectV1): Promise<{ review: ReviewFileV1; sha256: string | null }> {
+  let bytes: Buffer;
+  try {
+    const info = await stat(path);
+    if (!info.isFile() || info.size > MAX_REVIEW_BYTES) throw new CliError('review.invalid', 2, `${path} is not a review file of at most ${MAX_REVIEW_BYTES / 1024 / 1024} MiB`);
+    bytes = await readFile(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { review: emptyReview(project), sha256: null };
+    throw error;
+  }
+  let json: unknown;
+  try { json = JSON.parse(bytes.toString('utf8')); } catch { throw new CliError('review.invalid', 2, `${path} is not valid JSON`); }
+  return { review: parseReview(json, project), sha256: sha256Hex(bytes) };
+}
+
+function reviewIcon(project: ProjectV1, ref: string): string {
+  const icon = project.icons.find(item => item.id === ref || item.name === ref);
+  if (!icon) throw new CliError('review.icon.unknown', 2, `No icon named or with id ${ref}`);
+  return icon.id;
+}
+
+const review: Handler = async args => {
+  const action = oneOf(args.positionals[0], REVIEW_ACTIONS, 'status', 'action');
+  const projectPath = args.positionals[1]!;
+  const file = await new ProjectFile(projectPath).load();
+  const project = file.project;
+  const sidecar = `${resolve(projectPath)}.review.json`;
+  const projectSha256 = sha256Hex(new TextEncoder().encode(canonicalJson(project)));
+  const names = new Map(project.icons.map(icon => [icon.id, icon.name]));
+  try {
+    const loaded = await loadReview(sidecar, project);
+    if (action === 'status' || action === 'list') {
+      const status = reviewStatus(loaded.review, projectSha256);
+      const required = args.flags['require-approval'] === true;
+      const exitCode = required && !status.approved ? 1 : 0;
+      const threads = action === 'list' ? loaded.review.threads : undefined;
+      const lines = action === 'list' ? loaded.review.threads.map(thread => `${thread.status === 'open' ? 'open    ' : 'resolved'} ${thread.id} ${
+        thread.iconId ? names.get(thread.iconId) ?? '(removed icon)' : '(whole set)'}: ${thread.comments.map(comment => `${comment.author}: ${comment.text}`).join(' | ')}`) : [];
+      const summary = `${status.approved ? 'approved' : 'not approved'} at revision ${project.revision}: ${status.openThreads} open threads, ${status.resolvedThreads} resolved, ${
+        status.current.filter(item => item.decision === 'approved').length} current approvals, ${status.current.filter(item => item.decision === 'changes-requested').length} change requests, ${status.stale} reviewers on an older version`;
+      return { exitCode, data: { ok: exitCode === 0, revision: project.revision, projectSha256, ...status, ...(threads ? { threads } : {}) },
+        text: [...lines, summary].join('\n') };
+    }
+    const author = flag(args, 'author');
+    if (author === undefined) throw new CliError('cli.argument.required', 2, 'Missing --author');
+    const context = { author, at: new Date().toISOString(), newId: randomUUID };
+    let next: ReviewFileV1;
+    let message: string;
+    if (action === 'comment') {
+      const text = flag(args, 'text');
+      if (text === undefined) throw new CliError('cli.argument.required', 2, 'Missing --text');
+      const icon = flag(args, 'icon');
+      const threadId = flag(args, 'thread');
+      const result = addComment(loaded.review, project, { text, ...(icon === undefined ? {} : { iconId: reviewIcon(project, icon) }),
+        ...(threadId === undefined ? {} : { threadId }) }, context);
+      next = result.review;
+      message = `${threadId === undefined ? 'started thread' : 'replied in thread'} ${result.thread.id}`;
+    } else if (action === 'resolve') {
+      const threadId = flag(args, 'thread');
+      if (threadId === undefined) throw new CliError('cli.argument.required', 2, 'Missing --thread');
+      next = resolveThread(loaded.review, threadId, context);
+      message = `resolved thread ${threadId}`;
+    } else {
+      const note = flag(args, 'note');
+      next = recordDecision(loaded.review, project, projectSha256, { decision: action === 'approve' ? 'approved' : 'changes-requested',
+        ...(note === undefined ? {} : { note }) }, context);
+      message = `${action === 'approve' ? 'approved' : 'requested changes on'} revision ${project.revision}`;
+    }
+    await writeFileAtomic(sidecar, new TextEncoder().encode(`${JSON.stringify(next, null, 2)}\n`), loaded.sha256);
+    return { exitCode: 0, data: { ok: true, file: sidecar, revision: project.revision, status: reviewStatus(next, projectSha256) }, text: message };
+  } catch (error) {
+    if (error instanceof ReviewError) throw new CliError(error.code, 2, error.message);
+    throw error;
+  }
 };
 
 const frameworkFlags = { framework: 'string', 'package-name': 'string', 'package-version': 'string', 'element-prefix': 'string' } as const;
@@ -375,6 +456,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
   fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
   schemas: { spec: { positionals: [], flags: { ...common, command: 'string' } }, handler: schemas },
+  review: { spec: { positionals: ['action', 'project'], flags: { ...common, author: 'string', text: 'string', icon: 'string', thread: 'string', note: 'string', 'require-approval': 'boolean' } }, handler: review },
 };
 
 const TRACE_USAGE = `  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
@@ -400,6 +482,11 @@ ${__ICONFORGE_TRACER__ ? TRACE_USAGE : ''}  make-consistent <project> [--ops str
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
   migrate  <project> --out <file>
   schemas  [--command <type>]
+  review   status|list <project> [--require-approval]
+  review   comment <project> --author <name> --text <text> [--icon <name|id> | --thread <id>]
+  review   resolve <project> --author <name> --thread <id>
+  review   approve|request-changes <project> --author <name> [--note <text>]
+           (comments and decisions live in <project>.review.json; the project itself is not changed)
   mcp      <project> [--read-only] [--root <dir>]
 
 Global: --json machine-readable output, --help, --version.

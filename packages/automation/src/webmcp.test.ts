@@ -53,8 +53,8 @@ describe('WebMCP adapter (S-10)', () => {
     const b = mockContext();
     const doc = registerWebMcpTools(session, { enabled: true, scope: { document: { modelContext: a.context }, navigator: { modelContext: b.context } } });
     expect(doc).toMatchObject({ status: 'registered', api: 'document' });
-    // trace_image needs a host that can decode bitmaps; the WebMCP backend has none, so it is not registered.
-    expect([...a.tools.keys()]).toEqual(TOOLS.filter(tool => tool.needs !== 'trace').map(tool => tool.name));
+    // trace_image and compile_framework_packages need host capabilities the WebMCP backend lacks, so they are not registered.
+    expect([...a.tools.keys()]).toEqual(TOOLS.filter(tool => tool.needs === undefined).map(tool => tool.name));
     expect(b.tools.size).toBe(0);
     doc.unregister();
     expect(a.tools.size).toBe(0);
@@ -62,7 +62,7 @@ describe('WebMCP adapter (S-10)', () => {
     const nav = registerWebMcpTools(session, { enabled: true, scope: { navigator: { modelContext: {
       provideContext: ({ tools }: { tools: WebMcpTool[] }) => { provided.push(tools); }, clearContext: () => { provided.length = 0; } } } } });
     expect(nav).toMatchObject({ status: 'registered', api: 'navigator' });
-    expect(provided[0]!.map(tool => tool.name)).toHaveLength(TOOLS.filter(tool => tool.needs !== 'trace').length);
+    expect(provided[0]!.map(tool => tool.name)).toHaveLength(TOOLS.filter(tool => tool.needs === undefined).length);
     nav.unregister();
     expect(provided).toHaveLength(0);
   });
@@ -110,7 +110,7 @@ describe('WebMCP adapter (S-10)', () => {
           patchSummary: { added: 1, updated: 0, removed: 0, iconsAffected: [] } }; } } },
     {}, { actor: 'webmcp', newId, now: () => 0 }, { readOnly: () => !writable });
     expect(session.listTools().some(tool => tool.mutating)).toBe(false);
-    expect(session.listRegistrableTools()).toHaveLength(TOOLS.filter(tool => tool.needs !== 'trace').length);
+    expect(session.listRegistrableTools()).toHaveLength(TOOLS.filter(tool => tool.needs === undefined).length);
     expect((await session.callTool('create_icon_from_primitives', { name: 'x', shapes: [{ type: 'line', x1: 0, y1: 0, x2: 1, y2: 1 }] })).isError).toBe(true);
     writable = true;
     expect((await session.callTool('create_icon_from_primitives', { name: 'x', shapes: [{ type: 'line', x1: 0, y1: 0, x2: 1, y2: 1 }] })).isError).toBe(false);

@@ -29,6 +29,7 @@ export function createHost(file: ProjectFile, actor: 'cli' | 'mcp', sandbox?: Sa
       },
     } : {}),
     compile: (project, profileName) => compileResult(project, profileName),
+    compileFramework: (project, profileName, options) => compileResult(project, profileName, options),
     save: (project, attachments) => file.save(project, attachments),
     ...(sandbox ? {
       readSvg: path => sandbox.readFile(path, { extension: '.svg', maxBytes: SVG_LIMIT }),

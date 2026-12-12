@@ -131,6 +131,12 @@ describe('MCP server over stdio', () => {
     expect((await call('compile_profile', { profileName: 'web-svg', outDir: 'dist/svg' })).data.error.code).toBe('cli.output.exists');
     expect((await call('compile_profile', { profileName: 'web-svg', outDir: '../escape' })).data.error.code).toBe('sandbox.path-outside');
     expect((await call('compile_profile', { profileName: 'web-svg' })).data).not.toHaveProperty('writtenTo');
+    const packages = await call('compile_framework_packages', { profileName: 'web-svg', frameworks: ['react', 'web-component'],
+      packageName: '@acme/icons', outDir: 'dist/packages' });
+    expect(packages.data).toMatchObject({ status: 'compiled', writtenTo: join('dist', 'packages') });
+    expect(JSON.parse(await readFile(join(root, 'dist', 'packages', 'react', 'package.json'), 'utf8')).name).toBe('@acme/icons-react');
+    expect((await call('compile_framework_packages', { profileName: 'web-svg', frameworks: ['react'], packageName: 'Not Valid' })).data)
+      .toMatchObject({ status: 'rejected', diagnostics: [{ code: 'framework.package-name-invalid' }] });
   });
 
   it('exposes resources and treats project text as data', async () => {

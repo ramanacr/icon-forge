@@ -3545,6 +3545,11 @@
           "items": {
             "$ref": "#/$defs/VariantOverrideV1"
           }
+        },
+        "opticalMaster": {
+          "type": "boolean",
+          "const": true,
+          "description": "Schema 1.1: this variant is the icon's optical-size master for `dimensions.size` pixels (its only dimension). PNG and ICO exports of the icon draw the master nearest each requested pixel size instead of the base, and do not export the master as a separate image. Other exports list it like any variant."
         }
       },
       "required": [

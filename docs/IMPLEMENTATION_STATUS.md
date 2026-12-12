@@ -516,6 +516,14 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Docs.** [PLUGIN_SDK.md](PLUGIN_SDK.md), [CLI_AND_MCP.md](CLI_AND_MCP.md#plugin), [DEPENDENCY_LICENSE_AUDIT.md](DEPENDENCY_LICENSE_AUDIT.md).
 - **Tests.** Manifest and output checks; sandbox globals, frozen project, capability refusal, time and memory limits, repeatable output; CLI check, links out of the folder, dry run versus `--apply`, rejection stops the rest, plugin errors; the bundled single-file CLI runs a plugin.
 
+## Optical-size masters (roadmap Later item, 2026-12-12)
+
+- **Model (format 1.1).** `VariantV1.opticalMaster?: true` marks a size-only variant as the icon redrawn for that pixel size. Validation: `size` is the only dimension, a whole number 1–1024, one master per size, not the base grid width. Older files are unchanged.
+- **Selection.** `opticalMasterFor(icon, pixelSize)` picks the nearest drawing among the base (at `viewBox[2]`) and the masters; a tie goes to the larger drawing.
+- **Exports.** PNG and ICO draw each base size from the chosen drawing (sources are cached per drawing) and write no artifacts for masters; explicit variants still draw themselves. SVG, sprite, font and framework list masters as variants. Existing golden bytes are unchanged.
+- **Editor.** Variants tab: an *Optical-size master* checkbox on the add and edit forms; a master needs a size and no style or state; the list marks it "master".
+- **Tests.** Selection rules, validation rules, and a raster test where a blank 16px master leaves only the 16px PNG and ICO frame empty.
+
 ## Organization policy checks (post-V1 "Later" list, organization policies and CI service, 2026-12-12)
 
 - **What.** `iconforge policy check <project> --policy iconforge-policy.json [--format text|json|sarif]`: minimum rule severities plus licence, metadata, naming, limit, required-export and traced-icon checks, defined in [POLICY.md](POLICY.md) and [ADR-032](adr/ADR-032-organization-policy.md). Read only; SARIF goes to GitHub code scanning through the existing writer.

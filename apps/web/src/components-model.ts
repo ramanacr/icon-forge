@@ -181,9 +181,9 @@ export function variantScene(icon: IconV1, variantId: string | null): SceneNodeV
   return nodes;
 }
 
-export function variantLabel(variant: Pick<VariantV1, 'name' | 'dimensions'>): string {
+export function variantLabel(variant: Pick<VariantV1, 'name' | 'dimensions' | 'opticalMaster'>): string {
   const { style, size, state } = variant.dimensions;
-  return [variant.name, style, size === undefined ? undefined : `${size}px`, state].filter(Boolean).join(' · ');
+  return [variant.name, style, size === undefined ? undefined : `${size}px${variant.opticalMaster ? ' master' : ''}`, state].filter(Boolean).join(' · ');
 }
 
 export function overrideSummary(variant: VariantV1, icon: IconV1): { nodeId: string; label: string; ops: string }[] {

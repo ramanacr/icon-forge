@@ -220,6 +220,7 @@ Drop `--read-only` to allow edits. Edits are written to the `.iconproj` as they 
 | `get_icon` | no | One icon document by `iconId` |
 | `validate_project` | no | Diagnostics for all or listed `iconIds`; `fixable` marks `apply_fix` candidates |
 | `compile_profile` | no | Compile `profileName`; returns artifact refs (path, size, SHA-256); optional `outDir` writes files |
+| `compile_framework_packages` | no | Generate React, Vue, Angular and Web Component packages from SVG profile `profileName` (`frameworks`, `packageName`, optional `packageVersion` (default `0.1.0`) and `elementPrefix` (default `if`)); returns artifact refs; optional `outDir` writes files. Nothing is published. CLI MCP server only |
 | `import_svg` | yes | Import one SVG by `path` (inside root) or inline `svg`; supports `dryRun` |
 | `trace_image` | yes | Trace one PNG, JPEG or WebP by `path` (inside root, `.png`/`.jpg`/`.jpeg`/`.webp`; animated WebP is refused, max 20 MiB, up to 4096 by 4096 px, format taken from the content) into an icon and import it; options mirror `iconforge trace`, including colour mode (`colors`: `"auto"` or 2 to 8, `layering`: `stacked` or `cutout`, `keepBackground`; any of them selects colour mode); additive, supports `dryRun`. Listed by the stdio server only: the WebMCP adapter has no bitmap decoder and does not register it |
 | `create_icon_from_primitives` | yes | Create an icon from rectangles, ellipses, lines, polylines; supports `dryRun` |
@@ -246,4 +247,4 @@ The same tools can register with a browser that exposes a WebMCP model context (
 - open the app with `?webmcp=1`, or
 - set `localStorage["iconforge:flag:webmcp"] = "1"`.
 
-If the flag is off or the browser has no model context, nothing is fetched and nothing changes. Calls use the `webmcp` actor, run through the same journalled, undoable path as UI edits, follow the same dry-run-then-confirm policy, and are refused while the tab is read-only or recovering. The browser host has no file access, so `import_svg` with `path` and `compile_profile` with `outDir` fail with `tool.unavailable`; pass inline `svg` and use the export wizard for files.
+If the flag is off or the browser has no model context, nothing is fetched and nothing changes. Calls use the `webmcp` actor, run through the same journalled, undoable path as UI edits, follow the same dry-run-then-confirm policy, and are refused while the tab is read-only or recovering. The browser host has no file access, so `import_svg` with `path` and `compile_profile` with `outDir` fail with `tool.unavailable`, and `compile_framework_packages` is not registered; pass inline `svg` and use the export wizard for files and framework packages.

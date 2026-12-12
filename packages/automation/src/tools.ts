@@ -11,8 +11,11 @@ export interface ToolDefinition {
   inputSchema: JsonSchema;
   /** Mutating tools are omitted in `--read-only` mode. */
   mutating: boolean;
-  /** Listed only by hosts that supply this capability (`trace`: decoding a bitmap and tracing it, ADR-030). */
-  needs?: 'trace';
+  /**
+   * Listed only by hosts that supply this capability (`trace`: decoding a bitmap and tracing it, ADR-030; `framework`:
+   * generating framework component packages, which the browser adapter leaves to the export wizard).
+   */
+  needs?: 'trace' | 'framework';
   annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: false };
 }
 
@@ -134,6 +137,14 @@ export const TOOLS: readonly ToolDefinition[] = [
   { name: 'compile_profile', title: 'Compile profile', mutating: false, annotations: readOnly,
     description: 'Compile an export profile by name and return artifact references (path, size, SHA-256). With outDir, also write the artifacts to a new directory inside the approved directory. The project is never changed.',
     inputSchema: object({ profileName: SLUG, outDir: { type: 'string', minLength: 1, maxLength: 1024 } }, ['profileName']) },
+  { name: 'compile_framework_packages', title: 'Compile framework packages', mutating: false, needs: 'framework', annotations: readOnly,
+    description: 'Generate React, Vue, Angular and Web Component icon packages from an SVG export profile and return artifact references (path, size, SHA-256). With outDir, also write them to a new directory inside the approved directory. Nothing is published and the project is never changed.',
+    inputSchema: object({ profileName: SLUG,
+      frameworks: { type: 'array', items: { enum: ['react', 'vue', 'angular', 'web-component'] }, minItems: 1, maxItems: 4, uniqueItems: true },
+      packageName: { type: 'string', minLength: 1, maxLength: 200 },
+      packageVersion: { type: 'string', minLength: 5, maxLength: 64 },
+      elementPrefix: { type: 'string', pattern: '^[a-z][a-z0-9]*$', maxLength: 32 },
+      outDir: { type: 'string', minLength: 1, maxLength: 1024 } }, ['profileName', 'frameworks', 'packageName']) },
 ];
 
 export const RESOURCES = [

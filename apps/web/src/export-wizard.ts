@@ -1,9 +1,9 @@
-import { analyseLicences, compileProfile, packageBuild, type LicenceImpact, type ProfileBuild } from '@iconforge/compiler-core';
+import { analyseLicences, compileFrameworkPackages, compileProfile, packageBuild, type FrameworkPackageOptions, type LicenceImpact, type ProfileBuild } from '@iconforge/compiler-core';
 import { canonicalJson, type ExportProfileV1, type ProjectV1 } from '@iconforge/project-model';
 
 /** Export wizard model (UX_FLOWS step 8; WIREFRAMES "Export dialog"). Pure: the UI renders what this returns. */
 import { fontExportWarnings, fontOptionsOf, fontProfileFor } from './font-lab-model.js';
-import { DEFAULT_ADVANCED, EXPORT_TARGETS, RASTER_UNAVAILABLE_REASON, type ExportAdvanced, type ExportTarget } from './export-cards.js';
+import { DEFAULT_ADVANCED, EXPORT_TARGETS, RASTER_UNAVAILABLE_REASON, defaultPackageName, type ExportAdvanced, type ExportTarget } from './export-cards.js';
 export * from './export-cards.js';
 
 export interface ExportPlan {
@@ -38,13 +38,24 @@ export class ExportCompileError extends Error {
 
 const safeName = (name: string): string => name.replace(/[^A-Za-z0-9 _.-]/g, '_').slice(0, 110) || 'project';
 
-type CompiledTarget = 'svg' | 'sprite' | 'png' | 'ico' | 'font';
+type CompiledTarget = 'svg' | 'sprite' | 'png' | 'ico' | 'font' | 'framework';
+
+/** The per-build options of the Framework packages target (not stored in the project). */
+export function frameworkOptionsFor(project: ProjectV1, advanced: ExportAdvanced): FrameworkPackageOptions {
+  return { frameworks: [...advanced.frameworks], packageName: advanced.packageName.trim() || defaultPackageName(project.name),
+    version: advanced.packageVersion.trim(), elementPrefix: advanced.elementPrefix.trim() };
+}
 
 function profileFor(project: ProjectV1, target: CompiledTarget, advanced: ExportAdvanced): ExportProfileV1 {
   // Fixed ids keep wizard builds deterministic when the project has no profile of this target.
   if (target === 'font') return { ...fontProfileFor(project, fontOptionsOf(project)), name: 'wizard' };
   const id = project.exportProfiles.find(profile => profile.target === target)?.id
     ?? `0198e09b-a810-7000-8000-00000000e00${['svg', 'sprite', 'png', 'ico'].indexOf(target)}`;
+  // Framework packages compile from an SVG profile; the wizard's own one carries the chosen precision.
+  if (target === 'framework') {
+    return { id: project.exportProfiles.find(profile => profile.target === 'svg')?.id ?? '0198e09b-a810-7000-8000-00000000e005', name: 'wizard', target: 'svg',
+      options: { precision: advanced.precision, sizeAttrs: false, paintMode: 'currentColor', metadata: false } };
+  }
   if (target === 'svg') return { id, name: 'wizard', target, options: { precision: advanced.precision, sizeAttrs: true, paintMode: 'currentColor', metadata: false } };
   if (target === 'sprite') return { id, name: 'wizard', target, options: { idPrefix: advanced.idPrefix, precision: advanced.precision } };
   if (target === 'png') return { id, name: 'wizard', target, options: { sizes: [...advanced.pngSizes], theme: advanced.theme, padding: advanced.padding } };
@@ -69,17 +80,27 @@ function licenceWarnings(impact: LicenceImpact): string[] {
 const failure = (base: Omit<ExportPlan, 'filename' | 'files' | 'totalBytes' | 'warnings' | 'error'>, warnings: string[], error: string,
   extra: Partial<ExportPlan> = {}): ExportPlan => ({ ...base, filename: '', files: [], totalBytes: 0, warnings, error, ...extra });
 
-const isCompiled = (target: ExportTarget): target is CompiledTarget => target === 'svg' || target === 'sprite' || target === 'png' || target === 'ico' || target === 'font';
+const isCompiled = (target: ExportTarget): target is CompiledTarget => target === 'svg' || target === 'sprite' || target === 'png' || target === 'ico' || target === 'font' || target === 'framework';
 
 function diagnosticPaths(error: unknown): string[] {
   const diagnostics = (error as { diagnostics?: { path: string }[] } | null)?.diagnostics;
   return Array.isArray(diagnostics) ? diagnostics.map(item => item.path) : [];
 }
 
+const FRAMEWORK_MESSAGES: Record<string, string> = {
+  'framework.options-invalid': 'Choose at least one framework.',
+  'framework.package-name-invalid': 'The package name must be a lower-case npm name, such as acme-icons or @acme/icons.',
+  'framework.version-invalid': 'The version must look like 1.2.3.',
+  'framework.prefix-invalid': 'The element prefix must start with a letter and use only lower-case letters and digits.',
+  'framework.name-collision': 'Two icons turn into the same component name. Rename one of them.',
+};
+
 function describeFailure(error: unknown): { message: string; rasterUnavailable: boolean } {
   const raw = error instanceof Error ? error.message : String(error);
   if (/^(png|ico)\.sizes\.invalid/.test(raw)) return { message: 'Choose at least one size.', rasterUnavailable: false };
   if (/^png\.padding\.invalid/.test(raw)) return { message: 'Padding must be between 0 and 40 percent.', rasterUnavailable: false };
+  const framework = FRAMEWORK_MESSAGES[raw.split(':')[0]!];
+  if (framework) return { message: framework, rasterUnavailable: false };
   if (raw.includes('raster.wasm-unavailable')) return { message: RASTER_UNAVAILABLE_REASON, rasterUnavailable: true };
   const paths = error instanceof ExportCompileError ? error.paths : diagnosticPaths(error);
   if (error instanceof ExportCompileError && error.details.length) {
@@ -101,7 +122,8 @@ export function planFromBuild(project: ProjectV1, target: CompiledTarget, build:
     ...(build.font && Object.keys(build.font.assignedCodepoints).length ? { assignedCodepoints: build.font.assignedCodepoints } : {}) };
 }
 
-type Prepared = { done: ExportPlan } | { scoped: ProjectV1; target: CompiledTarget; warnings: string[]; base: PlanBase; licence: LicenceImpact };
+type Prepared = { done: ExportPlan } | { scoped: ProjectV1; target: CompiledTarget; warnings: string[]; base: PlanBase; licence: LicenceImpact;
+  framework?: FrameworkPackageOptions };
 type PlanBase = Omit<ExportPlan, 'filename' | 'files' | 'totalBytes' | 'warnings' | 'error'>;
 
 function prepare(project: ProjectV1, target: ExportTarget, advanced: ExportAdvanced, attachmentBytes: number): Prepared {
@@ -117,7 +139,8 @@ function prepare(project: ProjectV1, target: ExportTarget, advanced: ExportAdvan
     return { done: { ...base, error: null, filename, files: [{ path: filename, bytes }], totalBytes: bytes, sizeKind: 'upper-bound', warnings } };
   }
   if (!isCompiled(target)) return { done: failure(base, warnings, 'Unknown export target.') };
-  return { scoped: scopeForExport(project, target, advanced), target, warnings, base, licence };
+  return { scoped: scopeForExport(project, target, advanced), target, warnings, base, licence,
+    ...(target === 'framework' ? { framework: frameworkOptionsFor(project, advanced) } : {}) };
 }
 
 function settled(project: ProjectV1, prepared: Exclude<Prepared, { done: ExportPlan }>, build: CompiledExport): ExportPlan {
@@ -134,10 +157,10 @@ function failed(prepared: Exclude<Prepared, { done: ExportPlan }>, error: unknow
  * nothing is offered for download, so a failed stage never leaves a partial package.
  */
 export async function planExportWith(project: ProjectV1, target: ExportTarget, advanced: ExportAdvanced, attachmentBytes: number,
-  compile: (scoped: ProjectV1, profileName: string) => Promise<CompiledExport>): Promise<ExportPlan> {
+  compile: (scoped: ProjectV1, profileName: string, framework?: FrameworkPackageOptions) => Promise<CompiledExport>): Promise<ExportPlan> {
   const prepared = prepare(project, target, advanced, attachmentBytes);
   if ('done' in prepared) return prepared.done;
-  try { return settled(project, prepared, await compile(prepared.scoped, 'wizard')); }
+  try { return settled(project, prepared, await (prepared.framework ? compile(prepared.scoped, 'wizard', prepared.framework) : compile(prepared.scoped, 'wizard'))); }
   catch (error) { return failed(prepared, error); }
 }
 
@@ -149,7 +172,7 @@ export function planExport(project: ProjectV1, target: ExportTarget, advanced: E
   try {
     if (prepared.target === 'font') throw new ExportCompileError('font.compiler-async: use the compiler worker');
     if (prepared.target === 'png' || prepared.target === 'ico') throw new ExportCompileError('raster.wasm-unavailable: use the compiler worker');
-    const build: ProfileBuild = compileProfile(prepared.scoped, 'wizard');
+    const build: ProfileBuild = prepared.framework ? compileFrameworkPackages(prepared.scoped, 'wizard', prepared.framework) : compileProfile(prepared.scoped, 'wizard');
     return settled(project, prepared, { artifacts: build.artifacts, manifestBytes: build.manifestBytes, archive: packageBuild(build) });
   } catch (error) { return failed(prepared, error); }
 }

@@ -492,3 +492,12 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Editor.** Icon use offers "Interactive (only content of a button or link)", with a hint under it; the accessible name is required.
 - **Goldens.** Every compiler golden's `manifestSha256` and the pinned archive bytes changed only because the project hash covers `schemaVersion`; no SVG, PNG, ICO, font or framework artifact bytes changed. The project corpus keeps the 1.0 files as historical fixtures (now `migratedFrom: '1.0'`) and adds `representative-1.1` (same canonical bytes as the upgraded 1.0 copy), `interactive-1.1`, `interactive-blank-label` (rejected) and `later-minor-1.2` (read only).
 - **Tests.** Migration unit tests (upgrade, chain limits, later minor, interactive label), stored-row upgrade tests (1.0 journal replays without truncation, checkpoint re-signed with working undo, damaged data untouched), SVG profile manifest test, framework parity test, Chromium/Firefox/WebKit tests for the inspector option and for a 1.0 IndexedDB row.
+
+## Plugin SDK 0.1 (roadmap Later item, 2026-12-12)
+
+- **Decision.** The user chose to build the Later list as self-run code and approved QuickJS as the sandbox. [ADR-031](adr/ADR-031-plugin-sandbox.md) supersedes ADR-009 for the CLI only; the editor runs no third-party code.
+- **SDK.** `packages/plugin-sdk` (`layer:plugin-sdk`): manifest parser (`iconforge-plugin.json`, SDK `0.1`, unknown keys refused), capabilities (`project.read`, `diagnostics.report`, `commands.propose`), output checks (prefixed codes, real locations, proposals limited to edit and add commands, limits) and the sandbox prelude. `iconforge-plugin.d.ts` gives authors completion for the `iconforge` global.
+- **CLI.** `iconforge plugin check|run`; QuickJS 0.32.0 WASM embedded with a pinned SHA-256; no host functions; 32 MiB, 2 s, no clock or random numbers. Proposals are dry runs unless `--apply`, then applied one by one as `cli`/`plugin:<id>`, stopping at the first rejection.
+- **Example.** `examples/plugins/tag-check` reports untagged icons and proposes a tag.
+- **Docs.** [PLUGIN_SDK.md](PLUGIN_SDK.md), [CLI_AND_MCP.md](CLI_AND_MCP.md#plugin), [DEPENDENCY_LICENSE_AUDIT.md](DEPENDENCY_LICENSE_AUDIT.md).
+- **Tests.** Manifest and output checks; sandbox globals, frozen project, capability refusal, time and memory limits, repeatable output; CLI check, links out of the folder, dry run versus `--apply`, rejection stops the rest, plugin errors; the bundled single-file CLI runs a plugin.

@@ -182,9 +182,12 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       # Framework references only (ADR-035): the restore needs no NuGet packages, and warnings fail the build.
-      - run: dotnet build apps/sync-server/tests --configuration Release
+      # Run from apps/sync-server so its global.json picks the .NET 8 SDK over a newer one on the runner.
+      - run: dotnet build tests --configuration Release
+        working-directory: apps/sync-server
       - name: Self-test against a real server on a free local port
-        run: dotnet run --no-build --configuration Release --project apps/sync-server/tests
+        run: dotnet run --no-build --configuration Release --project tests
+        working-directory: apps/sync-server
 
   web-container:
     needs: foundations

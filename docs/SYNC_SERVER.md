@@ -10,10 +10,12 @@ merged or overwritten for them.
 
 ## Run it
 
-Needs the .NET 8 SDK to build and the ASP.NET Core 8 runtime to run. There are no NuGet packages to restore.
+Needs the .NET 8 SDK to build (`apps/sync-server/global.json` picks it when newer SDKs are also installed, so run `dotnet` from that folder) and the ASP.NET Core 8 runtime to run. There are no NuGet packages to restore.
 
 ```sh
-dotnet publish apps/sync-server/src -c Release -o out/sync-server
+cd apps/sync-server
+dotnet publish src -c Release -o ../../out/sync-server
+cd ../..
 dotnet out/sync-server/IconForge.SyncServer.dll hash-token --new
 ```
 
@@ -83,7 +85,7 @@ An upload must be a zip with `manifest.json` (format `iconforge-project`, `proje
 ## Tests
 
 ```sh
-dotnet run --project apps/sync-server/tests
+cd apps/sync-server && dotnet run --project tests
 ```
 
 starts the server on a free local port with a temporary data directory and checks tokens, preconditions, conflicts (two writers

@@ -94,7 +94,7 @@ public static partial class SyncServerApp
         api.MapMethods("{id}", [HttpMethods.Get, HttpMethods.Head], (string id, HttpContext context, ProjectStore store) =>
             Download(context, store, ParseId(id), null));
 
-        api.MapPut("{id}", async (string id, HttpContext context, ProjectStore store, SyncOptions options, ILoggerFactory logs) =>
+        api.MapPut("{id}", async (string id, HttpContext context, ProjectStore store, SyncOptions options, ILogger<ProjectStore> log) =>
         {
             var projectId = ParseId(id);
             var ifMatch = WritePrecondition(context.Request, requireExisting: false);
@@ -117,7 +117,7 @@ public static partial class SyncServerApp
             var (info, created, changed) = await store.CommitAsync(projectId, staged, ifMatch, user, context.RequestAborted);
             if (changed)
             {
-                LogStored(logs.CreateLogger("IconForge.SyncServer"), projectId, info.Revision, user);
+                LogStored(log, projectId, info.Revision, user);
             }
             context.Response.Headers.ETag = ProjectStore.ETag(info.Sha256);
             context.Response.Headers["X-IconForge-Revision"] = info.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture);

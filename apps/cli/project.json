@@ -1,7 +1,7 @@
 {
   "name": "cli",
   "tags": ["scope:automation", "type:app", "layer:cli"],
-  "implicitDependencies": ["application", "automation", "commands", "import-svg", "rules", "compiler-core", "persistence", "export-raster", "outline", "trace"],
+  "implicitDependencies": ["application", "automation", "commands", "import-svg", "rules", "compiler-core", "persistence", "export-raster", "outline", "trace", "plugin-sdk"],
   "targets": {
     "test": { "command": "vitest run apps/cli" },
     "typecheck": { "command": "tsc --noEmit" }

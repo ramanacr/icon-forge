@@ -12,5 +12,6 @@
     "types": ["node", "vitest/globals"],
     "noEmit": true
   },
-  "include": ["types/**/*.d.ts", "packages/**/*.ts", "apps/**/*.ts", "tests/**/*.ts", "playwright.config.ts"]
+  "include": ["types/**/*.d.ts", "packages/**/*.ts", "apps/**/*.ts", "tests/**/*.ts", "playwright.config.ts"],
+  "exclude": ["**/node_modules", "packages/plugin-sdk/iconforge-plugin.d.ts", "examples/plugins/**"]
 }

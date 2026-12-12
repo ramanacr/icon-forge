@@ -156,6 +156,15 @@ iconforge schemas [--command <type>]
 
 Prints the generated JSON Schema for the command envelope and the list of command types; `--command` narrows to one type (for example `icon.rename`).
 
+### plugin
+
+```text
+iconforge plugin check <plugin-dir>
+iconforge plugin run <plugin-dir> <project> [--apply] [--fail-on info|warning|error] [--verbose]
+```
+
+Checks a plugin's `iconforge-plugin.json`, or runs the plugin against the project in a QuickJS sandbox with no network, files, clock or randomness (32 MiB, 2 seconds). Its diagnostics are printed with codes `plugin.<id>.<code>`; its proposed commands are only dry-run unless `--apply`, which applies them one by one as actor `cli` with id `plugin:<id>`. Exit 1 when a diagnostic reaches `--fail-on`, a proposal is rejected or the plugin fails. See [PLUGIN_SDK.md](PLUGIN_SDK.md).
+
 ### mcp
 
 ```text

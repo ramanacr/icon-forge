@@ -11,6 +11,7 @@ import { buildFiles, buildFrameworkFiles, buildProfile } from './build.js';
 import { CliError, type ExitCode } from './errors.js';
 import { exists, sha256Hex, writeDirectoryAtomic, writeFileAtomic } from './fs-util.js';
 import { createHost } from './host.js';
+import { handleProposals, loadPlugin, runLoadedPlugin } from './plugin.js';
 import { ProjectFile } from './project-file.js';
 import { CLI_VERSION } from './version.js';
 
@@ -354,6 +355,40 @@ const schemas: Handler = async args => {
   return { exitCode: 0, data: { ok: true, ...result }, text: JSON.stringify(result, null, 2) };
 };
 
+const PLUGIN_ACTIONS = ['check', 'run'] as const;
+
+const plugin: Handler = async args => {
+  const action = oneOf(args.positionals[0], PLUGIN_ACTIONS, 'check', 'action');
+  const loaded = await loadPlugin(args.positionals[1]!);
+  const { manifest } = loaded;
+  if (action === 'check') {
+    if (args.positionals[2] !== undefined) throw new CliError('cli.argument.invalid', 2, 'plugin check takes only the plugin folder');
+    return { exitCode: 0, data: { ok: true, manifest },
+      text: `${manifest.id} ${manifest.version} ok (sdk ${manifest.sdkVersion}; capabilities: ${manifest.capabilities.join(', ') || 'none'})` };
+  }
+  const projectPath = args.positionals[2];
+  if (projectPath === undefined) throw new CliError('cli.input.required', 2, 'Missing <project>');
+  const apply = args.flags.apply === true;
+  const file = await new ProjectFile(projectPath).load();
+  const session = await openSession(file);
+  const output = await runLoadedPlugin(loaded, session);
+  const proposals = await handleProposals(loaded, output, session, apply);
+  const threshold = SEVERITY_RANK[failOn(args)];
+  const failing = output.diagnostics.filter(diagnostic => SEVERITY_RANK[diagnostic.severity] >= threshold).length;
+  const rejected = proposals.filter(entry => entry.status === 'rejected').length;
+  const exitCode = failing > 0 || rejected > 0 ? 1 : 0;
+  const diagnostics = output.diagnostics.map(diagnostic => ({ ...diagnostic, fixable: false }));
+  const lines = [
+    ...(args.flags.verbose === true ? output.logs.map(entry => `log ${entry.message}`) : []),
+    ...(diagnostics.length ? [diagnosticText(session.project, diagnostics)] : []),
+    ...proposals.map(entry => `${entry.status} ${entry.type}${entry.summary ? `: ${entry.summary}` : ''}${entry.code ? ` (${entry.code}: ${entry.message})` : ''}`),
+    `${manifest.id}: ${diagnostics.length} diagnostics, ${proposals.length} proposals${apply
+      ? `, ${proposals.filter(entry => entry.status === 'applied').length} applied at revision ${session.revision}` : proposals.length ? ' (not applied; run with --apply)' : ''}`,
+  ];
+  return { exitCode, data: { ok: exitCode === 0, plugin: { id: manifest.id, version: manifest.version }, revision: session.revision, applied: apply,
+    diagnostics, proposals, failing, logs: output.logs }, text: lines.join('\n') };
+};
+
 export interface CommandEntry { spec: CommandSpec; handler: Handler }
 const common = { json: 'boolean' } as const;
 
@@ -375,6 +410,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
   fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
   schemas: { spec: { positionals: [], flags: { ...common, command: 'string' } }, handler: schemas },
+  plugin: { spec: { positionals: ['action', 'plugin'], optional: ['project'], flags: { ...common, apply: 'boolean', 'fail-on': 'string', verbose: 'boolean' } }, handler: plugin },
 };
 
 const TRACE_USAGE = `  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
@@ -400,6 +436,9 @@ ${__ICONFORGE_TRACER__ ? TRACE_USAGE : ''}  make-consistent <project> [--ops str
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
   migrate  <project> --out <file>
   schemas  [--command <type>]
+  plugin   check <plugin-dir>
+  plugin   run <plugin-dir> <project> [--apply] [--fail-on info|warning|error] [--verbose]
+           (runs a plugin in a sandbox with no network, files, clock or randomness; its proposed edits are only tried unless --apply)
   mcp      <project> [--read-only] [--root <dir>]
 
 Global: --json machine-readable output, --help, --version.

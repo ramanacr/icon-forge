@@ -498,3 +498,12 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Wizard.** New target *Framework packages*: framework checkboxes (all four by default), the npm package name (blank means the project name in kebab form plus `-icons`), and under *Advanced settings* precision, version and element prefix. The plan compiles in the compiler worker (`CompileRequest.framework`) through `compileFrameworkPackages` with a wizard SVG profile, so the ZIP matches the CLI for the same options. Option mistakes get plain messages and nothing is packaged.
 - **Fix.** The framework SVG reader refused attribute names with digits, so every icon with a line (`x1`, `y1`, `x2`, `y2`) failed with `framework.svg-invalid`. It now accepts them; the attribute allowlist is unchanged.
 - **Tests.** Wizard model (in-process and worker callback give the same archive; option messages; default package name), reader test for lines, Playwright download test, the a11y sweep scans the new target.
+
+## Plugin SDK 0.1 (roadmap Later item, 2026-12-12)
+
+- **Decision.** The user chose to build the Later list as self-run code and approved QuickJS as the sandbox. [ADR-031](adr/ADR-031-plugin-sandbox.md) supersedes ADR-009 for the CLI only; the editor runs no third-party code.
+- **SDK.** `packages/plugin-sdk` (`layer:plugin-sdk`): manifest parser (`iconforge-plugin.json`, SDK `0.1`, unknown keys refused), capabilities (`project.read`, `diagnostics.report`, `commands.propose`), output checks (prefixed codes, real locations, proposals limited to edit and add commands, limits) and the sandbox prelude. `iconforge-plugin.d.ts` gives authors completion for the `iconforge` global.
+- **CLI.** `iconforge plugin check|run`; QuickJS 0.32.0 WASM embedded with a pinned SHA-256; no host functions; 32 MiB, 2 s, no clock or random numbers. Proposals are dry runs unless `--apply`, then applied one by one as `cli`/`plugin:<id>`, stopping at the first rejection.
+- **Example.** `examples/plugins/tag-check` reports untagged icons and proposes a tag.
+- **Docs.** [PLUGIN_SDK.md](PLUGIN_SDK.md), [CLI_AND_MCP.md](CLI_AND_MCP.md#plugin), [DEPENDENCY_LICENSE_AUDIT.md](DEPENDENCY_LICENSE_AUDIT.md).
+- **Tests.** Manifest and output checks; sandbox globals, frozen project, capability refusal, time and memory limits, repeatable output; CLI check, links out of the folder, dry run versus `--apply`, rejection stops the rest, plugin errors; the bundled single-file CLI runs a plugin.

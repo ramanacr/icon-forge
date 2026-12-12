@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { AutomationSession, MAX_REVIEW_BYTES, RELEASE_CHANGELOG_FILE, RELEASE_INDEX_FILE, ReleaseError, ReviewError, addComment, changelogEntry,
-  checkVersion, diffRelease, emptyReview, importSarif, nextVersion, parseReleaseIndex, parseReview, projectDiagnostics, recordDecision, releaseIndex,
-  resolveThread, reviewStatus, toSarif, type ReviewFileV1, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions, type ReleaseIndexV1 } from '@iconforge/automation';
+import { AutomationSession, MAX_POLICY_BYTES, MAX_REVIEW_BYTES, POLICY_FILE, PolicyError, RELEASE_CHANGELOG_FILE, RELEASE_INDEX_FILE, ReleaseError,
+  ReviewError, addComment, changelogEntry, checkPolicy, checkVersion, diffRelease, emptyReview, importSarif, nextVersion, parsePolicy,
+  parseReleaseIndex, parseReview, projectDiagnostics, recordDecision, releaseIndex, resolveThread, reviewStatus, toSarif, type ReviewFileV1,
+  type FixableDiagnostic, type MutationOutcome, type TraceImageOptions, type ReleaseIndexV1 } from '@iconforge/automation';
 import { runQuery, type QueryV1 } from '@iconforge/application/queries';
 import { QUERY_TYPES } from '@iconforge/application/queries';
 import '@iconforge/application/command-schemas';
@@ -234,6 +235,50 @@ const release: Handler = async args => {
     if (error instanceof ReleaseError) throw new CliError(error.code, 2, error.message);
     throw error;
   }
+};
+
+/** Read and parse a policy file: a missing or unreadable file, bad JSON or an invalid policy is invalid input (exit 2). */
+async function loadPolicy(path: string) {
+  let bytes: Buffer;
+  try {
+    const info = await stat(path);
+    if (!info.isFile()) throw new CliError('policy.invalid', 2, `Not a file: ${path}`);
+    if (info.size > MAX_POLICY_BYTES) throw new CliError('policy.invalid', 2, `Policy file is larger than ${MAX_POLICY_BYTES / 1024} KiB`);
+    bytes = await readFile(path);
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw new CliError('policy.not-found', 2, `Cannot read policy file ${path}`);
+  }
+  let json: unknown;
+  try { json = JSON.parse(bytes.toString('utf8')); } catch { throw new CliError('policy.invalid', 2, `Policy file ${path} is not valid JSON`); }
+  try { return parsePolicy(json); } catch (error) {
+    if (error instanceof PolicyError) throw new CliError('policy.invalid', 2, `Policy file ${path}: ${error.message}`);
+    throw error;
+  }
+}
+
+const policy: Handler = async args => {
+  const action = args.positionals[0]!;
+  if (action !== 'check') throw new CliError('cli.argument.invalid', 2, `Unknown policy action ${action}; use check`);
+  const projectPath = args.positionals[1]!;
+  const policyPath = flag(args, 'policy') ?? POLICY_FILE;
+  const parsed = await loadPolicy(policyPath);
+  const file = await new ProjectFile(projectPath).load();
+  const format: Format = args.flags.json === true ? 'json' : oneOf(flag(args, 'format'), FORMAT, 'text', 'format');
+  const result = checkPolicy(file.project, parsed);
+  const level = flag(args, 'fail-on') === undefined ? result.failOn : failOn(args);
+  const failing = result.diagnostics.filter(diagnostic => SEVERITY_RANK[diagnostic.severity] >= SEVERITY_RANK[level]).length;
+  const exitCode = failing > 0 ? 1 : 0;
+  if (format === 'sarif') {
+    const sarif = toSarif(file.project, result.diagnostics, { artifactUri: projectPath.replace(/\\/g, '/'), toolVersion: CLI_VERSION });
+    return { exitCode, data: { sarif }, text: JSON.stringify(sarif, null, 2) };
+  }
+  const counts = { error: 0, warning: 0, info: 0 };
+  for (const diagnostic of result.diagnostics) counts[diagnostic.severity]++;
+  const name = parsed.name ?? policyPath;
+  return { exitCode, ...(format === 'json' ? { json: true as const } : {}),
+    data: { ok: exitCode === 0, policy: name, failOn: level, revision: file.project.revision, counts, failing, diagnostics: result.diagnostics },
+    text: `${result.diagnostics.length ? `${diagnosticText(file.project, result.diagnostics)}\n` : ''}policy ${name}: ${exitCode === 0 ? 'passed' : 'failed'} (${counts.error} errors, ${counts.warning} warnings, ${counts.info} info; fails on ${level})` };
 };
 
 const frameworkFlags = { framework: 'string', 'package-name': 'string', 'package-version': 'string', 'element-prefix': 'string' } as const;
@@ -564,6 +609,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
   review: { spec: { positionals: ['action', 'project'], flags: { ...common, author: 'string', text: 'string', icon: 'string', thread: 'string', note: 'string', 'require-approval': 'boolean' } }, handler: review },
   plugin: { spec: { positionals: ['action', 'plugin'], optional: ['project'], flags: { ...common, apply: 'boolean', 'fail-on': 'string', verbose: 'boolean' } }, handler: plugin },
   release: { spec: { positionals: ['action', 'project'], flags: { ...common, since: 'string', version: 'string', out: 'string', profile: 'string', date: 'string' } }, handler: release },
+  policy: { spec: { positionals: ['action', 'project'], flags: { ...common, policy: 'string', format: 'string', 'fail-on': 'string' } }, handler: policy },
   sync: { spec: { positionals: ['action', 'project'], flags: { ...common, server: 'string', 'token-env': 'string', id: 'string', out: 'string', share: 'string' } }, handler: sync },
 };
 
@@ -601,6 +647,8 @@ ${__ICONFORGE_TRACER__ ? TRACE_USAGE : ''}  make-consistent <project> [--ops str
   release  plan <project> [--since <previous bundle>] [--version x.y.z] [--profile a,b]
   release  build <project> --out <dir> [--since <previous bundle>] [--version x.y.z] [--profile a,b] [--date YYYY-MM-DD]
            (a versioned folder of built icons with release.json and CHANGELOG.md; nothing is published)
+  policy   check <project> [--policy iconforge-policy.json] [--format text|json|sarif] [--fail-on info|warning|error]
+           (checks the project against an organization policy file; changes nothing)
   sync     push <project> [--server <url>]           (the first push links the project to the server in <project>.sync.json)
   sync     pull <project> [--server <url> --id <project id>] [--out <other file>]
   sync     status <project>

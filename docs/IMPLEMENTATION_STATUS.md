@@ -546,6 +546,14 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Editor.** Inspector Motion, duration and repeat fields with *Apply motion*; *Preview motion* plays the same keyframes with the Web Animations API (loops three times). The motion code loads on demand, so the startup bundle does not grow.
 - **Tests.** CSS output and ordering, stroke bound, timing, validation, the command patch, undo and redo through the dispatcher, SVG and sprite artifacts, and a browser test for apply, clamp, preview, reload, sprite export and undo.
 
+## Organization policy checks (post-V1 "Later" list, organization policies and CI service, 2026-12-12)
+
+- **What.** `iconforge policy check <project> --policy iconforge-policy.json [--format text|json|sarif]`: minimum rule severities plus licence, metadata, naming, limit, required-export and traced-icon checks, defined in [POLICY.md](POLICY.md) and [ADR-032](adr/ADR-032-organization-policy.md). Read only; SARIF goes to GitHub code scanning through the existing writer.
+- **Self-run, nothing hosted.** The CI side is an example job (`examples/ci/icon-policy.yml`) that builds the CLI from this repository on the organization's runner. The sample policy is `examples/policy/iconforge-policy.json`.
+- **Code.** `packages/automation/src/policy.ts` (`parsePolicy`, `checkPolicy`); CLI handler in `apps/cli/src/commands.ts`.
+- **Tests.** 18 unit tests (parsing refusals, rule floors on set and icon, a stricter project left alone, licences, traced icons, metadata, naming, limits, nested layers, SARIF) and 8 CLI tests (pass and fail, failOn precedence, SARIF schema, invalid, missing and oversized files, the sample policy).
+- **Not done.** The editor does not show policy findings; attaching a policy to a project is a product decision for later.
+
 ## Self-run sync and sharing server (post-V1 "Later" list, cloud (ASP.NET Core) sync/sharing, 2026-12-12)
 
 - **What.** `apps/sync-server`: an ASP.NET Core 8 minimal-API server that stores `.iconproj` archives with strong SHA-256 ETags, required preconditions (428 without, 412 when stale), kept earlier revisions, hashed bearer tokens and revocable read-only share links with per-client rate limiting ([ADR-035](adr/ADR-035-sync-server.md), [SYNC_SERVER.md](SYNC_SERVER.md)). Framework references only, no NuGet packages. Run by whoever wants it; nothing is hosted or published.

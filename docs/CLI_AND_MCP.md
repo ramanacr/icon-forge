@@ -56,6 +56,19 @@ iconforge compile set.iconproj --profile web-svg --out dist/icons
 iconforge compile set.iconproj --profile web-svg --out dist/icons --check
 ```
 
+#### Framework packages
+
+```text
+iconforge compile <project> --profile <svg profile> --out <dir> --framework react,vue,angular,web-component
+                  --package-name <npm name> [--package-version 0.1.0] [--element-prefix if] [--check]
+```
+
+With `--framework`, the named SVG profile is compiled with its precision, token paint as `currentColor`, no size attributes and no metadata, then turned into one source package per framework: `<package-name>-react`, `-vue`, `-angular` (an Angular library for ng-packagr) and `-elements` (custom elements, tag `<prefix>-icon-<name>`). Each package has one module per icon and variant, TypeScript declarations, `sideEffects: false`, the project's `LICENSES.txt` and `ATTRIBUTIONS.md` and a README. Every component takes `label` (accessible name; empty hides the icon from assistive technology; informative icons default to their label, decorative ones to none) and `size` (default `1em`). The custom elements build their SVG with DOM calls, so they run under a Trusted Types CSP. The options are hashed into `manifest.json`, so `--check` fails when any of them change. Nothing is published; `--package-name` is only written into the generated `package.json` files. Other flags without `--framework`, an unknown framework or a missing `--package-name` exit 2.
+
+```bash
+iconforge compile set.iconproj --profile web-svg --out dist/packages --framework react,angular --package-name @acme/icons
+```
+
 Profiles are created in the browser (Font Lab saves a font profile) or by sending an `exportProfile.upsert` command through `exec`.
 
 ### inspect

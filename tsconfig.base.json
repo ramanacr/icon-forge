@@ -24,6 +24,7 @@
       "@iconforge/export-raster": ["./packages/export-raster/src/index.ts"],
       "@iconforge/export-raster/png": ["./packages/export-raster/src/png.ts"],
       "@iconforge/export-ico": ["./packages/export-ico/src/index.ts"],
+      "@iconforge/export-framework": ["./packages/export-framework/src/index.ts"],
       "@iconforge/outline": ["./packages/outline/src/index.ts"],
       "@iconforge/outline-wasm": ["./packages/outline-wasm/pkg/iconforge_outline_wasm"],
       "@iconforge/export-font": ["./packages/export-font/src/index.ts"],

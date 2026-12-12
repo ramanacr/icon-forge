@@ -167,6 +167,25 @@ describe('import, export and migrate', () => {
     expect((await run(['compile', file, '--profile', 'web-svg', '--out', out, '--check', '--json'])).code).toBe(1);
   });
 
+  it('compiles framework packages from an SVG profile with --framework, and checks them', async () => {
+    const { root, file } = await setup();
+    const out = join(root, 'packages');
+    const command = ['compile', file, '--profile', 'web-svg', '--out', out, '--framework', 'react,web-component', '--package-name', '@acme/icons'];
+    const built = await run([...command, '--json']);
+    expect(built.code).toBe(0);
+    expect(built.json.files).toContain('react/package.json');
+    expect(built.json.files).toContain('web-component/index.js');
+    expect(built.json.files).toContain('manifest.json');
+    expect(built.json.files.some((path: string) => path.startsWith('vue/'))).toBe(false);
+    expect(JSON.parse(await readFile(join(out, 'react/package.json'), 'utf8'))).toMatchObject({ name: '@acme/icons-react', version: '0.1.0' });
+    expect((await run([...command, '--check'])).code).toBe(0);
+    expect((await run([...command, '--package-version', '1.0.0', '--check'])).code).toBe(1);
+    expect((await run(['compile', file, '--profile', 'web-svg', '--out', out, '--framework', 'svelte', '--package-name', 'x'])).code).toBe(2);
+    expect((await run(['compile', file, '--profile', 'web-svg', '--out', out, '--framework', 'react'])).code).toBe(2);
+    expect((await run(['compile', file, '--profile', 'web-svg', '--out', out, '--package-name', 'x'])).code).toBe(2);
+    expect((await run(['compile', file, '--profile', 'web-svg', '--out', out, '--framework', 'react', '--package-name', 'Bad Name'])).code).toBe(2);
+  });
+
   it('flattens clip paths on import (Paper.js in Node) and rejects unsupported clips atomically', async () => {
     const { root, file } = await setup();
     const clip = join(root, 'clip-simple.svg');

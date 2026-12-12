@@ -1,0 +1,8 @@
+{
+  "name": "export-framework",
+  "tags": ["scope:infra", "type:adapter", "layer:export-framework"],
+  "targets": {
+    "test": { "command": "vitest run packages/export-framework" },
+    "typecheck": { "command": "tsc --noEmit" }
+  }
+}

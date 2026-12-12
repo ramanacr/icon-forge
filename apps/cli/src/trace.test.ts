@@ -123,7 +123,7 @@ describe('iconforge trace', () => {
     await writeFile(join(root, 'photo.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
     expect((await run(['trace', '--image', join(root, 'photo.jpg'), '--out', out])).stderr).toContain('could not be read');
     await writeFile(join(root, 'notes.png'), 'not an image at all, whatever the extension says');
-    expect((await run(['trace', '--image', join(root, 'notes.png'), '--out', out])).stderr).toContain('Pick a PNG or JPEG image');
+    expect((await run(['trace', '--image', join(root, 'notes.png'), '--out', out])).stderr).toContain('Pick a PNG, JPEG or WebP image');
     expect((await run(['trace', '--image', png, '--out', out, '--threshold', '300'])).code).toBe(2);
     expect((await run(['trace', '--image', png, '--out', out, '--grid', '20'])).code).toBe(2);
     await writeFile(join(root, 'blank.png'), renderLogo(32, () => false));
@@ -139,7 +139,7 @@ describe('iconforge trace with JPEG and interlaced PNG, and WebP refused (ADR-03
     const reference = join(root, 'reference.svg');
     await writeFile(join(root, 'logo.png'), logo);
     expect((await run(['trace', '--image', join(root, 'logo.png'), '--out', reference])).code).toBe(0);
-    for (const [name, mime] of [['logo-96.jpg', 'image/jpeg'], ['logo-96-adam7.png', 'image/png']] as const) {
+    for (const [name, mime] of [['logo-96.jpg', 'image/jpeg'], ['logo-96-adam7.png', 'image/png'], ['logo-96-lossless.webp', 'image/webp']] as const) {
       const path = join(root, name);
       await writeFile(path, imageBytes(name));
       const out = join(root, `${name}.svg`);
@@ -169,10 +169,9 @@ describe('iconforge trace with JPEG and interlaced PNG, and WebP refused (ADR-03
     const out = join(root, 'o.svg');
     for (const [name, bytes, message] of [
       ['wide.jpg', imageBytes('wide-4100x2.jpg'), 'larger than 4096 by 4096 pixels'],
-      ['photo.webp', imageBytes('logo-96-lossy.webp'), "WebP is not supported by the CLI yet; convert to PNG or JPEG, or use the web app's Trace image"],
-      ['liar.png', imageBytes('logo-96-lossy.webp'), 'WebP is not supported by the CLI yet'],
+      ['moving.webp', imageBytes('anim-16-2frames.webp'), 'Animated WebP cannot be traced; save one frame as PNG, JPEG or WebP'],
       ['cut.jpg', imageBytes('logo-96.jpg').subarray(0, 400), 'could not be read'],
-      ['anim.gif', Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'latin1'), 'Pick a PNG or JPEG image'],
+      ['anim.gif', Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'latin1'), 'Pick a PNG, JPEG or WebP image'],
     ] as const) {
       await writeFile(join(root, name), bytes);
       const result = await run(['trace', '--image', join(root, name), '--out', out]);
@@ -280,7 +279,7 @@ describe('trace_image over MCP', () => {
     expect(record.tracedFrom).toMatchObject({ fileName: 'mark.png', options: { cornerThreshold: 1.2 } });
   }, 60_000);
 
-  it('accepts .jpg and .jpeg only inside the root, decides the format by content, refuses WebP, and keeps every limit (ADR-030)', async () => {
+  it('accepts .jpg, .jpeg and .webp only inside the root, decides the format by content, refuses animated WebP, and keeps every limit (ADR-030)', async () => {
     const w = await workspace(fixture());
     cleanups.push(w.cleanup);
     const outside = await workspace(fixture());
@@ -291,7 +290,8 @@ describe('trace_image over MCP', () => {
     await writeFile(join(w.root, 'art', 'photo.jpg'), bytes('logo-96.jpg'));
     await writeFile(join(w.root, 'art', 'photo.JPEG'), bytes('logo-96-progressive.jpg'));
     await writeFile(join(w.root, 'art', 'sticker.webp'), bytes('logo-96-lossy.webp'));
-    await writeFile(join(w.root, 'art', 'liar.png'), bytes('logo-96-lossy.webp')); // WebP content, PNG name
+    await writeFile(join(w.root, 'art', 'liar.png'), bytes('logo-96-lossless.webp')); // WebP content, PNG name
+    await writeFile(join(w.root, 'art', 'moving.webp'), bytes('anim-16-2frames.webp'));
     await writeFile(join(w.root, 'art', 'wide.jpg'), bytes('wide-4100x2.jpg'));
     await writeFile(join(w.root, 'art', 'cut.jpg'), bytes('logo-96.jpg').subarray(0, 300));
     await writeFile(join(w.root, 'art', 'picture.gif'), Buffer.from('GIF89a'));
@@ -306,20 +306,17 @@ describe('trace_image over MCP', () => {
       const result = await client.callTool({ name: 'trace_image', arguments: args });
       return { isError: result.isError === true, data: JSON.parse((result.content as { text: string }[])[0]!.text) };
     };
-    for (const [path, name] of [['art/photo.jpg', 'photo'], ['art/photo.JPEG', 'photo-two']] as const) {
+    for (const [path, name] of [['art/photo.jpg', 'photo'], ['art/photo.JPEG', 'photo-two'], ['art/sticker.webp', 'sticker'], ['art/liar.png', 'liar']] as const) {
       const outcome = await call({ path, name });
       expect(outcome.isError, `${path}: ${JSON.stringify(outcome.data)}`).toBe(false);
       expect(outcome.data.status).toBe('applied');
     }
-    for (const path of ['art/picture.gif', 'art/picture.txt', '../secret.jpg', join(outside.root, 'secret.jpg'), 'art/linked.jpg', 'art/missing.webp', 'art/sticker.webp']) {
+    for (const path of ['art/picture.gif', 'art/picture.txt', '../secret.jpg', join(outside.root, 'secret.jpg'), 'art/linked.jpg', 'art/missing.webp', 'art/moving.webp']) {
       const outcome = await call({ path, dryRun: true });
       expect(outcome.isError, path).toBe(true);
     }
-    expect((await call({ path: 'art/picture.txt', dryRun: true })).data.error.message).toContain('.png, .jpg, .jpeg');
-    expect((await call({ path: 'art/sticker.webp', dryRun: true })).data.error.message).not.toContain('WebP is not supported'); // refused by extension first
-    const liar = await call({ path: 'art/liar.png', dryRun: true }); // a WebP inside a .png name is caught by its content
-    expect(liar.isError).toBe(true);
-    expect(liar.data.error.message).toContain("WebP is not supported by the CLI yet; convert to PNG or JPEG, or use the web app's Trace image");
+    expect((await call({ path: 'art/picture.txt', dryRun: true })).data.error.message).toContain('.png, .jpg, .jpeg, .webp');
+    expect((await call({ path: 'art/moving.webp', dryRun: true })).data.error.message).toContain('Animated WebP cannot be traced');
     const wide = await call({ path: 'art/wide.jpg', dryRun: true });
     expect(wide.isError).toBe(true);
     expect(wide.data.error.message).toContain('larger than 4096 by 4096 pixels');
@@ -329,7 +326,7 @@ describe('trace_image over MCP', () => {
     const opened = await openProjectArchive(await readFile(w.file));
     if (opened.mode !== 'read-write') throw new Error('read-only');
     const traced = opened.project.provenance.filter(item => item.tracedFrom).map(item => [item.tracedFrom!.fileName, item.tracedFrom!.mimeType]);
-    expect(traced).toEqual([['photo.jpg', 'image/jpeg'], ['photo.JPEG', 'image/jpeg']]);
+    expect(traced).toEqual([['photo.jpg', 'image/jpeg'], ['photo.JPEG', 'image/jpeg'], ['sticker.webp', 'image/webp'], ['liar.png', 'image/webp']]);
   }, 60_000);
 
   it('traces colours: colors, layering and keepBackground, with dryRun first and bad values refused (ADR-030, T3)', async () => {

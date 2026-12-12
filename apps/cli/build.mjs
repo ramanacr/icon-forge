@@ -53,8 +53,11 @@ await build({
     __ICONFORGE_TRACER__: JSON.stringify(tracer),
     __RESVG_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/export-raster/node_modules/@resvg/resvg-wasm/index_bg.wasm')).toString('base64')),
     __OUTLINE_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm')).toString('base64')),
-    // Only the tracer's JPEG decoder uses this, so a build without the tracer neither reads nor embeds it.
-    ...(tracer ? { __JPEG_DEC_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, 'node_modules/@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm')).toString('base64')) } : {}),
+    // Only the tracer's JPEG and WebP decoders use these, so a build without the tracer neither reads nor embeds them.
+    ...(tracer ? {
+      __JPEG_DEC_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, 'node_modules/@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm')).toString('base64')),
+      __WEBP_DEC_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/webp-wasm/pkg/iconforge_webp_dec.wasm')).toString('base64')),
+    } : {}),
     __WOFF2_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/export-font/node_modules/woff2-encode-wasm/dist/encoder.wasm')).toString('base64')),
   },
 });

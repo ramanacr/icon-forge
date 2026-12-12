@@ -192,7 +192,7 @@ const importSvg: Handler = async args => {
 };
 
 /**
- * ADR-030: trace a PNG or JPEG (found by its first bytes; WebP is refused for now) into a single-colour icon, or (T3) a multi-colour icon with one layer per colour. With a project the result is imported through the same hardened importer and
+ * ADR-030: trace a PNG, JPEG or WebP (found by its first bytes) into a single-colour icon, or (T3) a multi-colour icon with one layer per colour. With a project the result is imported through the same hardened importer and
  * command as `import` (so it is journalled, undoable and carries provenance: file name, size, SHA-256, tracer version and options;
  * the image itself is not stored). `--out` also writes the traced SVG; without a project it only writes the SVG.
  */
@@ -379,7 +379,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
 const TRACE_USAGE = `  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
            [--smoothness 0-2] [--remove-specks px] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32]
            [--colors 2-8|auto] [--layering stacked|cutout] [--keep-background]
-           (trace a PNG or JPEG up to 4096 x 4096 and 20 MiB into a single-colour icon, or with --colors/--layering/--keep-background into one layer per colour;
+           (trace a PNG, JPEG or WebP up to 4096 x 4096 and 20 MiB into a single-colour icon, or with --colors/--layering/--keep-background into one layer per colour;
             imports into the project, or only writes --out without one)
 `;
 

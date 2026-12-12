@@ -1,0 +1,8 @@
+{
+  "name": "webp-wasm",
+  "tags": ["scope:infra", "type:adapter", "layer:webp-wasm"],
+  "targets": {
+    "build": { "command": "packages/webp-wasm/build-wasm.sh" },
+    "test": { "command": "cargo test --locked --manifest-path packages/webp-wasm/Cargo.toml" }
+  }
+}

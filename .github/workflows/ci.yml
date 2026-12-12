@@ -159,6 +159,19 @@ jobs:
             wasm-pack --version; rustc -vV | head -3; env | grep -E 'RUSTFLAGS|CARGO' || true
             exit 1
           fi
+      # The CLI's WebP decoder (ADR-030): pure-Rust image-webp, built without wasm-bindgen; the committed module must equal the rebuild,
+      # since apps/cli/src/codec-wasm.ts pins its SHA-256.
+      - run: cargo fmt --manifest-path packages/webp-wasm/Cargo.toml --check
+      - run: cargo test --locked --manifest-path packages/webp-wasm/Cargo.toml
+      - run: packages/webp-wasm/build-wasm.sh
+      - name: Committed WebP decoder must equal the rebuild
+        run: |
+          if ! git diff --exit-code --stat -- packages/webp-wasm/pkg; then
+            sha256sum packages/webp-wasm/pkg/*.wasm
+            strings -n 8 packages/webp-wasm/pkg/iconforge_webp_dec.wasm | grep -E '/(home|workspace|rustc|root)' | sort -u | head -40
+            rustc -vV | head -3
+            exit 1
+          fi
 
   web-container:
     needs: foundations

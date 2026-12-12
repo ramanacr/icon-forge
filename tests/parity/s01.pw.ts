@@ -11,7 +11,7 @@ import type { ProjectV1, SceneNodeV1 } from '../../packages/project-model/src/ty
 
 const sourceDir = resolve('packages/project-model/src');
 const goldenSha256 = '33f5f4ac03efa3b64f81218335455f8dde6fa536317a70cc018f83c1b24eec9d';
-const replayGoldenSha256 = '38c845166678bd1515b504be7896ca9397d2abb7a4c4970359b76062fee87aea';
+const replayGoldenSha256 = '1295ad240104f1a135be9554759c69ad1d244da3a6cf23faa7cad5827a75e110';
 const svgGoldenSha256 = 'a97ce291647a5d1ba2dd139f51ad01a543ea645856298f1c826e2be27f69df4b';
 let outputDir: string;
 let server: Server;
@@ -93,7 +93,7 @@ test('S-01 static component and selected variant SVG match Node and Chromium', a
     x: 2, y: 2, width: 20, height: 20, rx: 0, ry: 0, fill: { kind: 'color', value: '#334455' } };
   const instance: SceneNodeV1 = { id: id(5), type: 'instance', visible: true, locked: false,
     componentId: id(3), arguments: {} };
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(1), name: 'Variant corpus', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(1), name: 'Variant corpus', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -119,7 +119,7 @@ test('S-01 static component and selected variant SVG match Node and Chromium', a
 test('S-01 parameterized component SVG matches Node and Chromium', async ({ page }) => {
   const compiler = await import(pathToFileURL(join(outputDir, 'compiler.js')).href);
   const id = (number: number): string => `0198e09b-a810-7000-8000-${number.toString(16).padStart(12, '0')}`;
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(31), name: 'Bound component', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(31), name: 'Bound component', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -191,7 +191,7 @@ test('Phase 1 SVG profile artifacts and manifest match Node and Chromium', async
 test('Phase 1 bounds and grid queries match Node and Chromium', async ({ page }) => {
   const geometry = await import(pathToFileURL(join(outputDir, 'geometry.js')).href);
   const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(101), name: 'Geometry parity', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(101), name: 'Geometry parity', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'filled', stroke: { width: 1, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 0,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -271,7 +271,7 @@ test('Phase 1 transform gesture commits and replays identically in Node and Chro
 
 test('Phase 1 programmatic SVG renderer matches exported scene pixels', async ({ page }) => {
   const id = (part: number): string => `0198e09b-a810-7000-8000-${part.toString(16).padStart(12, '0')}`;
-  const project: ProjectV1 = { schemaVersion: '1.0', id: id(91), name: 'Renderer fixture', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: id(91), name: 'Renderer fixture', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'custom', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -400,7 +400,7 @@ test('S-01 deterministic corpus has pinned JSON and SVG hashes', async ({ page }
   const rect = (number: number): Extract<SceneNodeV1, { type: 'rect' }> => ({ id: id(number), type: 'rect', visible: true, locked: false,
     x: 2, y: 2, width: 20, height: 20, rx: 1, ry: 1, fill: { kind: 'token', token: 'currentColor' } });
   const makeProject = (name: string, nodes: SceneNodeV1[]): ProjectV1 => ({
-    schemaVersion: '1.0', id: id(1), name: 'Corpus', revision: 1,
+    schemaVersion: '1.1', id: id(1), name: 'Corpus', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 2, right: 2, bottom: 2, left: 2 },
       style: 'filled', stroke: { width: 1.75, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 2,
       defaultPaintToken: 'currentColor', naming: { pattern: 'kebab', reserved: [] }, severities: {} },
@@ -434,19 +434,19 @@ test('S-01 deterministic corpus has pinned JSON and SVG hashes', async ({ page }
     svg: createHash('sha256').update(compiler.serializeIconSvg(project, project.icons[0], options)).digest('hex'),
   }]));
   const goldenHashes: Record<string, { json: string; svg: string }> = {
-    'arc-to-cubic': { json: 'f0bc6716bc502993dada7a0f22fc4374924a97ad8726deb77d04b7969d22fc25',
+    'arc-to-cubic': { json: 'd39842bd001ad7b141a3c688bd4291b8814d7b74110b6d8e0c95f08d4e41b467',
       svg: 'd709224123dcc251da31140caa9fb06e1a68683064d8f21817d8ccf99c5d352e' },
-    'large-project-serialize': { json: '233cbd322fd5e21180fccebe5606994931c12ab42416ca784029d52f9fa0c9c4',
+    'large-project-serialize': { json: 'f1a3e44ada5481847662a0c168f31455d93a407627422f9fe344576e02ee158f',
       svg: '749ef28b002e95b4ae7e4a5b8b542a8bfcb517368026063101cb03f0a693af6f' },
-    'negative-zero': { json: 'e23860383f09c5546c561e32b30161aafc9b6f149cae873a97f112cf41a11f6c',
+    'negative-zero': { json: '5d4782ad25d2d4beba1ba894f1661f3af0bdb1bb4d4ea94e22ed27826ca4726d',
       svg: '24ffcf863f4b236b29026236d0ae596c6a56e566eb6750aa22b619306c138c30' },
-    'quantize-half-even-boundary': { json: '16b9a7630eedb669f08a863ed44e5fecbdc9a961a0f665cbaa320cf7ad85f7a5',
+    'quantize-half-even-boundary': { json: '6d97b9ae2914a53cc7652be1783d896a404c6abe6b511ad713f2ecbe478a7dad',
       svg: 'f78c137307c268337cd79e5ab5c818f9a0e636ed51cd2b3448324455247b86e1' },
-    'rotate-15deg': { json: '297ad7a40292fde8b73f4dfe9cc6785dbd8289d1e8a5a35db1a93de40955bdaf',
+    'rotate-15deg': { json: '9fa28a404ab7f611c2aef450ed009829375f1fc9785dd7ea4c313529e7cf6eb2',
       svg: 'cbe4aee2eb2667940d830b551c90063b597191d644fe3ec418930be99eee01ea' },
-    'rotate-arbitrary': { json: 'dc908f17656856764adcfae4172f702f42502dff5d40d27ece3e8d112c508051',
+    'rotate-arbitrary': { json: 'ddd7fc5f19a6a1f989897f724d5b938b2ceb7bee07d10a223114942031344185',
       svg: '5ba9a2d026683d217c4a7115f2d57dfc9d7e3cac0a516d285462334a7b5c6697' },
-    'scale-non-uniform': { json: 'c8a81414e0a1dc0edeb9b9996ebb11c425c6266a1e808dd85ca4287667ab0822',
+    'scale-non-uniform': { json: '7277dd2b4056909941a179563f6fed1891ce9777b00be3013c23934d511b9bf4',
       svg: 'd4bcbbd37386d02c97d05a0cd095282152d5e840d387cea8710c85740a4b1682' },
   };
   expect(nodeHashes).toEqual(goldenHashes);

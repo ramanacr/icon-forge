@@ -17,7 +17,8 @@ export interface FrameworkIconInput {
   name: string;
   /** Canonical SVG from `@iconforge/export-svg` (currentColor paint, no size attributes, no metadata). */
   svg: string;
-  accessibility: { kind: 'decorative' | 'informative'; label?: string };
+  /** As stored on the icon. An interactive icon renders hidden: its control label belongs on the host control. */
+  accessibility: { kind: 'decorative' | 'informative'; label?: string } | { kind: 'interactive'; label: string };
 }
 
 export interface FrameworkPackageOptions {
@@ -100,7 +101,7 @@ Every icon has the same two properties, and passes any other attribute on to the
 
 | Property | Default | Effect |
 | --- | --- | --- |
-| \`label\` | the icon's label for informative icons, none for decorative icons | Sets \`role="img"\` and \`aria-label\`. With no label the SVG is \`aria-hidden="true"\`. |
+| \`label\` | the icon's label for informative icons, none for decorative and interactive icons | Sets \`role="img"\` and \`aria-label\`. With no label the SVG is \`aria-hidden="true"\`. |
 | \`size\` | \`1em\` | Width and height. |
 
 Theme-token colours follow the text colour (\`currentColor\`); fixed colours stay as designed.
@@ -111,6 +112,8 @@ Theme-token colours follow the text colour (\`currentColor\`); fixed colours sta
 - An icon inside a control that already has a name, such as a button with text or an \`aria-label\`, should have an empty
   \`label\`, so screen readers do not announce it twice.
 - An icon next to visible text that says the same thing is decorative: leave \`label\` empty.
+- An icon designed as the only content of a control (interactive) renders hidden. Give the control itself the name listed
+  for that icon under \`controlLabels\` in the build's \`manifest.json\`, for example \`<button aria-label="Close">\`.
 `;
 
 function packageJson(name: string, version: string, extra: Record<string, unknown>): string {

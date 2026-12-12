@@ -34,7 +34,7 @@ describe('bundled starter library', () => {
       expect(result.icon.nodes.length, entry.name).toBeGreaterThan(0);
       return result.icon;
     });
-    const project: ProjectV1 = { schemaVersion: '1.0', id: nextNodeId(), name: 'starters', revision: 0, designSystem,
+    const project: ProjectV1 = { schemaVersion: '1.1', id: nextNodeId(), name: 'starters', revision: 0, designSystem,
       tokens: [], components: [], icons: imported, exportProfiles: [], provenance: [] };
     // Starters keep literal colours and freehand curves, so only the stroke and safe-area rules must pass.
     for (const icon of imported) {

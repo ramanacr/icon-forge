@@ -41,7 +41,7 @@ function outlineShapes(index: number): SceneNodeV1[] {
 
 function project(name: string, style: ProjectV1['designSystem']['style'], icons: IconV1[],
   profiles: ExportProfileV1[], extra: Partial<ProjectV1> = {}): ProjectV1 {
-  return { schemaVersion: '1.0', id: id(1), name, revision: 1, designSystem: design(style),
+  return { schemaVersion: '1.1', id: id(1), name, revision: 1, designSystem: design(style),
     tokens: [], components: [], provenance: [], exportProfiles: profiles, icons, ...extra };
 }
 

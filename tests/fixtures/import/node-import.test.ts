@@ -14,7 +14,7 @@ const bytes = (source: string): Uint8Array => new TextEncoder().encode(source);
 
 function exportSvg(icon: IconV1): string {
   const plain = { ...icon, provenanceIds: [] };
-  const project: ProjectV1 = { schemaVersion: '1.0', id: '0198e09b-a810-7000-8000-000000000003', name: 'fixtures', revision: 1,
+  const project: ProjectV1 = { schemaVersion: '1.1', id: '0198e09b-a810-7000-8000-000000000003', name: 'fixtures', revision: 1,
     designSystem: { grid: { width: 24, height: 24 }, safeArea: { top: 0, right: 0, bottom: 0, left: 0 }, style: 'filled',
       stroke: { width: 2, cap: 'round', join: 'round', miterLimit: 4 }, cornerRadius: 0, defaultPaintToken: 'currentColor',
       naming: { pattern: 'kebab', reserved: [] }, severities: {} },

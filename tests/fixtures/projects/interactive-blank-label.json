@@ -1,0 +1,353 @@
+{
+  "schemaVersion": "1.1",
+  "id": "0198e09b-a810-7000-8000-000000000001",
+  "name": "Representative",
+  "revision": 42,
+  "designSystem": {
+    "grid": {
+      "width": 24,
+      "height": 24
+    },
+    "safeArea": {
+      "top": 2,
+      "right": 2,
+      "bottom": 2,
+      "left": 2
+    },
+    "style": "outline",
+    "stroke": {
+      "width": 1.75,
+      "cap": "round",
+      "join": "round",
+      "miterLimit": 4
+    },
+    "cornerRadius": 2,
+    "defaultPaintToken": "currentColor",
+    "naming": {
+      "pattern": "kebab",
+      "reserved": []
+    },
+    "severities": {}
+  },
+  "tokens": [
+    {
+      "name": "brand",
+      "light": "#0a7cff",
+      "dark": "#66b0ff"
+    }
+  ],
+  "components": [
+    {
+      "id": "0198e09b-a810-7000-8000-00000000000a",
+      "name": "dot",
+      "parameters": [
+        {
+          "name": "radius",
+          "type": "number",
+          "default": 2,
+          "min": 1,
+          "max": 4
+        },
+        {
+          "name": "shown",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "bindings": [
+        {
+          "parameter": "radius",
+          "nodeId": "0198e09b-a810-7000-8000-00000000000b",
+          "field": "rx"
+        },
+        {
+          "parameter": "radius",
+          "nodeId": "0198e09b-a810-7000-8000-00000000000b",
+          "field": "ry"
+        },
+        {
+          "parameter": "shown",
+          "nodeId": "0198e09b-a810-7000-8000-00000000000b",
+          "field": "visible"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "0198e09b-a810-7000-8000-00000000000b",
+          "type": "ellipse",
+          "visible": true,
+          "locked": false,
+          "cx": 12,
+          "cy": 12,
+          "rx": 2,
+          "ry": 2,
+          "fill": {
+            "kind": "token",
+            "token": "brand"
+          }
+        }
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "id": "0198e09b-a810-7000-8000-000000000014",
+      "name": "heart-pulse",
+      "aliases": [
+        "cardio"
+      ],
+      "tags": [
+        "health"
+      ],
+      "viewBox": [
+        0,
+        0,
+        24,
+        24
+      ],
+      "nodes": [
+        {
+          "id": "0198e09b-a810-7000-8000-000000000015",
+          "type": "group",
+          "visible": true,
+          "locked": false,
+          "transform": [
+            1,
+            0,
+            0,
+            1,
+            0.5,
+            -0.25
+          ],
+          "children": [
+            {
+              "id": "0198e09b-a810-7000-8000-000000000016",
+              "type": "path",
+              "visible": true,
+              "locked": false,
+              "fillRule": "nonzero",
+              "stroke": {
+                "paint": {
+                  "kind": "token",
+                  "token": "currentColor"
+                },
+                "width": 1.75,
+                "cap": "round",
+                "join": "round",
+                "miterLimit": 4
+              },
+              "path": [
+                {
+                  "start": [
+                    3,
+                    12
+                  ],
+                  "segments": [
+                    {
+                      "k": "L",
+                      "to": [
+                        7,
+                        12
+                      ]
+                    },
+                    {
+                      "k": "Q",
+                      "c": [
+                        9,
+                        4
+                      ],
+                      "to": [
+                        11,
+                        12
+                      ]
+                    },
+                    {
+                      "k": "C",
+                      "c1": [
+                        12,
+                        16
+                      ],
+                      "c2": [
+                        14,
+                        16
+                      ],
+                      "to": [
+                        15,
+                        12
+                      ]
+                    },
+                    {
+                      "k": "L",
+                      "to": [
+                        21,
+                        12
+                      ]
+                    }
+                  ],
+                  "closed": false
+                }
+              ]
+            },
+            {
+              "id": "0198e09b-a810-7000-8000-000000000017",
+              "type": "rect",
+              "visible": true,
+              "locked": true,
+              "x": 2,
+              "y": 2,
+              "width": 20,
+              "height": 20,
+              "rx": 2,
+              "ry": 2,
+              "stroke": {
+                "paint": {
+                  "kind": "token",
+                  "token": "currentColor"
+                },
+                "width": 1.75,
+                "cap": "round",
+                "join": "round",
+                "miterLimit": 4
+              }
+            }
+          ]
+        },
+        {
+          "id": "0198e09b-a810-7000-8000-000000000018",
+          "type": "instance",
+          "visible": true,
+          "locked": false,
+          "componentId": "0198e09b-a810-7000-8000-00000000000a",
+          "arguments": {
+            "radius": 3
+          }
+        }
+      ],
+      "variants": [
+        {
+          "id": "0198e09b-a810-7000-8000-000000000019",
+          "name": "filled",
+          "dimensions": {
+            "style": "filled"
+          },
+          "overrides": [
+            {
+              "op": "setFill",
+              "nodeId": "0198e09b-a810-7000-8000-000000000017",
+              "fill": {
+                "kind": "token",
+                "token": "currentColor"
+              }
+            }
+          ]
+        }
+      ],
+      "accessibility": {
+        "kind": "informative",
+        "label": "Heart pulse"
+      },
+      "provenanceIds": [
+        "0198e09b-a810-7000-8000-00000000001e"
+      ],
+      "font": {
+        "codepoint": 57344,
+        "ligature": "heart-pulse"
+      }
+    },
+    {
+      "id": "0198e09b-a810-7000-8000-00000000001a",
+      "name": "plus",
+      "aliases": [],
+      "tags": [],
+      "viewBox": [
+        0,
+        0,
+        24,
+        24
+      ],
+      "nodes": [
+        {
+          "id": "0198e09b-a810-7000-8000-00000000001b",
+          "type": "line",
+          "visible": true,
+          "locked": false,
+          "x1": 12,
+          "y1": 5,
+          "x2": 12,
+          "y2": 19,
+          "stroke": {
+            "paint": {
+              "kind": "token",
+              "token": "currentColor"
+            },
+            "width": 1.75,
+            "cap": "round",
+            "join": "round",
+            "miterLimit": 4
+          }
+        },
+        {
+          "id": "0198e09b-a810-7000-8000-00000000001c",
+          "type": "polyline",
+          "visible": true,
+          "locked": false,
+          "points": [
+            5,
+            12,
+            19,
+            12
+          ],
+          "closed": false,
+          "stroke": {
+            "paint": {
+              "kind": "token",
+              "token": "currentColor"
+            },
+            "width": 1.75,
+            "cap": "round",
+            "join": "round",
+            "miterLimit": 4
+          }
+        }
+      ],
+      "variants": [],
+      "accessibility": {
+        "kind": "interactive",
+        "label": " "
+      },
+      "provenanceIds": []
+    }
+  ],
+  "exportProfiles": [
+    {
+      "id": "0198e09b-a810-7000-8000-000000000028",
+      "name": "web-svg",
+      "target": "svg",
+      "options": {
+        "precision": 3,
+        "sizeAttrs": true,
+        "paintMode": "currentColor",
+        "metadata": false
+      }
+    },
+    {
+      "id": "0198e09b-a810-7000-8000-000000000029",
+      "name": "web-sprite",
+      "target": "sprite",
+      "options": {
+        "idPrefix": "if-",
+        "precision": 3
+      }
+    }
+  ],
+  "provenance": [
+    {
+      "id": "0198e09b-a810-7000-8000-00000000001e",
+      "source": "https://example.invalid/heart.svg",
+      "license": "MIT",
+      "modified": true,
+      "originalSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "importedAt": "2026-11-29T00:00:00Z"
+    }
+  ]
+}

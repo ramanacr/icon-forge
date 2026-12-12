@@ -160,6 +160,8 @@ export function assertProject(input: unknown): ProjectV1 {
     if (names.has(icon.name)) throw new TypeError(`Duplicate icon name: ${icon.name}`);
     names.add(icon.name);
     for (const alias of icon.aliases) checkSlug(alias);
+    // The host control takes its accessible name from an interactive icon's label, so the label cannot be blank.
+    if (icon.accessibility.kind === 'interactive' && icon.accessibility.label.trim() === '') throw new TypeError('Interactive icon needs a label');
     const nodeIds = new Set<string>();
     const collectNodeIds = (nodes: SceneNodeV1[]): void => {
       for (const node of nodes) {

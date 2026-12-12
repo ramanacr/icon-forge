@@ -3,7 +3,7 @@ import type { ProjectV1 } from './types.js';
 import { assertProject } from './validation.js';
 
 const emptyProject: ProjectV1 = {
-  schemaVersion: '1.0', id: '0198e09b-a810-7000-8000-000000000001',
+  schemaVersion: '1.1', id: '0198e09b-a810-7000-8000-000000000001',
   name: 'Medical', revision: 0,
   designSystem: {
     grid: { width: 24, height: 24 },

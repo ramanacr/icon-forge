@@ -967,6 +967,29 @@ test('M2 informative icon label is exported, journalled and reversible', async (
   expect(decorativeSvg).not.toContain('<title>');
 });
 
+test('B-11 interactive icon exports hidden and keeps its control name', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await expect(page.locator('svg [data-node-id]')).toHaveCount(1);
+  await page.getByRole('combobox', { name: 'Icon use' }).selectOption('interactive');
+  await expect(page.getByText('The icon is hidden from screen readers.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Accessible name' }).fill('Close dialog');
+  await page.getByRole('button', { name: 'Apply icon use' }).click();
+  await expect(page.locator('.canvas svg')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.canvas svg title')).toHaveCount(0);
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export SVG' }).click();
+  const svg = await readFile((await (await downloadPromise).path())!, 'utf8');
+  expect(svg).toContain('aria-hidden="true"');
+  expect(svg).not.toContain('Close dialog');
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Icon use' })).toHaveValue('interactive');
+  await expect(page.getByRole('textbox', { name: 'Accessible name' })).toHaveValue('Close dialog');
+});
+
 test('S-06 idle compaction keeps undo available after reload', async ({ page }) => {
   await page.clock.install();
   await page.goto(baseUrl);

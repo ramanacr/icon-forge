@@ -1,0 +1,15 @@
+{
+  "policyVersion": "1",
+  "name": "Example organization policy",
+  "failOn": "error",
+  "rules": {
+    "rule.stroke-width-mismatch": "error",
+    "rule.safe-area": "warning"
+  },
+  "licenses": { "allow": ["MIT", "Apache-2.0", "ISC", "CC0-1.0", "CC-BY-4.0"], "requireForImports": true },
+  "metadata": { "requireTags": true, "requireLabel": true },
+  "naming": { "maxLength": 48, "forbiddenWords": ["temp", "test", "copy", "final"] },
+  "limits": { "maxIcons": 5000, "maxNodesPerIcon": 64 },
+  "exports": { "requiredTargets": ["svg"] },
+  "tracedIcons": "warn"
+}

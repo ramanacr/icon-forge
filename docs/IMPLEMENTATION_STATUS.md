@@ -492,3 +492,11 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Editor.** Icon use offers "Interactive (only content of a button or link)", with a hint under it; the accessible name is required.
 - **Goldens.** Every compiler golden's `manifestSha256` and the pinned archive bytes changed only because the project hash covers `schemaVersion`; no SVG, PNG, ICO, font or framework artifact bytes changed. The project corpus keeps the 1.0 files as historical fixtures (now `migratedFrom: '1.0'`) and adds `representative-1.1` (same canonical bytes as the upgraded 1.0 copy), `interactive-1.1`, `interactive-blank-label` (rejected) and `later-minor-1.2` (read only).
 - **Tests.** Migration unit tests (upgrade, chain limits, later minor, interactive label), stored-row upgrade tests (1.0 journal replays without truncation, checkpoint re-signed with working undo, damaged data untouched), SVG profile manifest test, framework parity test, Chromium/Firefox/WebKit tests for the inspector option and for a 1.0 IndexedDB row.
+
+## Organization policy checks (post-V1 "Later" list, organization policies and CI service, 2026-12-12)
+
+- **What.** `iconforge policy check <project> --policy iconforge-policy.json [--format text|json|sarif]`: minimum rule severities plus licence, metadata, naming, limit, required-export and traced-icon checks, defined in [POLICY.md](POLICY.md) and [ADR-032](adr/ADR-032-organization-policy.md). Read only; SARIF goes to GitHub code scanning through the existing writer.
+- **Self-run, nothing hosted.** The CI side is an example job (`examples/ci/icon-policy.yml`) that builds the CLI from this repository on the organization's runner. The sample policy is `examples/policy/iconforge-policy.json`.
+- **Code.** `packages/automation/src/policy.ts` (`parsePolicy`, `checkPolicy`); CLI handler in `apps/cli/src/commands.ts`.
+- **Tests.** 18 unit tests (parsing refusals, rule floors on set and icon, a stricter project left alone, licences, traced icons, metadata, naming, limits, nested layers, SARIF) and 8 CLI tests (pass and fail, failOn precedence, SARIF schema, invalid, missing and oversized files, the sample policy).
+- **Not done.** The editor does not show policy findings; attaching a policy to a project is a product decision for later.

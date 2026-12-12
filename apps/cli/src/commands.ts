@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { AutomationSession, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions } from '@iconforge/automation';
+import { AutomationSession, MAX_POLICY_BYTES, POLICY_FILE, PolicyError, checkPolicy, importSarif, parsePolicy, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions } from '@iconforge/automation';
 import { runQuery, type QueryV1 } from '@iconforge/application/queries';
 import { QUERY_TYPES } from '@iconforge/application/queries';
 import '@iconforge/application/command-schemas';
@@ -82,6 +82,50 @@ const validate: Handler = async args => {
   for (const diagnostic of diagnostics) counts[diagnostic.severity]++;
   return { exitCode, ...(format === 'json' ? { json: true as const } : {}), data: { ok: exitCode === 0, revision: file.project.revision, counts, failing, diagnostics },
     text: diagnostics.length ? `${diagnosticText(file.project, diagnostics)}\n${counts.error} errors, ${counts.warning} warnings, ${counts.info} info` : 'no diagnostics' };
+};
+
+/** Read and parse a policy file: a missing or unreadable file, bad JSON or an invalid policy is invalid input (exit 2). */
+async function loadPolicy(path: string) {
+  let bytes: Buffer;
+  try {
+    const info = await stat(path);
+    if (!info.isFile()) throw new CliError('policy.invalid', 2, `Not a file: ${path}`);
+    if (info.size > MAX_POLICY_BYTES) throw new CliError('policy.invalid', 2, `Policy file is larger than ${MAX_POLICY_BYTES / 1024} KiB`);
+    bytes = await readFile(path);
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw new CliError('policy.not-found', 2, `Cannot read policy file ${path}`);
+  }
+  let json: unknown;
+  try { json = JSON.parse(bytes.toString('utf8')); } catch { throw new CliError('policy.invalid', 2, `Policy file ${path} is not valid JSON`); }
+  try { return parsePolicy(json); } catch (error) {
+    if (error instanceof PolicyError) throw new CliError('policy.invalid', 2, `Policy file ${path}: ${error.message}`);
+    throw error;
+  }
+}
+
+const policy: Handler = async args => {
+  const action = args.positionals[0]!;
+  if (action !== 'check') throw new CliError('cli.argument.invalid', 2, `Unknown policy action ${action}; use check`);
+  const projectPath = args.positionals[1]!;
+  const policyPath = flag(args, 'policy') ?? POLICY_FILE;
+  const parsed = await loadPolicy(policyPath);
+  const file = await new ProjectFile(projectPath).load();
+  const format: Format = args.flags.json === true ? 'json' : oneOf(flag(args, 'format'), FORMAT, 'text', 'format');
+  const result = checkPolicy(file.project, parsed);
+  const level = flag(args, 'fail-on') === undefined ? result.failOn : failOn(args);
+  const failing = result.diagnostics.filter(diagnostic => SEVERITY_RANK[diagnostic.severity] >= SEVERITY_RANK[level]).length;
+  const exitCode = failing > 0 ? 1 : 0;
+  if (format === 'sarif') {
+    const sarif = toSarif(file.project, result.diagnostics, { artifactUri: projectPath.replace(/\\/g, '/'), toolVersion: CLI_VERSION });
+    return { exitCode, data: { sarif }, text: JSON.stringify(sarif, null, 2) };
+  }
+  const counts = { error: 0, warning: 0, info: 0 };
+  for (const diagnostic of result.diagnostics) counts[diagnostic.severity]++;
+  const name = parsed.name ?? policyPath;
+  return { exitCode, ...(format === 'json' ? { json: true as const } : {}),
+    data: { ok: exitCode === 0, policy: name, failOn: level, revision: file.project.revision, counts, failing, diagnostics: result.diagnostics },
+    text: `${result.diagnostics.length ? `${diagnosticText(file.project, result.diagnostics)}\n` : ''}policy ${name}: ${exitCode === 0 ? 'passed' : 'failed'} (${counts.error} errors, ${counts.warning} warnings, ${counts.info} info; fails on ${level})` };
 };
 
 const frameworkFlags = { framework: 'string', 'package-name': 'string', 'package-version': 'string', 'element-prefix': 'string' } as const;
@@ -375,6 +419,7 @@ export const COMMANDS: Record<string, CommandEntry> = {
   fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
   schemas: { spec: { positionals: [], flags: { ...common, command: 'string' } }, handler: schemas },
+  policy: { spec: { positionals: ['action', 'project'], flags: { ...common, policy: 'string', format: 'string', 'fail-on': 'string' } }, handler: policy },
 };
 
 const TRACE_USAGE = `  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
@@ -400,6 +445,8 @@ ${__ICONFORGE_TRACER__ ? TRACE_USAGE : ''}  make-consistent <project> [--ops str
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
   migrate  <project> --out <file>
   schemas  [--command <type>]
+  policy   check <project> [--policy iconforge-policy.json] [--format text|json|sarif] [--fail-on info|warning|error]
+           (checks the project against an organization policy file; changes nothing)
   mcp      <project> [--read-only] [--root <dir>]
 
 Global: --json machine-readable output, --help, --version.

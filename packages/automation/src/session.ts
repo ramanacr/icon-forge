@@ -379,13 +379,17 @@ export class AutomationSession {
   listResources(): typeof RESOURCES { return RESOURCES; }
   listResourceTemplates(): typeof RESOURCE_TEMPLATES { return RESOURCE_TEMPLATES; }
 
-  readResource(uri: string): ResourceContents {
+  async readResource(uri: string): Promise<ResourceContents> {
     let data: unknown;
     const icon = /^iconforge:\/\/icon\/([0-9a-f-]{36})$/.exec(uri);
     if (uri === 'iconforge://project/summary') data = this.query({ type: 'project.summary' });
     else if (uri === 'iconforge://project/icons') data = this.query({ type: 'icon.list' });
     else if (uri === 'iconforge://project/diagnostics') data = projectDiagnostics(this.project);
-    else if (uri === 'iconforge://schemas/commands') data = this.query({ type: 'command.schemas' });
+    else if (uri === 'iconforge://schemas/commands') {
+      // Loaded on demand: the schema is most of the WebMCP adapter's size, and browsers never read this resource.
+      await import('@iconforge/application/command-schemas');
+      data = this.query({ type: 'command.schemas' });
+    }
     else if (icon) data = this.query({ type: 'icon.get', params: { iconId: icon[1]! } });
     else throw new ToolError('resource.unknown');
     return { uri, mimeType: 'application/json', text: JSON.stringify(data) };

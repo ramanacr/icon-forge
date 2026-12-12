@@ -89,10 +89,10 @@ describe('queries and resources', () => {
     const { diagnostics } = await ok(session, 'validate_project', {});
     expect(diagnostics).toEqual([expect.objectContaining({ code: 'rule.stroke-width-mismatch', fixable: true })]);
     expect(diagnostics[0]).not.toHaveProperty('fix');
-    expect(JSON.parse(session.readResource('iconforge://project/summary').text).name).toBe('Automation fixture');
-    expect(JSON.parse(session.readResource(`iconforge://icon/${id(20)}`).text).name).toBe('thin');
-    expect(JSON.parse(session.readResource('iconforge://schemas/commands').text).types).toContain('set.applyStyle');
-    expect(() => session.readResource('iconforge://secrets')).toThrow('resource.unknown');
+    expect(JSON.parse((await session.readResource('iconforge://project/summary')).text).name).toBe('Automation fixture');
+    expect(JSON.parse((await session.readResource(`iconforge://icon/${id(20)}`)).text).name).toBe('thin');
+    expect(JSON.parse((await session.readResource('iconforge://schemas/commands')).text).types).toContain('set.applyStyle');
+    await expect(session.readResource('iconforge://secrets')).rejects.toThrow('resource.unknown');
   });
 });
 

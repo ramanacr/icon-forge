@@ -3,6 +3,7 @@ import type { ComponentV1, IconV1 } from '@iconforge/project-model';
 import { compileSvgProfile } from '@iconforge/compiler-core';
 import { ProjectDispatcher } from './dispatcher.js';
 import { QUERY_TYPES, runQuery } from './queries.js';
+import './command-schemas.js';
 
 const pid = '0198e09b-a810-7000-8000-000000000001';
 let counter = 0x500;

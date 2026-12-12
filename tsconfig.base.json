@@ -6,6 +6,7 @@
       "@iconforge/commands/schema": ["./packages/commands/src/schema.ts"],
       "@iconforge/application": ["./packages/application/src/index.ts"],
       "@iconforge/application/queries": ["./packages/application/src/queries.ts"],
+      "@iconforge/application/command-schemas": ["./packages/application/src/command-schemas.ts"],
       "@iconforge/persistence": ["./packages/persistence/src/index.ts"],
       "@iconforge/import-svg": ["./packages/import-svg/src/index.ts"],
       "@iconforge/import-svg/node": ["./packages/import-svg/src/node.ts"],

@@ -12,6 +12,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./queries": "./src/queries.ts"
+    "./queries": "./src/queries.ts",
+    "./command-schemas": "./src/command-schemas.ts"
   }
 }

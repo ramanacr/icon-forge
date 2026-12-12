@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { AutomationSession, importSarif, projectDiagnostics, toSarif, type FixableDiagnostic, type MutationOutcome, type TraceImageOptions } from '@iconforge/automation';
 import { runQuery, type QueryV1 } from '@iconforge/application/queries';
 import { QUERY_TYPES } from '@iconforge/application/queries';
+import '@iconforge/application/command-schemas';
 import { encodeProjectArchive, openProjectArchive } from '@iconforge/persistence';
 import type { ProjectV1 } from '@iconforge/project-model';
 import { parseArgs, type CommandSpec, type ParsedArgs } from './args.js';

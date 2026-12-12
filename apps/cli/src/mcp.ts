@@ -41,8 +41,8 @@ export async function createMcpServer(projectPath: string, options: McpServerOpt
 
   server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: session.listResources().map(resource => ({ ...resource })) }));
   server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({ resourceTemplates: session.listResourceTemplates().map(template => ({ ...template })) }));
-  server.setRequestHandler(ReadResourceRequestSchema, request => serial(() => {
-    try { return { contents: [session.readResource(request.params.uri)] }; }
+  server.setRequestHandler(ReadResourceRequestSchema, request => serial(async () => {
+    try { return { contents: [await session.readResource(request.params.uri)] }; }
     catch (error) { throw new McpError(ErrorCode.InvalidParams, errorCode(error)); }
   }));
   return { server, session };

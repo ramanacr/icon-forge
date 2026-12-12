@@ -1,6 +1,5 @@
 import { assertProject, type ExportProfileV1, type IconV1, type ProjectV1, type SceneNodeV1, type UUID } from '@iconforge/project-model';
 import type { CommandEnvelopeV1 } from '@iconforge/commands';
-import { COMMAND_SCHEMA } from '@iconforge/commands/schema';
 import { evaluateIconRules } from '@iconforge/rules';
 import { compileSpriteProfile, compileSvgProfile, SVG_COMPILER_VERSION } from '@iconforge/compiler-core';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -65,12 +64,21 @@ export interface QueryResultMap {
   'command.schemas': { commandVersion: '1.0'; schema: Readonly<Record<string, unknown>>; types: string[] };
 }
 
+let commandSchema: Readonly<Record<string, unknown>> | undefined;
+
+/**
+ * Installs the generated command schema for the `command.schemas` query. Importing
+ * `@iconforge/application/command-schemas` does this; the schema is large, so bundles that never answer that query
+ * (the browser WebMCP adapter loads it only when the schema resource is read) do not carry it.
+ */
+export function installCommandSchema(schema: Readonly<Record<string, unknown>>): void { commandSchema = schema; }
+
 function countNodes(nodes: readonly SceneNodeV1[]): number {
   return nodes.reduce((total, node) => total + 1 + (node.type === 'group' ? countNodes(node.children) : 0), 0);
 }
 
-function commandTypes(): string[] {
-  const defs = (COMMAND_SCHEMA as { $defs?: Record<string, unknown> }).$defs ?? {};
+function commandTypes(schema: Readonly<Record<string, unknown>>): string[] {
+  const defs = (schema as { $defs?: Record<string, unknown> }).$defs ?? {};
   const found = new Set<string>();
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) { value.forEach(visit); return; }
@@ -99,10 +107,11 @@ export function runQuery<T extends QueryV1['type']>(input: ProjectV1, query: Ext
 
 function execute(input: ProjectV1, query: QueryV1, context?: FixEnvelopeContext): QueryResultMap[QueryV1['type']] {
   if (query.type === 'command.schemas') {
-    const types = commandTypes();
+    if (commandSchema === undefined) throw new TypeError('query.command-schemas.unavailable');
+    const types = commandTypes(commandSchema);
     const requested = query.params?.type;
     if (requested !== undefined && !types.includes(requested)) throw new TypeError('query.command-type.unknown');
-    return { commandVersion: '1.0', schema: structuredClone(COMMAND_SCHEMA),
+    return { commandVersion: '1.0', schema: structuredClone(commandSchema),
       types: requested === undefined ? types : [requested] };
   }
   if (query.type === 'compile.capabilities') {

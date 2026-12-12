@@ -41,7 +41,7 @@ const fails = async (session: AutomationSession, name: string, args: unknown): P
 describe('tool catalogue', () => {
   it('is static, schema-described and omits mutating tools when read-only', () => {
     expect(TOOLS.map(tool => tool.name)).toEqual(['project_summary', 'list_icons', 'get_icon', 'validate_project', 'import_svg', 'trace_image',
-      'create_icon_from_primitives', 'apply_set_style', 'apply_fix', 'create_variant', 'compile_profile']);
+      'create_icon_from_primitives', 'apply_set_style', 'apply_fix', 'create_variant', 'compile_profile', 'compile_framework_packages']);
     for (const tool of TOOLS) expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
     const names = setup({ readOnly: true }).session.listTools().map(tool => tool.name);
     expect(names).toEqual(['project_summary', 'list_icons', 'get_icon', 'validate_project', 'compile_profile']);
@@ -196,6 +196,24 @@ describe('mutations', () => {
     expect(result).not.toHaveProperty('files');
     expect(await fails(session, 'compile_profile', { profileName: 'web-svg', outDir: 'dist' })).toBe('tool.unavailable');
     expect((await ok(session, 'compile_profile', { profileName: 'missing' })).status).toBe('rejected');
+  });
+
+  it('lists compile_framework_packages only for hosts that build framework packages and passes the defaults', async () => {
+    expect(setup().session.listTools().map(tool => tool.name)).not.toContain('compile_framework_packages');
+    expect(await fails(setup().session, 'compile_framework_packages', { profileName: 'web-svg', frameworks: ['react'], packageName: 'acme-icons' }))
+      .toBe('tool.unavailable');
+    const calls: unknown[] = [];
+    const project = setup().session.project;
+    const session = new AutomationSession(project, {}, { compileFramework: async (_project, profileName, options) => {
+      calls.push({ profileName, options });
+      return { status: 'compiled', revision: 1, artifacts: [{ path: 'react/package.json', bytes: 2, sha256: 'a'.repeat(64), mediaType: 'application/json' }], files: {}, diagnostics: [] };
+    } } as AutomationHost);
+    expect(session.listTools().map(tool => tool.name)).toContain('compile_framework_packages');
+    const result = await ok(session, 'compile_framework_packages', { profileName: 'web-svg', frameworks: ['react', 'vue'], packageName: '@acme/icons' });
+    expect(result.status).toBe('compiled');
+    expect(calls).toEqual([{ profileName: 'web-svg', options: { frameworks: ['react', 'vue'], packageName: '@acme/icons', version: '0.1.0', elementPrefix: 'if' } }]);
+    expect(await fails(session, 'compile_framework_packages', { profileName: 'web-svg', frameworks: ['svelte'], packageName: 'x' })).toBe('tool.input.invalid');
+    expect(await fails(session, 'compile_framework_packages', { profileName: 'web-svg', frameworks: ['react', 'react'], packageName: 'x' })).toBe('tool.input.invalid');
   });
 });
 

@@ -30,6 +30,14 @@ export interface PreparedImport {
  * Everything an adapter must supply: IDs, clock, filesystem and the heavy compilers. The session itself performs no I/O
  * (ADR-018, AC principle 3), so the same session backs the CLI, MCP and the WebMCP adapter.
  */
+/** The options `compile_framework_packages` passes to the host (the export-framework package validates them). */
+export interface FrameworkPackageRequest {
+  frameworks: ('react' | 'vue' | 'angular' | 'web-component')[];
+  packageName: string;
+  version: string;
+  elementPrefix: string;
+}
+
 export interface AutomationHost {
   actor: 'cli' | 'mcp' | 'webmcp';
   newId(): string;
@@ -48,6 +56,8 @@ export interface AutomationHost {
   readSvg?(path: string): Promise<Uint8Array>;
   /** Compile any target; defaults to the compiler-core query (svg and sprite). */
   compile?(project: ProjectV1, profileName: string): Promise<CompileRunResultV1>;
+  /** Generate framework packages from an SVG profile. Hosts without it do not list `compile_framework_packages`. */
+  compileFramework?(project: ProjectV1, profileName: string, options: FrameworkPackageRequest): Promise<CompileRunResultV1>;
   /** Write artifacts below the approved directory and return the directory written; the host enforces the sandbox. */
   writeArtifacts?(dir: string, files: Record<string, Uint8Array>): Promise<string>;
   /** Called after every applied command with the full new state; must be atomic. */
@@ -192,7 +202,11 @@ export class AutomationSession {
     return this.backend instanceof DispatcherBackend ? this.backend.dispatcher.exportDryRuns() : [];
   }
 
-  private supported(tool: ToolDefinition): boolean { return tool.needs !== 'trace' || this.host.traceImage !== undefined; }
+  private supported(tool: ToolDefinition): boolean {
+    if (tool.needs === 'trace') return this.host.traceImage !== undefined;
+    if (tool.needs === 'framework') return this.host.compileFramework !== undefined;
+    return true;
+  }
   listTools(): ToolDefinition[] { return TOOLS.filter(tool => this.supported(tool) && (!this.readOnly || !tool.mutating)); }
   /**
    * Tools a long-lived adapter (WebMCP) registers once: with a live read-only predicate the writable state can change
@@ -272,6 +286,7 @@ export class AutomationSession {
         return this.apply(this.envelope('variant.add', { iconId: input.iconId, variant }, extra));
       }
       case 'compile_profile': return this.compile(input);
+      case 'compile_framework_packages': return this.compile(input, true);
       default: throw new ToolError('tool.unknown');
     }
   }
@@ -365,10 +380,15 @@ export class AutomationSession {
       fix: this.envelope(found.fix.type, found.fix.payload) };
   }
 
-  private async compile(input: Record<string, unknown>): Promise<unknown> {
+  private async compile(input: Record<string, unknown>, framework = false): Promise<unknown> {
     const profileName = input.profileName as string;
-    const result = this.host.compile ? await this.host.compile(this.project, profileName)
-      : this.query({ type: 'compile.run', params: { profileName } });
+    if (framework && !this.host.compileFramework) throw new ToolError('tool.unavailable', 'This host cannot build framework packages');
+    const result = framework
+      ? await this.host.compileFramework!(this.project, profileName, { frameworks: input.frameworks as FrameworkPackageRequest['frameworks'],
+        packageName: input.packageName as string, version: (input.packageVersion as string | undefined) ?? '0.1.0',
+        elementPrefix: (input.elementPrefix as string | undefined) ?? 'if' })
+      : this.host.compile ? await this.host.compile(this.project, profileName)
+        : this.query({ type: 'compile.run', params: { profileName } });
     const { files, ...rest } = result;
     if (typeof input.outDir !== 'string') return rest;
     if (result.status !== 'compiled') return rest;

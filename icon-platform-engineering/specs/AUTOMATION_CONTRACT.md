@@ -47,6 +47,7 @@ Coarse, intention-level, schema-described; never raw DOM or raw patches.
 | `apply_fix` | `rule.applyFix` | yes |
 | `create_variant` | `variant.add` | yes |
 | `compile_profile` | `compile.run` | no (writes artifacts to an output dir the host approved) |
+| `compile_framework_packages` | host `compileFramework` (listed only by hosts that have it) | no (writes artifacts to an output dir the host approved) |
 
 `--read-only` registers only non-mutating tools. Tool descriptions are static text authored in the repository, never derived from project content (prevents prompt injection via icon names/metadata reaching tool definitions). Tool results containing user content are returned as data fields, not as instructions.
 

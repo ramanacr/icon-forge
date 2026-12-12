@@ -482,3 +482,9 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - The generated command schema (about 125 KB) no longer ships inside the WebMCP adapter. `runQuery({ type: 'command.schemas' })` answers once `@iconforge/application/command-schemas` has been imported (otherwise `query.command-schemas.unavailable`); the CLI and the MCP server import it up front, and `AutomationSession.readResource` (now async) imports it before answering `iconforge://schemas/commands`. Browsers never read MCP resources, so the browser never loads that chunk.
 - Bundle: WebMCP adapter 24.15 KiB gzip (30), down from 29.99, which leaves room for new commands. The schema chunk is still counted in the editor's lazy total (309.52 KiB of 350) because the budget script counts every lazy chunk it does not name.
 - Tests: Vitest for the unavailable state and the on-demand load, the async resource read in the session and over MCP, and the CLI `schemas` command.
+
+## MCP framework packages (roadmap leftover, 2026-12-12)
+
+- **Tool.** `compile_framework_packages` (read-only, `needs: 'framework'`): `profileName`, `frameworks` (1–4 unique of react, vue, angular, web-component), `packageName`, optional `packageVersion` and `elementPrefix`, optional `outDir`. The session passes the request to the host's `compileFramework`; the export-framework package validates names and versions and a refusal comes back as a `rejected` result with its `framework.*` code. Nothing is published.
+- **Hosts.** The CLI MCP server implements it with the same generator as `compile --framework`. The browser WebMCP adapter does not, so it does not register the tool (the export wizard covers framework packages there). WebMCP chunk 24.14 -> 25.52 KiB gzip of 30.
+- **Tests.** Session listing and defaults, input validation (unknown and repeated frameworks), CLI MCP write into the sandbox and a rejected package name; WebMCP registration excludes both capability tools.

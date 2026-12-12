@@ -26,7 +26,7 @@
   /workers              # worker entry points + typed RPC
   /security             # limits, URL/attribute policies, shared validators
   /recipes              # Phase 9 (empty package with contract stub)
-  /plugin-sdk           # contracts only; runtime deferred
+  /plugin-sdk           # contracts; the CLI runs plugins in QuickJS (ADR-031)
   /test-fixtures        # corpus + generators
 /crates
   /outline-wasm         # stroke expansion, overlap removal, winding normalization

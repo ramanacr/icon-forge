@@ -1,0 +1,9 @@
+{
+  "sdkVersion": "0.1",
+  "id": "example.tag-check",
+  "name": "Tag check",
+  "version": "1.0.0",
+  "main": "plugin.js",
+  "capabilities": ["project.read", "diagnostics.report", "commands.propose"],
+  "description": "Reports icons with no tags and proposes tagging them with their category, or with 'untagged' when they have none."
+}

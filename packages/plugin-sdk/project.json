@@ -1,0 +1,9 @@
+{
+  "name": "plugin-sdk",
+  "tags": ["scope:automation", "type:lib", "layer:plugin-sdk"],
+  "implicitDependencies": ["project-model"],
+  "targets": {
+    "test": { "command": "vitest run packages/plugin-sdk" },
+    "typecheck": { "command": "tsc --noEmit" }
+  }
+}

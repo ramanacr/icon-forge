@@ -234,6 +234,7 @@ test('WU-26 Outline stroke expands strokes through the WASM engine as one undoab
 });
 
 test('Weight and Roundness on a filled shape thicken it and round its corners as undoable commands', async ({ page }) => {
+  test.setTimeout(60_000); // room for the slow thinning step below
   await page.addInitScript({ path: axePath });
   await newIcon(page);
   await page.getByRole('button', { name: 'Add rectangle' }).click();
@@ -269,7 +270,9 @@ test('Weight and Roundness on a filled shape thicken it and round its corners as
     await expect(thicken).toHaveValue('-30', { timeout: 500 });
   }).toPass();
   await page.getByRole('button', { name: 'Apply thickness' }).click();
-  await expect(page.getByText(/reshape\.empty-result/)).toBeVisible();
+  // Offsetting the rounded outline (many short segments) by 30 runs in the WASM worker and can take longer than the
+  // default 5 s in Firefox on a busy CI runner; the CI page snapshot showed the message arriving after the wait ended.
+  await expect(page.getByText(/reshape\.empty-result/)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', rounded!);
   await page.reload();
   await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', rounded!);

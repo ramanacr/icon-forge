@@ -538,6 +538,14 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Tests.** 7 unit tests (version arithmetic, diff by id, bump rules, version refusals, `release.json` round trip, changelog text) and 2 CLI tests (first and second bundle with a breaking rename, refusals).
 - **Not done.** Framework packages are not added to the bundle; pre-release versions are not supported.
 
+## Ready-made icon motion (roadmap Later item, 2026-12-12)
+
+- **Scope.** The user chose ready-made motions over a keyframe timeline: spin, pulse, bounce and draw-on per icon, saved in the file and exported as CSS.
+- **Model (format 1.1).** `IconV1.motion?: { preset; durationMs 200–10000 (whole); repeat 'infinite' | 'once' }`, set, replaced or removed by `icon.updateMetadata` (`patch.motion`, `null` removes; `icon.motion.not-set` when there is nothing to remove). Older files are unchanged.
+- **Export.** `motionCss(project)` in `@iconforge/project-model` writes deterministic `motion.css`; `motionArtifacts` adds it to SVG, sprite and framework builds only when an icon moves, so existing golden bytes are unchanged. `draw-on` uses `strokeLengthBound`, an upper bound from control polygons that covers instances and variants. A reduced-motion rule turns every motion off.
+- **Editor.** Inspector Motion, duration and repeat fields with *Apply motion*; *Preview motion* plays the same keyframes with the Web Animations API (loops three times). The motion code loads on demand, so the startup bundle does not grow.
+- **Tests.** CSS output and ordering, stroke bound, timing, validation, the command patch, undo and redo through the dispatcher, SVG and sprite artifacts, and a browser test for apply, clamp, preview, reload, sprite export and undo.
+
 ## Self-run sync and sharing server (post-V1 "Later" list, cloud (ASP.NET Core) sync/sharing, 2026-12-12)
 
 - **What.** `apps/sync-server`: an ASP.NET Core 8 minimal-API server that stores `.iconproj` archives with strong SHA-256 ETags, required preconditions (428 without, 412 when stale), kept earlier revisions, hashed bearer tokens and revocable read-only share links with per-client rate limiting ([ADR-035](adr/ADR-035-sync-server.md), [SYNC_SERVER.md](SYNC_SERVER.md)). Framework references only, no NuGet packages. Run by whoever wants it; nothing is hosted or published.

@@ -133,6 +133,10 @@ Rules (each has a severity you can override per set and per icon):
 
 Open the **Validation** dock tab (Expert, Alt+Shift+V). Selecting a finding jumps to its layer. **Fix** applies the mechanical fix for stroke findings on directly editable nodes as one undoable command; findings without a safe automatic fix say why. Fixes are recomputed from the current state, so stale or altered diagnostics are rejected. The same checks run in the [CLI](CLI_AND_MCP.md#validate).
 
+## Motion
+
+Select an icon and pick a **Motion** in the inspector: Spin, Pulse, Bounce or Draw on (traces the strokes). Set the duration in milliseconds (200 to 10000) and whether it loops or plays once, then **Apply motion**; *None* removes it, and Undo works as usual. **Preview motion** plays it on the canvas (a loop plays three times). SVG, sprite and framework exports then include `motion.css`: add the class `iconforge-motion-<icon name>` to the `<svg>`, `<img>` or the `<svg>` around a sprite `<use>`. Motion stops for people whose system asks for reduced motion. Draw on needs the icon inline or as a sprite; in an `<img>` it shows the icon still.
+
 ## Components and variants
 
 Expert mode, **Components** and **Variants** dock tabs.

@@ -411,6 +411,25 @@ describe('project command handlers', () => {
     } })).toThrow();
   });
 
+  it('sets, replaces and removes an icon motion as one reversible patch each', () => {
+    const created = applyProjectCommand(null, { ...envelope, type: 'project.create', payload: { id, name: 'Medical' } });
+    const added = applyProjectCommand(created.project, { ...envelope, type: 'icon.add', payload: { icon } });
+    const spin = { preset: 'spin' as const, durationMs: 1200, repeat: 'infinite' as const };
+    const set = applyProjectCommand(added.project, { ...envelope, type: 'icon.updateMetadata', payload: { iconId: icon.id, patch: { motion: spin } } });
+    expect(set.project.icons[0]?.motion).toEqual(spin);
+    expect(set.patches).toEqual([{ op: 'insert', path: ['icons', '0', 'motion'], value: spin }]);
+    expect(set.inversePatches).toEqual([{ op: 'remove', path: ['icons', '0', 'motion'], value: spin }]);
+    const pulse = { preset: 'pulse' as const, durationMs: 800, repeat: 'once' as const };
+    const replaced = applyProjectCommand(set.project, { ...envelope, type: 'icon.updateMetadata', payload: { iconId: icon.id, patch: { motion: pulse } } });
+    expect(replaced.patches[0]?.op).toBe('replace');
+    const cleared = applyProjectCommand(replaced.project, { ...envelope, type: 'icon.updateMetadata', payload: { iconId: icon.id, patch: { motion: null } } });
+    expect(cleared.project.icons[0]?.motion).toBeUndefined();
+    expect(() => applyProjectCommand(added.project, { ...envelope, type: 'icon.updateMetadata', payload: { iconId: icon.id, patch: { motion: null } } }))
+      .toThrow('icon.motion.not-set');
+    expect(() => applyProjectCommand(added.project, { ...envelope, type: 'icon.updateMetadata', payload: {
+      iconId: icon.id, patch: { motion: { ...spin, durationMs: 50 } } } })).toThrow();
+  });
+
   it('upserts and removes an export profile with bounded inverse patches', () => {
     const created = applyProjectCommand(null, { ...envelope, type: 'project.create', payload: { id, name: 'Medical' } });
     const profile = { id: '0198e09b-a810-7000-8000-000000000040', name: 'web-icons', target: 'svg' as const,

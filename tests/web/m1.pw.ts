@@ -990,6 +990,40 @@ test('B-11 interactive icon exports hidden and keeps its control name', async ({
   await expect(page.getByRole('textbox', { name: 'Accessible name' })).toHaveValue('Close dialog');
 });
 
+test('ready-made motion is saved with the icon, previews on the canvas and exports as motion.css', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Add icon' }).click();
+  await expect(page.getByRole('button', { name: 'icon-1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await expect(page.locator('svg [data-node-id]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Preview motion' })).toBeDisabled();
+  await page.getByRole('combobox', { name: 'Motion', exact: true }).selectOption('pulse');
+  const duration = page.getByRole('spinbutton', { name: 'Motion duration (ms)' });
+  await duration.fill('50');
+  await duration.blur();
+  await expect(duration).toHaveValue('200');
+  await duration.fill('3000');
+  await duration.blur();
+  await page.getByRole('combobox', { name: 'Motion repeat' }).selectOption('once');
+  await page.getByRole('button', { name: 'Apply motion' }).click();
+  await expect(page.getByRole('button', { name: 'Preview motion' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Preview motion' }).click();
+  await expect.poll(() => page.locator('.canvas svg').evaluate(svg => svg.getAnimations().length)).toBe(1);
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Motion', exact: true })).toHaveValue('pulse');
+  await expect(page.getByRole('spinbutton', { name: 'Motion duration (ms)' })).toHaveValue('3000');
+  await expect(page.getByRole('combobox', { name: 'Motion repeat' })).toHaveValue('once');
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download sprite' }).click();
+  const css = new TextDecoder().decode(unzipSync(await readFile((await (await downloadPromise).path())!))['motion.css']);
+  expect(css).toContain('.iconforge-motion-icon-1{animation:iconforge-pulse 3000ms ease-in-out 1 both');
+  expect(css).toContain('prefers-reduced-motion:reduce');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('combobox', { name: 'Motion', exact: true })).toHaveValue('none');
+  await expect(page.getByRole('button', { name: 'Preview motion' })).toBeDisabled();
+});
+
 test('S-06 idle compaction keeps undo available after reload', async ({ page }) => {
   await page.clock.install();
   await page.goto(baseUrl);

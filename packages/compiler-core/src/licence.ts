@@ -1,4 +1,4 @@
-import type { ProjectV1, ProvenanceRecordV1 } from '@iconforge/project-model';
+import { motionCss, type ProjectV1, type ProvenanceRecordV1 } from '@iconforge/project-model';
 
 /**
  * Deterministic licence artifacts (SECURITY_AND_LICENSING "Licensing and provenance", COMPILER_EXPORTS Outputs).
@@ -115,4 +115,10 @@ export function licenceArtifacts(project: ProjectV1): Record<string, Uint8Array>
     'LICENSES.txt': encoder.encode(buildLicencesText(project, impact)),
     'ATTRIBUTIONS.md': encoder.encode(buildAttributionsMarkdown(project, impact)),
   };
+}
+
+/** `motion.css` (schema 1.1 icon motions) for vector builds, or nothing when no icon moves. */
+export function motionArtifacts(project: ProjectV1): Record<string, Uint8Array> {
+  const css = motionCss(project);
+  return css === null ? {} : { 'motion.css': new TextEncoder().encode(css) };
 }

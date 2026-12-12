@@ -7,6 +7,7 @@ import { assertBrowserCapabilities } from './browser-capabilities.js';
 import type { IconConsistencyWarning } from './consistency.js';
 import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
 import { DEFAULT_ADVANCED, exportCards, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportTarget } from './export-cards.js';
+import type { Framework } from '@iconforge/compiler-core';
 import type { ExportPlan } from './export-wizard.js';
 import { overviewWindow } from './overview-window.js';
 import { validateSetInWorker, type SetValidation } from './validate-set.js';
@@ -424,10 +425,12 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
               </label>
             }
           </fieldset>
-          @if (exportTarget() === 'svg' || exportTarget() === 'sprite' || exportTarget() === 'png' || exportTarget() === 'ico') {
+          @if (exportTarget() === 'svg' || exportTarget() === 'sprite' || exportTarget() === 'png' || exportTarget() === 'ico' || exportTarget() === 'framework') {
             @defer (on immediate) {
-              <iconforge-export-options [target]="exportTarget()" [advanced]="exportAdvanced()" (precision)="setExportPrecision($event)"
-                (prefix)="setExportPrefix($event)" (toggleSize)="toggleExportSize($event)" (theme)="setExportTheme($event)" (padding)="setExportPadding($event)" />
+              <iconforge-export-options [target]="exportTarget()" [advanced]="exportAdvanced()" [projectName]="projectName()" (precision)="setExportPrecision($event)"
+                (prefix)="setExportPrefix($event)" (toggleSize)="toggleExportSize($event)" (theme)="setExportTheme($event)" (padding)="setExportPadding($event)"
+                (toggleFramework)="toggleExportFramework($event)" (packageName)="setExportText('packageName', $event)"
+                (packageVersion)="setExportText('packageVersion', $event)" (elementPrefix)="setExportText('elementPrefix', $event)" />
             }
           }
           @if (exportPlanning()) { <p class="hint" role="status">Preparing export…</p> }
@@ -1470,6 +1473,17 @@ export class App implements OnInit, OnDestroy {
       const next = value[key].includes(size) ? value[key].filter(item => item !== size) : [...value[key], size].sort((a, b) => a - b);
       return { ...value, [key]: next };
     });
+    this.refreshExportPlan();
+  }
+  toggleExportFramework(framework: Framework): void {
+    this.exportAdvanced.update(value => ({ ...value, frameworks: value.frameworks.includes(framework)
+      ? value.frameworks.filter(item => item !== framework) : [...value.frameworks, framework] }));
+    this.refreshExportPlan();
+  }
+  setExportText(key: 'packageName' | 'packageVersion' | 'elementPrefix', event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const text = event.target.value;
+    this.exportAdvanced.update(value => ({ ...value, [key]: text }));
     this.refreshExportPlan();
   }
   setExportTheme(event: Event): void {

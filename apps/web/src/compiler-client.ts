@@ -1,3 +1,4 @@
+import type { FrameworkPackageOptions } from '@iconforge/compiler-core';
 import type { ProjectV1 } from '@iconforge/project-model';
 import { ExportCompileError, type CompiledExport } from './export-wizard.js';
 import type { CompileReply, CompileRequest, FontBuildInfo } from './compiler.worker.js';
@@ -30,9 +31,10 @@ function ensureWorker(): Worker {
 }
 
 /** Compile one profile of `project` in the shared compiler worker; rejects with `ExportCompileError`, never a partial result. */
-export function compileInWorker(project: ProjectV1, profileName: string): Promise<CompiledExport & { font?: FontBuildInfo }> {
+export function compileInWorker(project: ProjectV1, profileName: string, framework?: FrameworkPackageOptions): Promise<CompiledExport & { font?: FontBuildInfo }> {
   const id = nextId++;
-  const request: CompileRequest = { id, project, profileName, wasmUrl: new URL('assets/resvg/index_bg.wasm', document.baseURI).href };
+  const request: CompileRequest = { id, project, profileName, wasmUrl: new URL('assets/resvg/index_bg.wasm', document.baseURI).href,
+    ...(framework ? { framework } : {}) };
   return new Promise<CompileReply>((resolve, reject) => {
     const timer = setTimeout(() => reset(new TypeError('compile.timeout')), COMPILE_TIMEOUT_MS);
     pending.set(id, { resolve: reply => { clearTimeout(timer); resolve(reply); }, reject: error => { clearTimeout(timer); reject(error); } });

@@ -156,6 +156,14 @@ iconforge schemas [--command <type>]
 
 Prints the generated JSON Schema for the command envelope and the list of command types; `--command` narrows to one type (for example `icon.rename`).
 
+### policy
+
+```text
+iconforge policy check <project> [--policy iconforge-policy.json] [--format text|json|sarif] [--fail-on info|warning|error]
+```
+
+Checks the project against an organization policy file and reports; changes nothing. See [POLICY.md](POLICY.md). An invalid or missing policy file exits 2.
+
 ### mcp
 
 ```text
@@ -183,7 +191,10 @@ iconforge make-consistent set.iconproj --confirm 01a23297-e839-7ef3-a1a9-deb649d
 ```bash
 iconforge validate set.iconproj --fail-on warning || exit 1
 iconforge compile  set.iconproj --profile web-svg --out dist/icons --check
+iconforge policy check set.iconproj --policy iconforge-policy.json --format sarif > policy.sarif
 ```
+
+A full GitHub Actions job that uploads the policy result to code scanning is in `examples/ci/icon-policy.yml`.
 
 ## MCP server
 

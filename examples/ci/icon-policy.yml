@@ -1,0 +1,43 @@
+# Example GitHub Actions job: check an icon project against the organization policy on every pull request and show the
+# findings in code scanning. Copy it into .github/workflows/ of the repository that holds the icons; it is not run here.
+# It builds the CLI from a pinned IconForge commit, so nothing is downloaded from a package registry.
+name: Icon policy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ramanacr/icon-forge
+          ref: main # pin to a commit SHA in real use
+          path: .iconforge
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the IconForge CLI
+        working-directory: .iconforge
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @iconforge/cli build
+      - name: Check icons.iconproj against iconforge-policy.json
+        run: node .iconforge/apps/cli/dist/iconforge.mjs policy check icons.iconproj --policy iconforge-policy.json --format sarif > policy.sarif
+      - name: Show the findings in code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: policy.sarif
+          category: iconforge-policy

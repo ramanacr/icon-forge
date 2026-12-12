@@ -498,3 +498,11 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Wizard.** New target *Framework packages*: framework checkboxes (all four by default), the npm package name (blank means the project name in kebab form plus `-icons`), and under *Advanced settings* precision, version and element prefix. The plan compiles in the compiler worker (`CompileRequest.framework`) through `compileFrameworkPackages` with a wizard SVG profile, so the ZIP matches the CLI for the same options. Option mistakes get plain messages and nothing is packaged.
 - **Fix.** The framework SVG reader refused attribute names with digits, so every icon with a line (`x1`, `y1`, `x2`, `y2`) failed with `framework.svg-invalid`. It now accepts them; the attribute allowlist is unchanged.
 - **Tests.** Wizard model (in-process and worker callback give the same archive; option messages; default package name), reader test for lines, Playwright download test, the a11y sweep scans the new target.
+
+## Organization policy checks (post-V1 "Later" list, organization policies and CI service, 2026-12-12)
+
+- **What.** `iconforge policy check <project> --policy iconforge-policy.json [--format text|json|sarif]`: minimum rule severities plus licence, metadata, naming, limit, required-export and traced-icon checks, defined in [POLICY.md](POLICY.md) and [ADR-032](adr/ADR-032-organization-policy.md). Read only; SARIF goes to GitHub code scanning through the existing writer.
+- **Self-run, nothing hosted.** The CI side is an example job (`examples/ci/icon-policy.yml`) that builds the CLI from this repository on the organization's runner. The sample policy is `examples/policy/iconforge-policy.json`.
+- **Code.** `packages/automation/src/policy.ts` (`parsePolicy`, `checkPolicy`); CLI handler in `apps/cli/src/commands.ts`.
+- **Tests.** 18 unit tests (parsing refusals, rule floors on set and icon, a stricter project left alone, licences, traced icons, metadata, naming, limits, nested layers, SARIF) and 8 CLI tests (pass and fail, failOn precedence, SARIF schema, invalid, missing and oversized files, the sample policy).
+- **Not done.** The editor does not show policy findings; attaching a policy to a project is a product decision for later.

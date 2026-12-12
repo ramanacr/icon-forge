@@ -40,3 +40,15 @@ Embedded codec licences (`codec/LICENSE.codec.md` in the package): mozjpeg and l
 All are on the allowlist. The module is built reproducibly by `packages/webp-wasm/build-wasm.sh` (Rust 1.99.0, paths remapped); CI rebuilds it and fails if it differs from the committed `pkg/iconforge_webp_dec.wasm`, and `apps/cli/src/codec-wasm.ts` pins its SHA-256 (`d7487a62...a63a91`). It is embedded in the CLI bundle only when the tracer is built in. Lossless WebP decodes to exactly the source pixels; lossy WebP is within 8 levels per channel of libwebp 1.6.0's output on the fixtures. Animated WebP is refused.
 
 **Earlier decision: no WebP decoder in the CLI and MCP (2026-12-11, superseded 2026-12-12).** A first version also shipped `@jsquash/webp` 1.5.0 (Apache-2.0, with `wasm-feature-detect` 1.10.1). It was removed on the user's decision because its embedded libwebp is v1.0.2 (2019), which predates the CVE-2023-4863 heap-overflow fix. A WebAssembly instance would have confined memory corruption to itself, but the project does not want to ship a known-vulnerable image library on a path that reads untrusted files. WebP files are still recognised by their first bytes and refused with "WebP is not supported by the CLI yet; convert to PNG or JPEG, or use the web app's Trace image" (the web app uses the browser's own patched decoder). Other options were rejected: `@stacksjs/ts-webp` (pure TypeScript; its lossless decode was wrong on a test image) and `@nktkas/webp` (lossless only). The deferred item is done by the pure-Rust decoder above.
+
+## Production additions: CLI plugin sandbox (2026-12-12)
+
+`apps/cli` (never the browser app) gained the QuickJS sandbox that runs plugins ([ADR-031](adr/ADR-031-plugin-sandbox.md)), added at the user's request. All three packages are pinned exactly and were published on 2026-02-16, well before the pnpm release-age window.
+
+| Package | Version | Licence | Role |
+| --- | --- | --- | --- |
+| `quickjs-emscripten-core` | 0.32.0 | MIT | Loads a QuickJS WebAssembly build and runs code in it |
+| `@jitl/quickjs-wasmfile-release-sync` | 0.32.0 | MIT | The release QuickJS build as a separate `.wasm` file (QuickJS itself is MIT) |
+| `@jitl/quickjs-ffi-types` | 0.32.0 | MIT | Types and constants shared by the two above |
+
+**Supply chain.** Only the release module `emscripten-module.wasm` is used. It is embedded in the single-file CLI and `apps/cli/src/plugin-sandbox.ts` pins its SHA-256 (`105c3bed...72232`), refusing to compile a module that differs.

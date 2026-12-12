@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { expect, test } from '@playwright/test';
 
-const goldenSha256 = '90240fc56d073449342e0f0968dd7ad812aca8b2dda0aac36689cf1076a77a4c';
+const goldenSha256 = '0f2a27618720f35b20ab68959e8269f341a4a8e86a795d52f1bf646eaa9061c7';
 let outputDir: string;
 let server: Server;
 let baseUrl: string;

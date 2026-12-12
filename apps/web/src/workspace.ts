@@ -984,13 +984,17 @@ export class BrowserWorkspace {
     this.selection.replace(this.project!, icon.id, [nodeId]);
   }
 
-  async addVariant(requestedName: string, dimensions: VariantV1['dimensions']): Promise<void> {
+  async addVariant(requestedName: string, dimensions: VariantV1['dimensions'], opticalMaster = false): Promise<void> {
     const project = this.project;
     const icon = this.icon;
     if (!project || !icon) throw new TypeError('Select an icon first');
     const name = slugName(requestedName, 'Variant name');
     if (icon.variants.some(variant => variant.name === name)) throw new TypeError('A variant with that name already exists');
-    const variant: VariantV1 = { id: uuidV7(), name, dimensions, overrides: [] };
+    if (opticalMaster && icon.variants.some(variant => variant.opticalMaster && variant.dimensions.size === dimensions.size)) {
+      throw new TypeError('This icon already has an optical-size master for that size');
+    }
+    if (opticalMaster && dimensions.size === icon.viewBox[2]) throw new TypeError('The base icon already covers its own grid size');
+    const variant: VariantV1 = { id: uuidV7(), name, dimensions, overrides: [], ...(opticalMaster ? { opticalMaster: true as const } : {}) };
     await this.persist({ ...this.base(project.id), type: 'variant.add', payload: { iconId: icon.id, variant } });
     this.editingVariantId = variant.id;
   }

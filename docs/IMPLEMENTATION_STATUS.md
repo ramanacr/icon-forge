@@ -498,3 +498,12 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Wizard.** New target *Framework packages*: framework checkboxes (all four by default), the npm package name (blank means the project name in kebab form plus `-icons`), and under *Advanced settings* precision, version and element prefix. The plan compiles in the compiler worker (`CompileRequest.framework`) through `compileFrameworkPackages` with a wizard SVG profile, so the ZIP matches the CLI for the same options. Option mistakes get plain messages and nothing is packaged.
 - **Fix.** The framework SVG reader refused attribute names with digits, so every icon with a line (`x1`, `y1`, `x2`, `y2`) failed with `framework.svg-invalid`. It now accepts them; the attribute allowlist is unchanged.
 - **Tests.** Wizard model (in-process and worker callback give the same archive; option messages; default package name), reader test for lines, Playwright download test, the a11y sweep scans the new target.
+
+## Review comments and approvals (post-V1 "Later" list, collaboration and review/approval, 2026-12-12)
+
+- **What.** `iconforge review status|list|comment|resolve|approve|request-changes`: comment threads on an icon or the whole set and approvals, kept in `<project>.review.json` beside the project ([ADR-033](adr/ADR-033-review-sidecar.md)). The project file is never written.
+- **Approval gate.** Decisions record the revision and the canonical project hash; each reviewer's latest decision counts while the hash matches. `status --require-approval` exits 1 unless approved, for CI.
+- **Code.** `packages/automation/src/review.ts` (pure: `parseReview`, `addComment`, `resolveThread`, `recordDecision`, `reviewStatus`); CLI handler in `apps/cli/src/commands.ts` with atomic, change-checked writes.
+- **Tests.** 3 unit tests (thread life cycle and round trip, refusals with stable codes, approval rules) and 3 CLI tests (sidecar flow with the project bytes unchanged, an approval going stale after `icon.rename`, bad input).
+- **Not done.** The editor does not show threads; author names are not verified.
+

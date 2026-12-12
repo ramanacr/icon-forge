@@ -1,0 +1,8 @@
+{
+  // Builds without the tracer (types/build-flags.d.ts, angular.json configuration `no-tracer`): the same program as
+  // tsconfig.app.json without the Trace image loader, dialog, client and worker. Angular compiles every file in the program and
+  // emits a worker for each `new Worker(...)` it finds, so leaving them out here is what keeps the tracer out of the files.
+  "extends": "./tsconfig.app.json",
+  "exclude": ["src/**/*.test.ts", "../../packages/import-svg/src/node.ts", "../../packages/import-svg/src/**/*.test.ts",
+    "src/trace-loader.ts", "src/trace-dialog.ts", "src/trace-image-client.ts", "src/trace-image.worker.ts"]
+}

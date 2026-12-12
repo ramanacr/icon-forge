@@ -52,6 +52,13 @@ jobs:
           if pnpm lint:boundaries; then echo 'lint did not reject forbidden imports/math'; exit 1; fi
           rm packages/export-svg/src/zz-probe.ts packages/rules/src/zz-probe.ts
       - run: pnpm --filter @iconforge/cli build
+      # Release builds leave the clean-room tracer out until its legal review is recorded (BLOCKERS.md H-06): prove the CLI still
+      # builds without it and that none of its code is bundled. The web build without it runs in the web-container job (Dockerfile).
+      - name: CLI without the tracer
+        run: |
+          ICONFORGE_TRACER=off node apps/cli/build.mjs "$RUNNER_TEMP/iconforge-no-tracer.mjs"
+          node scripts/check-tracer-excluded.mjs "$RUNNER_TEMP/iconforge-no-tracer.mjs"
+          if node "$RUNNER_TEMP/iconforge-no-tracer.mjs" --help | grep -q ' trace '; then echo 'trace command still listed'; exit 1; fi
       - run: pnpm test
 
   parity:

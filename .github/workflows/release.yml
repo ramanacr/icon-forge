@@ -4,6 +4,8 @@ name: Release
 # (GHCR, SBOM + provenance attestations, keyless cosign signature) and creates the GitHub release with generated notes.
 # No credentials live in this repository: publishing needs the NPM_TOKEN secret and the repository variable
 # RELEASE_PUBLISH=true; without them the CLI job performs a dry run and the image is built and scanned but not pushed.
+# The clean-room bitmap tracer (ADR-030) is left out of the CLI and the image unless the repository variable
+# TRACER_RELEASE_APPROVED is true. Set it only once the tracer's legal review is recorded (BLOCKERS.md H-06).
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
@@ -32,7 +34,12 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @iconforge/cli build
+      - name: Build the CLI (without the tracer unless TRACER_RELEASE_APPROVED=true)
+        env:
+          ICONFORGE_TRACER: ${{ vars.TRACER_RELEASE_APPROVED == 'true' && 'on' || 'off' }}
+        run: |
+          pnpm --filter @iconforge/cli build
+          if [ "$ICONFORGE_TRACER" = "off" ]; then node scripts/check-tracer-excluded.mjs apps/cli/dist; fi
       - run: node scripts/prepare-cli-package.mjs "${GITHUB_REF_NAME#v}"
       - name: Publish with provenance (dry run unless RELEASE_PUBLISH=true)
         env:
@@ -66,6 +73,7 @@ jobs:
         with:
           context: .
           file: deploy/web/Dockerfile
+          build-args: ICONFORGE_TRACER=${{ vars.TRACER_RELEASE_APPROVED == 'true' && 'on' || 'off' }}
           push: ${{ vars.RELEASE_PUBLISH == 'true' }}
           load: ${{ vars.RELEASE_PUBLISH != 'true' }}
           tags: ${{ env.IMAGE }}:${{ github.ref_name }}

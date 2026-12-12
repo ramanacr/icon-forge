@@ -8,7 +8,6 @@ import type { ProjectV1 } from '@iconforge/project-model';
 import { parseArgs, type CommandSpec, type ParsedArgs } from './args.js';
 import { buildFiles, buildProfile } from './build.js';
 import { CliError, type ExitCode } from './errors.js';
-import { traceFile } from './trace.js';
 import { exists, sha256Hex, writeDirectoryAtomic, writeFileAtomic } from './fs-util.js';
 import { createHost } from './host.js';
 import { ProjectFile } from './project-file.js';
@@ -195,7 +194,7 @@ const trace: Handler = async args => {
   const out = flag(args, 'out');
   if (args.positionals.length === 0) {
     if (!out) throw new CliError('cli.argument.required', 2, 'Give a <project> to import into, or --out <file.svg> to write the traced SVG');
-    const traced = await traceFile(image, options);
+    const traced = await (await import('./trace.js')).traceFile(image, options);
     await writeFileAtomic(resolve(out), traced.svg);
     const stats = traced.job.stats;
     const palette = traced.job.palette;
@@ -212,7 +211,7 @@ const trace: Handler = async args => {
   if (args.flags['dry-run'] === true) input.dryRun = true;
   const outcome = await session.callTool('trace_image', input);
   const result = await finishTool(file, session, outcome);
-  if (out) await writeFileAtomic(resolve(out), (await traceFile(image, options)).svg);
+  if (out) await writeFileAtomic(resolve(out), (await (await import('./trace.js')).traceFile(image, options)).svg);
   const command = result.data.command as MutationOutcome;
   const notes = command.diagnostics.map(diagnostic => `${diagnostic.severity} ${diagnostic.code}: ${diagnostic.message}`);
   return { ...result, ...(args.flags.json === true ? { json: true as const } : {}), text: [result.text, ...notes].join('\n') };
@@ -357,14 +356,23 @@ export const COMMANDS: Record<string, CommandEntry> = {
   inspect: { spec: { positionals: ['project'], flags: { ...common } }, handler: inspect },
   import: { spec: { positionals: ['project'], flags: { ...common, svg: 'string', name: 'string', license: 'string', source: 'string',
     author: 'string', attribution: 'string', 'dry-run': 'boolean', strict: 'boolean', format: 'string' } }, handler: importSvg },
-  trace: { spec: { positionals: [], optional: ['project'], flags: { ...common, image: 'string', out: 'string', name: 'string', license: 'string', source: 'string',
+  // Release builds leave the tracer out until its legal review is recorded (types/build-flags.d.ts); the tracer itself is only
+  // reached through dynamic imports, so the bundler drops it with this entry.
+  ...(__ICONFORGE_TRACER__ ? { trace: { spec: { positionals: [], optional: ['project'], flags: { ...common, image: 'string', out: 'string', name: 'string', license: 'string', source: 'string',
     author: 'string', attribution: 'string', 'dry-run': 'boolean', threshold: 'string', invert: 'boolean', smoothness: 'string', 'remove-specks': 'string',
-    simplify: 'string', 'no-smooth-upscale': 'boolean', grid: 'string', colors: 'string', layering: 'string', 'keep-background': 'boolean' } }, handler: trace },
+    simplify: 'string', 'no-smooth-upscale': 'boolean', grid: 'string', colors: 'string', layering: 'string', 'keep-background': 'boolean' } }, handler: trace } } : {}),
   'make-consistent': { spec: { positionals: ['project'], flags: { ...common, ops: 'string', icons: 'string', 'dry-run': 'boolean', confirm: 'string' } }, handler: makeConsistent },
   fix: { spec: { positionals: ['project'], flags: { ...common, icon: 'string', 'dry-run': 'boolean', 'fail-on': 'string' } }, handler: fix },
   migrate: { spec: { positionals: ['project'], flags: { ...common, out: 'string' } }, handler: migrate },
   schemas: { spec: { positionals: [], flags: { ...common, command: 'string' } }, handler: schemas },
 };
+
+const TRACE_USAGE = `  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
+           [--smoothness 0-2] [--remove-specks px] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32]
+           [--colors 2-8|auto] [--layering stacked|cutout] [--keep-background]
+           (trace a PNG or JPEG up to 4096 x 4096 and 20 MiB into a single-colour icon, or with --colors/--layering/--keep-background into one layer per colour;
+            imports into the project, or only writes --out without one)
+`;
 
 export const USAGE = `iconforge ${CLI_VERSION}
 Usage: iconforge <command> [options]
@@ -376,12 +384,7 @@ Usage: iconforge <command> [options]
   inspect  <project>
   import   <project> --svg <file.svg> [--name n] [--license l] [--dry-run] [--strict] [--format text|json|sarif]
            (gradients become a flat colour and are reported; --strict rejects them instead)
-  trace    [<project>] --image <file.png|jpg> [--out <file.svg>] [--name n] [--license l] [--dry-run] [--threshold otsu|0-255] [--invert]
-           [--smoothness 0-2] [--remove-specks px] [--simplify 0-10] [--no-smooth-upscale] [--grid 16|24|32]
-           [--colors 2-8|auto] [--layering stacked|cutout] [--keep-background]
-           (trace a PNG or JPEG up to 4096 x 4096 and 20 MiB into a single-colour icon, or with --colors/--layering/--keep-background into one layer per colour;
-            imports into the project, or only writes --out without one)
-  make-consistent <project> [--ops stroke,corner,paint] [--icons id,id] (--dry-run | --confirm <id>)
+${__ICONFORGE_TRACER__ ? TRACE_USAGE : ''}  make-consistent <project> [--ops stroke,corner,paint] [--icons id,id] (--dry-run | --confirm <id>)
   fix      <project> [--icon <id>] [--dry-run] [--fail-on info|warning|error]
   migrate  <project> --out <file>
   schemas  [--command <type>]

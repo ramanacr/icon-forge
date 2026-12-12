@@ -110,10 +110,14 @@ for (const [label, files, limit, marker] of [['Command palette', paletteChunks, 
 // and out of the editor's lazy total.
 const traceDialogChunks = chunkWith('Traced result preview');
 const traceWorkerChunks = chunkWith('trace.option-invalid');
-if (traceDialogChunks.length !== 1 || traceWorkerChunks.length !== 1) throw new Error('Expected one Trace image dialog chunk and one Trace image worker chunk');
-const traceBytes = compressedBytes([...traceDialogChunks, ...traceWorkerChunks]);
-process.stdout.write(`Trace image dialog (${(compressedBytes(traceDialogChunks) / 1024).toFixed(2)} KiB) + worker with tracer (${(compressedBytes(traceWorkerChunks) / 1024).toFixed(2)} KiB) lazy JS: ${(traceBytes / 1024).toFixed(2)} KiB gzip / 40 KiB budget\n`);
-if (traceBytes > 40 * 1024) throw new Error('Trace image chunks exceed their compressed budget');
+// A build without the tracer (angular.json configuration `no-tracer`, types/build-flags.d.ts) has neither chunk.
+if (traceDialogChunks.length === 0 && traceWorkerChunks.length === 0) process.stdout.write('Trace image: not in this build\n');
+else {
+  if (traceDialogChunks.length !== 1 || traceWorkerChunks.length !== 1) throw new Error('Expected one Trace image dialog chunk and one Trace image worker chunk');
+  const traceBytes = compressedBytes([...traceDialogChunks, ...traceWorkerChunks]);
+  process.stdout.write(`Trace image dialog (${(compressedBytes(traceDialogChunks) / 1024).toFixed(2)} KiB) + worker with tracer (${(compressedBytes(traceWorkerChunks) / 1024).toFixed(2)} KiB) lazy JS: ${(traceBytes / 1024).toFixed(2)} KiB gzip / 40 KiB budget\n`);
+  if (traceBytes > 40 * 1024) throw new Error('Trace image chunks exceed their compressed budget');
+}
 for (const marker of ['Traced result preview', 'trace.option-invalid']) if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes(marker))) throw new Error('Trace image code leaked into the shell');
 if (traceDialogChunks.some(file => readFileSync(resolve(root, file), 'utf8').includes('trace.option-invalid'))) throw new Error('The tracer is bundled into the dialog chunk instead of staying in the worker');
 // WU-39: the experimental WebMCP adapter (shared automation session + precompiled tool validators) loads only with its

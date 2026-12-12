@@ -530,6 +530,14 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Hosts.** The CLI MCP server implements it with the same generator as `compile --framework`. The browser WebMCP adapter does not, so it does not register the tool (the export wizard covers framework packages there). WebMCP chunk 24.14 -> 25.52 KiB gzip of 30.
 - **Tests.** Session listing and defaults, input validation (unknown and repeated frameworks), CLI MCP write into the sandbox and a rejected package name; WebMCP registration excludes both capability tools.
 
+## Release bundles (post-V1 "Later" list, publishing, 2026-12-12)
+
+- **What.** `iconforge release plan|build`: a versioned folder of built icons (one subfolder per export profile), `release.json` and a generated `CHANGELOG.md` ([ADR-034](adr/ADR-034-release-bundles.md)). Publishing it is the owner's step; IconForge never publishes, tags or uploads.
+- **Versions.** Changes since `--since <previous bundle>` are found by icon id and set the smallest honest semver bump (removal, unaliased rename or dropped alias: major; addition or aliased rename: minor; other: patch; one level lower before 1.0.0). A `--version` that is not newer or too small is refused.
+- **Code.** `packages/automation/src/release.ts` (pure: index, diff, version rules, changelog); CLI handler in `apps/cli/src/commands.ts` writing the folder atomically.
+- **Tests.** 7 unit tests (version arithmetic, diff by id, bump rules, version refusals, `release.json` round trip, changelog text) and 2 CLI tests (first and second bundle with a breaking rename, refusals).
+- **Not done.** Framework packages are not added to the bundle; pre-release versions are not supported.
+
 ## Self-run sync and sharing server (post-V1 "Later" list, cloud (ASP.NET Core) sync/sharing, 2026-12-12)
 
 - **What.** `apps/sync-server`: an ASP.NET Core 8 minimal-API server that stores `.iconproj` archives with strong SHA-256 ETags, required preconditions (428 without, 412 when stale), kept earlier revisions, hashed bearer tokens and revocable read-only share links with per-client rate limiting ([ADR-035](adr/ADR-035-sync-server.md), [SYNC_SERVER.md](SYNC_SERVER.md)). Framework references only, no NuGet packages. Run by whoever wants it; nothing is hosted or published.

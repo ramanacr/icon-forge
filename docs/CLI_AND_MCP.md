@@ -156,6 +156,17 @@ iconforge schemas [--command <type>]
 
 Prints the generated JSON Schema for the command envelope and the list of command types; `--command` narrows to one type (for example `icon.rename`).
 
+### review
+
+```text
+iconforge review status|list <project> [--require-approval]
+iconforge review comment <project> --author <name> --text <text> [--icon <name|id> | --thread <id>]
+iconforge review resolve <project> --author <name> --thread <id>
+iconforge review approve|request-changes <project> --author <name> [--note <text>]
+```
+
+Review comments and approvals live in `<project>.review.json` next to the project, which is never changed ([ADR-033](adr/ADR-033-review-sidecar.md)). `comment` starts a thread on an icon (by name or id) or on the whole set, or replies to a thread (which reopens it if resolved). `approve` and `request-changes` record the current revision and project hash, so any later edit makes them stale. `status` summarizes; with `--require-approval` it exits 1 unless at least one current approval exists, no current request for changes exists and no thread is open. Author names are not verified.
+
 ### mcp
 
 ```text
@@ -183,6 +194,7 @@ iconforge make-consistent set.iconproj --confirm 01a23297-e839-7ef3-a1a9-deb649d
 ```bash
 iconforge validate set.iconproj --fail-on warning || exit 1
 iconforge compile  set.iconproj --profile web-svg --out dist/icons --check
+iconforge review status set.iconproj --require-approval
 ```
 
 ## MCP server

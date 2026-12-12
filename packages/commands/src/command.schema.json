@@ -2800,6 +2800,10 @@
           },
           "additionalProperties": false
         },
+        "motion": {
+          "$ref": "#/$defs/IconMotionV1",
+          "description": "Schema 1.1: a ready-made motion, exported as CSS (`motion.css`). Raster and font exports stay still."
+        },
         "recipeRef": {
           "$ref": "#/$defs/UUID"
         },
@@ -3720,6 +3724,40 @@
       ],
       "description": "How an icon is announced. `decorative` is hidden from assistive technology; `informative` is a standalone image named by `label` (the icon name when absent). `interactive` (schema 1.1) sits inside a control that owns the accessible name: the graphic is hidden and `label` is the name the host control should carry, so it is required."
     },
+    "IconMotionV1": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "$ref": "#/$defs/MotionPresetV1"
+        },
+        "durationMs": {
+          "type": "number"
+        },
+        "repeat": {
+          "type": "string",
+          "enum": [
+            "infinite",
+            "once"
+          ]
+        }
+      },
+      "required": [
+        "preset",
+        "durationMs",
+        "repeat"
+      ],
+      "additionalProperties": false,
+      "description": "Schema 1.1: one ready-made motion for the whole icon. `spin`, `pulse` and `bounce` move the icon's element; `draw-on` traces its strokes (inline SVG or sprite `use` only). `durationMs` is a whole number from 200 to 10000; `once` plays one time and keeps the last frame."
+    },
+    "MotionPresetV1": {
+      "type": "string",
+      "enum": [
+        "spin",
+        "pulse",
+        "bounce",
+        "draw-on"
+      ]
+    },
     "ProvenanceRecordV1": {
       "type": "object",
       "properties": {
@@ -3883,6 +3921,18 @@
             }
           ],
           "description": "Explicit null removes the optional font mapping."
+        },
+        "motion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IconMotionV1",
+              "description": "Schema 1.1: a ready-made motion, exported as CSS (`motion.css`). Raster and font exports stay still."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Schema 1.1 motion; explicit null removes it."
         },
         "aliases": {
           "type": "array",

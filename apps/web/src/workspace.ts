@@ -6,7 +6,7 @@ import { booleanOperand, gridGuides, nodeGeometryBounds, snapPointToGrid, stroke
 import { prepareSvgImportInWorker } from '@iconforge/import-svg';
 import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloadBuildArchive, downloadProjectFile, openProjectArchive, readStorageDurability,
   requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
-import { nameTracedLayers, quantize, quantizeMatrix, type ComponentV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type TracedFromV1, type VariantV1 } from '@iconforge/project-model';
+import { nameTracedLayers, quantize, quantizeMatrix, type ComponentV1, type IconMotionV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type TracedFromV1, type VariantV1 } from '@iconforge/project-model';
 import { evaluateIconRules, proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
@@ -1529,6 +1529,19 @@ export class BrowserWorkspace {
     const existing = fontProfileOf(project);
     if (existing && JSON.stringify(existing.options) === JSON.stringify(options)) return;
     await this.persist({ ...this.base(project.id), type: 'exportProfile.upsert', payload: { profile: fontProfileFor(project, options) } });
+  }
+
+  /** The selected icon's ready-made motion (spin, pulse, bounce, draw-on); `null` removes it. One undo step. */
+  async setIconMotion(motion: IconMotionV1 | null): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    if (!project || !icon) throw new TypeError('Add an icon first');
+    if (motion && (!Number.isInteger(motion.durationMs) || motion.durationMs < 200 || motion.durationMs > 10000)) {
+      throw new TypeError('Enter a duration from 200 to 10000 milliseconds');
+    }
+    if (JSON.stringify(icon.motion ?? null) === JSON.stringify(motion)) return;
+    await this.persist({ ...this.base(project.id), type: 'icon.updateMetadata',
+      payload: { iconId: icon.id, patch: { motion: motion === null ? null : { ...motion } } } });
   }
 
   /** One icon's glyph mapping (codepoint, glyph name, ligature, advance, left bearing); `null` clears it. One undo step. */

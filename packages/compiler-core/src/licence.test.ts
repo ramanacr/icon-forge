@@ -56,4 +56,15 @@ describe('licence artifacts', () => {
       expect(build.manifest.artifacts.map(artifact => artifact.path)).toEqual(Object.keys(build.artifacts));
     }
   });
+
+  it('adds motion.css to SVG and sprite packages only when an icon moves', () => {
+    expect(Object.keys(compileSvgProfile(project, 'web-svg').artifacts)).not.toContain('motion.css');
+    const moving: ProjectV1 = { ...project, icons: project.icons.map(item => item.name === 'alpha'
+      ? { ...item, motion: { preset: 'pulse', durationMs: 900, repeat: 'infinite' } } : item) };
+    for (const build of [compileSvgProfile(moving, 'web-svg'), compileSpriteProfile(moving, 'web-sprite')]) {
+      const css = new TextDecoder().decode(build.artifacts['motion.css']);
+      expect(css).toContain('.iconforge-motion-alpha{animation:iconforge-pulse 900ms ease-in-out infinite both');
+      expect(build.manifest.artifacts.map(artifact => artifact.path)).toContain('motion.css');
+    }
+  });
 });

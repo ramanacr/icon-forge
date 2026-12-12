@@ -83,6 +83,24 @@ jobs:
       - run: pnpm budget:web
       # Budget (@perf) tests are timing measurements: they never share a runner with the functional suite.
       - run: pnpm exec playwright test --grep-invert @perf
+      # Artifacts can be out of reach of whoever reads the log, so the page snapshot of each failure also goes there.
+      - name: Print the page snapshot of each failed browser test
+        if: failure()
+        run: |
+          find test-results -name error-context.md -print0 2>/dev/null | sort -z | while IFS= read -r -d '' file; do
+            echo "::group::$file"
+            head -c 20000 "$file"
+            echo
+            echo "::endgroup::"
+          done
+      - name: Keep screenshots and page snapshots of failed browser tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-test-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   devserver:
     needs: foundations

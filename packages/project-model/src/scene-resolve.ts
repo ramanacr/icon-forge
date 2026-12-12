@@ -1,5 +1,21 @@
 import type { IconV1, ProjectV1, SceneNodeV1 } from './types.js';
 
+/**
+ * The drawing to use for `pixelSize` among the base (designed at its grid width, `viewBox[2]`) and the icon's optical-size
+ * masters: the nearest size wins and a tie goes to the larger one. Returns the master's variant id, or undefined for the base.
+ */
+export function opticalMasterFor(icon: IconV1, pixelSize: number): string | undefined {
+  let best: { size: number; id: string | undefined } = { size: icon.viewBox[2], id: undefined };
+  for (const variant of icon.variants) {
+    const size = variant.dimensions.size;
+    if (!variant.opticalMaster || size === undefined) continue;
+    const distance = Math.abs(size - pixelSize);
+    const bestDistance = Math.abs(best.size - pixelSize);
+    if (distance < bestDistance || (distance === bestDistance && size > best.size)) best = { size, id: variant.id };
+  }
+  return best.id;
+}
+
 /** Apply ordered variant overrides to a detached scene. */
 export function resolveVariantNodes(icon: IconV1, variantId: string | undefined): SceneNodeV1[] {
   if (variantId === undefined) return structuredClone(icon.nodes);

@@ -139,6 +139,7 @@ Expert mode, **Components** and **Variants** dock tabs.
 
 - **Components**: *Create from selection* makes a reusable component. *Add parameter* declares number or boolean parameters (with defaults and ranges); *Bind* ties a parameter to a node's stroke width, radius or visibility. *Insert instance* places an instance; *Apply arguments* sets its values. Rename, edit details or *Remove component* (destructive, confirmed).
 - **Variants**: *Add variant* creates a named variant with style, size and state dimensions and node overrides. *Reset to base* clears overrides. Variants export as their own files, sprite symbols and font glyphs (`icon-variant`).
+- **Optical-size masters**: tick *Optical-size master* on a variant that sets only a size (for example a simpler 16px drawing). PNG and ICO exports then draw each size from the nearest drawing, the base icon counting as its grid size, and make no separate raster files for the master. The variant list marks it with "master".
 
 ## Boolean and Outline stroke
 

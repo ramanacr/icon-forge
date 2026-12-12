@@ -498,3 +498,11 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Wizard.** New target *Framework packages*: framework checkboxes (all four by default), the npm package name (blank means the project name in kebab form plus `-icons`), and under *Advanced settings* precision, version and element prefix. The plan compiles in the compiler worker (`CompileRequest.framework`) through `compileFrameworkPackages` with a wizard SVG profile, so the ZIP matches the CLI for the same options. Option mistakes get plain messages and nothing is packaged.
 - **Fix.** The framework SVG reader refused attribute names with digits, so every icon with a line (`x1`, `y1`, `x2`, `y2`) failed with `framework.svg-invalid`. It now accepts them; the attribute allowlist is unchanged.
 - **Tests.** Wizard model (in-process and worker callback give the same archive; option messages; default package name), reader test for lines, Playwright download test, the a11y sweep scans the new target.
+
+## Optical-size masters (roadmap Later item, 2026-12-12)
+
+- **Model (format 1.1).** `VariantV1.opticalMaster?: true` marks a size-only variant as the icon redrawn for that pixel size. Validation: `size` is the only dimension, a whole number 1–1024, one master per size, not the base grid width. Older files are unchanged.
+- **Selection.** `opticalMasterFor(icon, pixelSize)` picks the nearest drawing among the base (at `viewBox[2]`) and the masters; a tie goes to the larger drawing.
+- **Exports.** PNG and ICO draw each base size from the chosen drawing (sources are cached per drawing) and write no artifacts for masters; explicit variants still draw themselves. SVG, sprite, font and framework list masters as variants. Existing golden bytes are unchanged.
+- **Editor.** Variants tab: an *Optical-size master* checkbox on the add and edit forms; a master needs a size and no style or state; the list marks it "master".
+- **Tests.** Selection rules, validation rules, and a raster test where a blank 16px master leaves only the 16px PNG and ICO frame empty.

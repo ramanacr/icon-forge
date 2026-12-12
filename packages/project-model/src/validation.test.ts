@@ -45,6 +45,20 @@ describe('project validation', () => {
     expect(() => assertProject({ ...emptyProject, icons: [duplicate] })).toThrow();
   });
 
+  it('checks optical-size masters: size only, a whole pixel size, one per size, not the base grid size', () => {
+    const icon = (variants: unknown[]): unknown => ({ ...emptyProject, icons: [{
+      id: '0198e09b-a810-7000-8000-000000000101', name: 'box', viewBox: [0, 0, 24, 24], nodes: [], variants,
+      tags: [], aliases: [], accessibility: { kind: 'decorative' }, provenanceIds: [],
+    }] });
+    const master = (n: number, dimensions: object): object => ({ id: `0198e09b-a810-7000-8000-00000000020${n}`, name: `m${n}`, dimensions, overrides: [], opticalMaster: true });
+    expect(() => assertProject(icon([master(1, { size: 16 }), master(2, { size: 48 })]))).not.toThrow();
+    expect(() => assertProject(icon([master(1, { size: 16, style: 'filled' })]))).toThrow();
+    expect(() => assertProject(icon([master(1, {})]))).toThrow();
+    expect(() => assertProject(icon([master(1, { size: 24 })]))).toThrow();
+    expect(() => assertProject(icon([master(1, { size: 16 }), master(2, { size: 16 })]))).toThrow();
+    expect(() => assertProject(icon([master(1, { size: 1025 })]))).toThrow();
+  });
+
   it('rejects invalid icon names', () => {
     const icon = {
       id: '0198e09b-a810-7000-8000-000000000002', name: 'Medical Cross', aliases: [], tags: [],

@@ -1,4 +1,4 @@
-import { RASTER_TARGETS, compileProfile, packageBuild, profileTarget, type ProfileBuild } from '@iconforge/compiler-core';
+import { RASTER_TARGETS, compileFrameworkPackages, compileProfile, packageBuild, profileTarget, type FrameworkPackageOptions, type ProfileBuild } from '@iconforge/compiler-core';
 import { createResvgRasterizer, type IRasterizer } from '@iconforge/export-raster';
 import type { ProjectV1 } from '@iconforge/project-model';
 
@@ -14,6 +14,8 @@ export interface CompileRequest {
    * sibling `assets/outline` and `assets/woff2` directories of the resvg `wasmUrl`.
    */
   outlineWasmUrl?: string; woff2WasmUrl?: string;
+  /** Present for framework packages: the SVG profile `profileName` is compiled into React, Angular, Vue and web component packages. */
+  framework?: FrameworkPackageOptions;
 }
 export type CompileReply =
   | { id: number; ok: true; artifacts: Record<string, Uint8Array>; manifestBytes: Uint8Array; archive: Uint8Array; compilerVersion: string;
@@ -70,7 +72,8 @@ self.addEventListener('message', (event: MessageEvent<CompileRequest>) => {
     try {
       const target = profileTarget(project, profileName);
       let build: ProfileBuild & Partial<FontBuildInfo>;
-      if (target === 'font') build = await compileFont(event.data);
+      if (event.data.framework) build = compileFrameworkPackages(project, profileName, event.data.framework);
+      else if (target === 'font') build = await compileFont(event.data);
       else {
         const engine = target && (RASTER_TARGETS as readonly string[]).includes(target) ? await loadRasterizer(wasmUrl) : undefined;
         build = compileProfile(project, profileName, engine);

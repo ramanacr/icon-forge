@@ -3,7 +3,8 @@ import { StarCheckbox } from '@star-ng/ui/checkbox';
 import { StarField, StarInput } from '@star-ng/ui/field';
 import { StarInputNumber } from '@star-ng/ui/input-number';
 import { ChoiceStyles } from './choice-styles.js';
-import { ICO_SIZE_CHOICES, PNG_SIZE_CHOICES, type ExportAdvanced, type ExportTarget } from './export-cards.js';
+import type { Framework } from '@iconforge/compiler-core';
+import { FRAMEWORK_CHOICES, ICO_SIZE_CHOICES, PNG_SIZE_CHOICES, defaultPackageName, type ExportAdvanced, type ExportTarget } from './export-cards.js';
 
 /**
  * The export dialog's own fields on star-ng (ADR-029 R4): the Advanced settings of the SVG, sprite, PNG and ICO targets. Star fields with
@@ -59,6 +60,36 @@ import { ICO_SIZE_CHOICES, PNG_SIZE_CHOICES, type ExportAdvanced, type ExportTar
           </star-field>
         }
       </details>
+    }
+    @if (target() === 'framework') {
+      <fieldset class="export-frameworks">
+        <legend>Frameworks</legend>
+        @for (choice of frameworks; track choice.framework) {
+          <star-checkbox size="sm" [checked]="advanced().frameworks.includes(choice.framework)" (change)="toggleFramework.emit(choice.framework)">{{ choice.label }}</star-checkbox>
+        }
+      </fieldset>
+      <star-field label="npm package name" hint="Each framework gets its own package, such as name-react.">
+        <input starInput size="sm" type="text" maxlength="200" spellcheck="false" [value]="advanced().packageName"
+          [placeholder]="placeholderName()" (change)="packageName.emit($event)">
+      </star-field>
+      <p class="hint">Nothing is published. You get the packages in a ZIP to check and publish yourself.</p>
+      <details class="export-advanced">
+        <summary>Advanced settings</summary>
+        <p class="hint">Applies to this export only.</p>
+        <star-field label="Coordinate precision" for="export-precision">
+          <select id="export-precision" class="star-input star-input--sm" (change)="precision.emit($event)">
+            @for (digits of [0, 1, 2, 3]; track digits) {
+              <option [value]="digits" [selected]="advanced().precision === digits">{{ digits }} decimals</option>
+            }
+          </select>
+        </star-field>
+        <star-field label="Version">
+          <input starInput size="sm" type="text" maxlength="40" spellcheck="false" [value]="advanced().packageVersion" (change)="packageVersion.emit($event)">
+        </star-field>
+        <star-field label="Element prefix (web components and Angular)">
+          <input starInput size="sm" type="text" maxlength="24" spellcheck="false" [value]="advanced().elementPrefix" (change)="elementPrefix.emit($event)">
+        </star-field>
+      </details>
     }`,
 })
 export class ExportOptions {
@@ -69,6 +100,13 @@ export class ExportOptions {
   readonly toggleSize = output<number>();
   readonly theme = output<Event>();
   readonly padding = output<number | null>();
+  readonly projectName = input('');
+  readonly toggleFramework = output<Framework>();
+  readonly packageName = output<Event>();
+  readonly packageVersion = output<Event>();
+  readonly elementPrefix = output<Event>();
+  protected readonly frameworks = FRAMEWORK_CHOICES;
+  protected placeholderName(): string { return defaultPackageName(this.projectName()); }
   protected readonly pngSizes = PNG_SIZE_CHOICES;
   protected readonly icoSizes = ICO_SIZE_CHOICES;
   /** The pixel sizes now chosen for the PNG or ICO target. */

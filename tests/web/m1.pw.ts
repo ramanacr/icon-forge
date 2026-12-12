@@ -2041,6 +2041,35 @@ test('WU-16 export wizard previews files and licences, disables unavailable targ
   await expect(dialog).toHaveCount(0);
 });
 
+test('Export wizard builds framework packages in the compiler worker with the chosen frameworks and package name', async ({ page }) => {
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'Pick starter' }).click();
+  await page.locator('.starter-list').getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: 'Export…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await dialog.getByRole('radio', { name: /Framework packages/ }).check();
+  const files = dialog.getByRole('list', { name: 'Files in this export' });
+  await expect(files).toContainText('react/package.json');
+  await expect(files).toContainText('angular/package.json');
+  await dialog.getByRole('checkbox', { name: 'Vue' }).uncheck();
+  await dialog.getByRole('checkbox', { name: 'Angular' }).uncheck();
+  await expect(files).not.toContainText('angular/package.json');
+  const name = dialog.getByRole('textbox', { name: 'npm package name' });
+  await name.fill('Bad Name');
+  await name.press('Tab');
+  await expect(dialog.getByRole('alert')).toContainText('lower-case npm name');
+  await name.fill('@acme/icons');
+  await name.press('Tab');
+  await expect(files).toContainText('web-component/index.js');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download' }).click();
+  const zip = unzipSync(await readFile((await (await download).path())!));
+  const roots = [...new Set(Object.keys(zip).map(path => path.split('/')[0]))].sort();
+  expect(roots).toEqual(['manifest.json', 'react', 'web-component']);
+  expect(JSON.parse(new TextDecoder().decode(zip['react/package.json'])).name).toBe('@acme/icons-react');
+});
+
 test('WU-14/15 leftovers: Padding is a journalled set control and an opened file handle receives later saves', async ({ page, browser }) => {
   await page.goto(baseUrl);
   await page.getByRole('button', { name: 'Create project' }).click();

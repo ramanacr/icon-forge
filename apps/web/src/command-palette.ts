@@ -22,7 +22,7 @@ import { paletteCommands, searchCommands, type PaletteCommand, type PaletteHost 
   template: `
     @for (round of rounds(); track round) {
       <star-dialog class="palette-host" header="Command palette" position="top" dismissableMask [pt]="{ frame: { class: 'palette' } }" [visible]="isOpen()"
-        (visibleChange)="$event || close()">
+        (visibleChange)="$event || closeRound(round)">
         <ng-template starDialogHeaderActions>
           <star-button variant="ghost" iconOnly ariaLabel="Close command palette" (pressed)="close()"><ng-template starIcon="icon"><if-icon name="x" /></ng-template></star-button>
         </ng-template>
@@ -76,6 +76,15 @@ export class CommandPalette {
     this.isOpen.set(true);
     const field = this.field()?.nativeElement;
     if (wasOpen && field) { field.value = ''; field.focus(); } // a second Ctrl+K: the dialog is up, so reset and refocus the search
+  }
+
+  /**
+   * The dialog's own "hidden" report, tied to the round it belongs to. A closed dialog reports it from the native `close` event,
+   * which arrives a task later; if the palette was reopened in between, that report is about the old round and must not close the
+   * new one.
+   */
+  closeRound(round: number): void {
+    if (round === this.session()) this.close();
   }
 
   /** Escape, the backdrop, the header button and a chosen command all end here. */

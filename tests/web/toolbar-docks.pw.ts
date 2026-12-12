@@ -163,6 +163,17 @@ test('the command palette is a star dialog: header close button, focus return, r
   await palette.press('Escape');
   await expect(palette).toBeHidden();
   await expect(commands).toBeFocused();
+  // Closed and reopened in one task: the old dialog's native close event arrives after the reopen and must not close the new one.
+  await commands.click();
+  await expect(palette).toBeVisible();
+  const closeButton = await palette.getByRole('button', { name: 'Close command palette' }).elementHandle();
+  const commandsButton = await commands.elementHandle();
+  await page.evaluate(([close, open]) => { (close as HTMLElement).click(); (open as HTMLElement).click(); }, [closeButton, commandsButton] as const);
+  await page.evaluate(() => new Promise(done => setTimeout(done, 100)));
+  await expect(palette).toBeVisible();
+  await palette.press('Escape');
+  await expect(palette).toBeHidden();
+  await expect(commands).toBeFocused();
   // A click on the backdrop closes it too.
   await commands.click();
   await expect(palette).toBeVisible();

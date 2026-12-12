@@ -21,9 +21,28 @@ test.afterAll(async () => { await new Promise<void>(done => { server.close(() =>
 
 interface Finding { state: string; rule: string; targets: string[] }
 
+/**
+ * Waits until the page has stopped changing: no DOM mutation for a quiet window (capped). Deferred panels render their
+ * controls in one pass and some bindings (star-field labels, for one) in a later frame, and a late signal can re-render a
+ * panel after the caller's own wait has passed. Scanning mid-render reported a transient "label" violation on WebKit
+ * (main run 48927544590); a control that never gets its label still fails, because the scan runs once the DOM is still.
+ */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>(done => {
+    const QUIET_MS = 250;
+    const CAP_MS = 2_000;
+    let timer = setTimeout(finish, QUIET_MS);
+    const cap = setTimeout(finish, CAP_MS);
+    const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(finish, QUIET_MS); });
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    function finish(): void { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); requestAnimationFrame(() => requestAnimationFrame(() => done())); }
+  }));
+}
+
 async function scan(page: Page, state: string, found: Finding[], states: string[]): Promise<void> {
   states.push(state);
   if (process.env.A11Y_TRACE) console.info(`axe: ${state}`);
+  await settle(page);
   const violations = await page.evaluate(async tags => {
     const axe = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } }).axe;
     return (await axe.run(document, { runOnly: { type: 'tag', values: tags } })).violations.map(item => ({ rule: item.id, targets: item.nodes.map(node => node.target.join(' ')) }));

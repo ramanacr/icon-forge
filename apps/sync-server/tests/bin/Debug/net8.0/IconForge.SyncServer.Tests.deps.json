@@ -1,0 +1,36 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v8.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v8.0": {
+      "IconForge.SyncServer.Tests/1.0.0": {
+        "dependencies": {
+          "IconForge.SyncServer": "1.0.0"
+        },
+        "runtime": {
+          "IconForge.SyncServer.Tests.dll": {}
+        }
+      },
+      "IconForge.SyncServer/1.0.0": {
+        "runtime": {
+          "IconForge.SyncServer.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "IconForge.SyncServer.Tests/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "IconForge.SyncServer/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

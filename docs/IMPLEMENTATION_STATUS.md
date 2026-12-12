@@ -507,10 +507,18 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Tests.** 3 unit tests (thread life cycle and round trip, refusals with stable codes, approval rules) and 3 CLI tests (sidecar flow with the project bytes unchanged, an approval going stale after `icon.rename`, bad input).
 - **Not done.** The editor does not show threads; author names are not verified.
 
+## Plugin SDK 0.1 (roadmap Later item, 2026-12-12)
+
+- **Decision.** The user chose to build the Later list as self-run code and approved QuickJS as the sandbox. [ADR-031](adr/ADR-031-plugin-sandbox.md) supersedes ADR-009 for the CLI only; the editor runs no third-party code.
+- **SDK.** `packages/plugin-sdk` (`layer:plugin-sdk`): manifest parser (`iconforge-plugin.json`, SDK `0.1`, unknown keys refused), capabilities (`project.read`, `diagnostics.report`, `commands.propose`), output checks (prefixed codes, real locations, proposals limited to edit and add commands, limits) and the sandbox prelude. `iconforge-plugin.d.ts` gives authors completion for the `iconforge` global.
+- **CLI.** `iconforge plugin check|run`; QuickJS 0.32.0 WASM embedded with a pinned SHA-256; no host functions; 32 MiB, 2 s, no clock or random numbers. Proposals are dry runs unless `--apply`, then applied one by one as `cli`/`plugin:<id>`, stopping at the first rejection.
+- **Example.** `examples/plugins/tag-check` reports untagged icons and proposes a tag.
+- **Docs.** [PLUGIN_SDK.md](PLUGIN_SDK.md), [CLI_AND_MCP.md](CLI_AND_MCP.md#plugin), [DEPENDENCY_LICENSE_AUDIT.md](DEPENDENCY_LICENSE_AUDIT.md).
+- **Tests.** Manifest and output checks; sandbox globals, frozen project, capability refusal, time and memory limits, repeatable output; CLI check, links out of the folder, dry run versus `--apply`, rejection stops the rest, plugin errors; the bundled single-file CLI runs a plugin.
+
 ## Self-run sync and sharing server (post-V1 "Later" list, cloud (ASP.NET Core) sync/sharing, 2026-12-12)
 
 - **What.** `apps/sync-server`: an ASP.NET Core 8 minimal-API server that stores `.iconproj` archives with strong SHA-256 ETags, required preconditions (428 without, 412 when stale), kept earlier revisions, hashed bearer tokens and revocable read-only share links with per-client rate limiting ([ADR-035](adr/ADR-035-sync-server.md), [SYNC_SERVER.md](SYNC_SERVER.md)). Framework references only, no NuGet packages. Run by whoever wants it; nothing is hosted or published.
 - **CLI.** `iconforge sync push|pull|status|share|shares|unshare` (`apps/cli/src/sync.ts`): link kept in `<project>.sync.json` without the token, https required except localhost, no redirects, pull refuses unpushed changes and writes with a compare-and-swap, `pull --out` for resolving conflicts by hand.
 - **Tests.** `apps/sync-server/tests`: 18 checks against the real server on a free local port (tokens, preconditions, a two-writer race with exactly one winner, archive checks, size cap, pruning, share links, rate limit, restart, delete), run in the new `sync-server` CI job with warnings as errors. `apps/cli/src/sync.test.ts`: 6 tests against a stand-in server (push, link, pull into a second copy, both-sides-changed refusals, share links, no redirects).
 - **Not done.** The web editor is not a sync client yet (its `connect-src 'self'` and a token prompt are a product decision); no accounts, per-project permissions or live co-editing.
-

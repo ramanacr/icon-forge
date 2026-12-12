@@ -34,6 +34,7 @@ import { ExportOptions } from './export-options.js';
 import { Notices } from './notices.js';
 import { StarterPicker } from './starter-picker.js';
 import { setThemePreference, storedThemePreference, type ThemePreference } from './theme.js';
+import { loadTraceDialog } from './trace-loader.js';
 import type { IconName } from './icons.generated.js';
 
 interface ToolButton { label: () => string; icon: IconName; run: () => void; off: () => boolean; keys?: string;
@@ -116,7 +117,9 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           <label class="file-pick import-file star-btn star-btn--secondary star-btn--md star-btn--full"><if-icon name="upload-simple" />Import SVG
             <input type="file" accept=".svg,image/svg+xml" (change)="runImportSvg($event)" [disabled]="!canEdit()">
           </label>
-          <star-button class="rail-action" variant="secondary" fullWidth (pressed)="openTraceImage($event)" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="image-square" /></ng-template>Trace image</star-button>
+          @if (tracerInBuild) {
+            <star-button class="rail-action" variant="secondary" fullWidth (pressed)="openTraceImage($event)" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="image-square" /></ng-template>Trace image</star-button>
+          }
           @if (importMessages().length) {
             <div role="status">
               @for (message of importMessages(); track message) { <p>{{ message }}</p> }
@@ -453,7 +456,9 @@ export class App implements OnInit, OnDestroy {
   @ViewChild('paletteHost', { read: ViewContainerRef }) paletteHost?: ViewContainerRef;
   private palette: ComponentRef<CommandPalette> | null = null;
   @ViewChild('traceHost', { read: ViewContainerRef }) traceHost?: ViewContainerRef;
-  private traceDialog: ComponentRef<import('./trace-dialog.js').TraceDialog> | null = null;
+  /** False in release builds until the tracer's legal review is recorded (types/build-flags.d.ts, BLOCKERS.md H-06). */
+  readonly tracerInBuild = __ICONFORGE_TRACER__;
+  private traceDialog: ComponentRef<InstanceType<Awaited<ReturnType<typeof loadTraceDialog>>['TraceDialog']>> | null = null;
   private registry: typeof import('./palette-registry.js') | null = null;
   private webMcp: { unregister(): void } | null = null;
   readonly rasterFailed = signal(false);
@@ -1283,18 +1288,21 @@ export class App implements OnInit, OnDestroy {
    */
   async openTraceImage(origin?: Event): Promise<void> {
     if (!this.canEdit() || !this.traceHost) return;
-    const invoker = FocusReturn.invokerOf(origin);
-    try {
-      if (!this.traceDialog) {
-        const { TraceDialog } = await import('./trace-dialog.js');
-        this.traceDialog = this.traceHost.createComponent(TraceDialog);
-      }
-      this.traceDialog.instance.open({
-        gridSize: () => this.workspace.project?.designSystem.grid.width ?? 24,
-        canEdit: () => this.canEdit() || this.traceBusy,
-        addTracedIcon: (svg, fileName, tracedFrom) => this.addTracedIcon(svg, fileName, tracedFrom),
-      }, invoker);
-    } catch (error) { this.error.set(this.message(error)); }
+    // A build-time constant: when it is false the bundler drops this block, and with it the dialog, its worker and the tracer.
+    if (__ICONFORGE_TRACER__) {
+      const invoker = FocusReturn.invokerOf(origin);
+      try {
+        if (!this.traceDialog) {
+          const { TraceDialog } = await loadTraceDialog();
+          this.traceDialog = this.traceHost.createComponent(TraceDialog);
+        }
+        this.traceDialog.instance.open({
+          gridSize: () => this.workspace.project?.designSystem.grid.width ?? 24,
+          canEdit: () => this.canEdit() || this.traceBusy,
+          addTracedIcon: (svg, fileName, tracedFrom) => this.addTracedIcon(svg, fileName, tracedFrom),
+        }, invoker);
+      } catch (error) { this.error.set(this.message(error)); }
+    }
   }
   /** Set while Add icon runs: `run` disables editing, and the dialog's own button must not read that as "cannot edit". */
   private traceBusy = false;

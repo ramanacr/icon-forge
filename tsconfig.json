@@ -12,5 +12,5 @@
     "types": ["node", "vitest/globals"],
     "noEmit": true
   },
-  "include": ["packages/**/*.ts", "apps/**/*.ts", "tests/**/*.ts", "playwright.config.ts"]
+  "include": ["types/**/*.d.ts", "packages/**/*.ts", "apps/**/*.ts", "tests/**/*.ts", "playwright.config.ts"]
 }

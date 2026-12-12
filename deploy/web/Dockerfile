@@ -4,10 +4,15 @@
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
 WORKDIR /src
 ENV CI=true
+# The clean-room bitmap tracer (ADR-030) is left out unless ICONFORGE_TRACER=on: release images stay without it until its legal review
+# is recorded (BLOCKERS.md H-06; the release workflow passes on only when the repository variable TRACER_RELEASE_APPROVED is true).
+ARG ICONFORGE_TRACER=off
 RUN corepack enable
 COPY . .
 RUN pnpm install --frozen-lockfile \
- && pnpm --filter @iconforge/web build \
+ && if [ "$ICONFORGE_TRACER" = "on" ]; then pnpm --filter @iconforge/web build; \
+    else pnpm --filter @iconforge/web exec ng build web --configuration production,no-tracer \
+      && node scripts/check-tracer-excluded.mjs dist/web/browser; fi \
  && node scripts/check-web-budgets.mjs dist/web/browser
 
 # nginxinc/nginx-unprivileged 1.30-alpine: non-root (uid 101), listens on 8080, no shell-dependent entrypoint at runtime.

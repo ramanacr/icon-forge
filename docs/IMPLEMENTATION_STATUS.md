@@ -538,6 +538,14 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Tests.** 7 unit tests (version arithmetic, diff by id, bump rules, version refusals, `release.json` round trip, changelog text) and 2 CLI tests (first and second bundle with a breaking rename, refusals).
 - **Not done.** Framework packages are not added to the bundle; pre-release versions are not supported.
 
+## Ready-made icon motion (roadmap Later item, 2026-12-12)
+
+- **Scope.** The user chose ready-made motions over a keyframe timeline: spin, pulse, bounce and draw-on per icon, saved in the file and exported as CSS.
+- **Model (format 1.1).** `IconV1.motion?: { preset; durationMs 200–10000 (whole); repeat 'infinite' | 'once' }`, set, replaced or removed by `icon.updateMetadata` (`patch.motion`, `null` removes; `icon.motion.not-set` when there is nothing to remove). Older files are unchanged.
+- **Export.** `motionCss(project)` in `@iconforge/project-model` writes deterministic `motion.css`; `motionArtifacts` adds it to SVG, sprite and framework builds only when an icon moves, so existing golden bytes are unchanged. `draw-on` uses `strokeLengthBound`, an upper bound from control polygons that covers instances and variants. A reduced-motion rule turns every motion off.
+- **Editor.** Inspector Motion, duration and repeat fields with *Apply motion*; *Preview motion* plays the same keyframes with the Web Animations API (loops three times). The motion code loads on demand, so the startup bundle does not grow.
+- **Tests.** CSS output and ordering, stroke bound, timing, validation, the command patch, undo and redo through the dispatcher, SVG and sprite artifacts, and a browser test for apply, clamp, preview, reload, sprite export and undo.
+
 ## Organization policy checks (post-V1 "Later" list, organization policies and CI service, 2026-12-12)
 
 - **What.** `iconforge policy check <project> --policy iconforge-policy.json [--format text|json|sarif]`: minimum rule severities plus licence, metadata, naming, limit, required-export and traced-icon checks, defined in [POLICY.md](POLICY.md) and [ADR-032](adr/ADR-032-organization-policy.md). Read only; SARIF goes to GitHub code scanning through the existing writer.

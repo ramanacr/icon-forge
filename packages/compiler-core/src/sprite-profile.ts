@@ -3,7 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { assertProject, canonicalJson, canonicalNumber, type ProjectV1 } from '@iconforge/project-model';
 import { serializeIconSvg } from '@iconforge/export-svg';
 import { assertSelfCheck, selfCheckIconSvg, selfCheckSvgDocument, type CompileDiagnostic } from './self-check.js';
-import { licenceArtifacts } from './licence.js';
+import { licenceArtifacts, motionArtifacts } from './licence.js';
 import { SVG_COMPILER_VERSION, describeArtifacts, sortArtifacts, controlLabels, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
 
 const encoder = new TextEncoder();
@@ -52,7 +52,7 @@ export function compileSpriteProfile(input: ProjectV1, profileName: string): Svg
     'sprite.svg': encoder.encode(sheet),
     'usage.html': encoder.encode(`<!doctype html><html lang="en"><meta charset="utf-8"><title>IconForge sprite usage</title><body>${ids.map(id => `<p><svg role="img" aria-label="${id}"><use href="sprite.svg#${id}"></use></svg> ${id}</p>`).join('')}</body></html>\n`),
   };
-  Object.assign(artifacts, licenceArtifacts(project));
+  Object.assign(artifacts, licenceArtifacts(project), motionArtifacts(project));
   const descriptors = describeArtifacts(artifacts);
   const manifest: BuildManifestV1 = {
     format: 'iconforge-build', formatVersion: 1,

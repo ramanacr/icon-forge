@@ -3,10 +3,13 @@ import { assertProject, canonicalJson, quantize, quantizeMatrix, type ColorToken
 import { duplicateIcon } from './duplicate.js';
 import { applyPathEdits, type PathSegmentEditV1 } from './path-edit.js';
 import { recipeEdit, type RecipeCommand } from './recipe-ops.js';
-import { booleanEdit, outlineEdit, sourceEdit, type BooleanOpV1 } from './node-ops.js';
+import { booleanEdit, outlineEdit, reshapeEdit, sourceEdit, type BooleanOpV1, type ReshapeOpV1 } from './node-ops.js';
 import { findNodePath, hasLockedAncestor, nodeArrayAt, removalOrder } from './scene-path.js';
 import { cornerRadiusNeedsPolicy, expectedCornerRadius, isRuleCode, paintFollowsPolicy, proposeRuleFix, type RuleDiagnostic,
   type RuleFixProposal } from '@iconforge/rules';
+
+// Who issued a command; a named type so the generated schema holds it once in `$defs` instead of in every command.
+export interface CommandActorV1 { kind: 'user' | 'cli' | 'mcp' | 'webmcp' | 'ai-proposal'; id?: string }
 
 interface EnvelopeBase {
   commandVersion: '1.0';
@@ -16,7 +19,7 @@ interface EnvelopeBase {
   dryRun?: boolean;
   confirmsDryRun?: UUID;
   issuedAt: string;
-  actor: { kind: 'user' | 'cli' | 'mcp' | 'webmcp' | 'ai-proposal'; id?: string };
+  actor: CommandActorV1;
 }
 
 /**
@@ -63,6 +66,8 @@ export type ProjectCommand = EnvelopeBase & (
   | { type: 'node.boolean'; payload: { iconId: UUID; nodeIds: UUID[]; op: BooleanOpV1; resultId: UUID; result: PathDataV1 } }
   /** SC §7 / ADR-022. `results[i]` is the outline engine output for `nodeIds[i]`, becoming path node `resultIds[i]`. */
   | { type: 'node.outlineStroke'; payload: { iconId: UUID; nodeIds: UUID[]; resultIds: UUID[]; results: PathDataV1[] } }
+  /** Offset or corner rounding of filled shapes. `results[i]` is the engine output for `nodeIds[i]`, replacing that node in place. */
+  | { type: 'node.reshapeFill'; payload: { iconId: UUID; nodeIds: UUID[]; op: ReshapeOpV1; results: PathDataV1[] } }
   /** SC §7. Live SVG editor: `nodes` and `viewBox` are the importer's reconciled result; `idHints` lists the preserved node ids. */
   | { type: 'source.replaceIcon'; payload: { iconId: UUID; source: string; idHints: UUID[]; viewBox: IconV1['viewBox']; nodes: SceneNodeV1[] } }
   | { type: 'set.applyStyle'; payload: { iconIds: UUID[]; changes: StyleChange[] } }
@@ -455,7 +460,8 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
     || command.type === 'node.reorder' || command.type === 'node.group'
     || command.type === 'node.ungroup' || command.type === 'selection.transform'
     || command.type === 'selection.transformMany' || command.type === 'path.editSegments'
-    || command.type === 'node.boolean' || command.type === 'node.outlineStroke' || command.type === 'source.replaceIcon') {
+    || command.type === 'node.boolean' || command.type === 'node.outlineStroke' || command.type === 'node.reshapeFill'
+    || command.type === 'source.replaceIcon') {
     const iconIndex = project.icons.findIndex(icon => icon.id === command.payload.iconId);
     if (iconIndex < 0) throw new TypeError('icon.not-found');
     const icon = project.icons[iconIndex]!;
@@ -602,10 +608,12 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
       inversePatches = [{ op: 'replace', path: patchPath, before: after, after: before }];
       count = { added: 0, updated: 1, removed: 0 };
       changedIds = [icon.id, before.id];
-    } else if (command.type === 'node.boolean' || command.type === 'node.outlineStroke' || command.type === 'source.replaceIcon') {
+    } else if (command.type === 'node.boolean' || command.type === 'node.outlineStroke' || command.type === 'node.reshapeFill'
+      || command.type === 'source.replaceIcon') {
       const edit = command.type === 'node.boolean' ? booleanEdit(icon, copy, iconIndex, command.payload)
         : command.type === 'node.outlineStroke' ? outlineEdit(icon, copy, iconIndex, command.payload)
-          : sourceEdit(icon, copy, iconIndex, command.payload);
+          : command.type === 'node.reshapeFill' ? reshapeEdit(icon, copy, iconIndex, command.payload)
+            : sourceEdit(icon, copy, iconIndex, command.payload);
       patches = edit.patches;
       inversePatches = edit.inversePatches;
       count = edit.count;

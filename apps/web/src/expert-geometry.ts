@@ -1,4 +1,5 @@
 import type { BooleanOp, FillRule } from '@iconforge/geometry';
+import type { ReshapeOpV1 } from '@iconforge/commands';
 import type { PathDataV1, StrokeV1 } from '@iconforge/project-model';
 import { Worker } from '@iconforge/trusted-worker';
 
@@ -9,7 +10,9 @@ import { Worker } from '@iconforge/trusted-worker';
  */
 export interface GeometryDiagnostic { code: string; severity: 'error' | 'info' }
 export interface BooleanRequest { operands: { path: PathDataV1; fillRule: FillRule }[]; op: BooleanOp }
-export interface OutlineRequest { items: { path: PathDataV1; stroke: Omit<StrokeV1, 'paint'> }[]; wasmUrl: string }
+export interface OutlineRequest { items: { path: PathDataV1; stroke: Omit<StrokeV1, 'paint'> }[]; wasmUrl: string; reshape?: undefined }
+/** Offset or corner rounding of one filled shape, run by the outline worker with the same pinned WASM. */
+export interface ReshapeRequest { reshape: { path: PathDataV1; fillRule: FillRule; op: ReshapeOpV1 }; wasmUrl: string }
 export type GeometryReply<T> = { ok: true; result: T; diagnostics: GeometryDiagnostic[] } | { ok: false; code: string };
 export interface BooleanOutcome { path: PathDataV1 | null; diagnostics: GeometryDiagnostic[] }
 export interface OutlineOutcome { paths: (PathDataV1 | null)[]; diagnostics: GeometryDiagnostic[] }
@@ -41,4 +44,11 @@ export async function runOutline(items: OutlineRequest['items']): Promise<Outlin
   const reply = await runWorker<{ result: (PathDataV1 | null)[]; diagnostics: GeometryDiagnostic[] }>(
     new Worker(new URL('./outline.worker.js', import.meta.url), { type: 'module' }), request);
   return { paths: reply.result, diagnostics: reply.diagnostics };
+}
+
+export async function runReshape(reshape: ReshapeRequest['reshape']): Promise<BooleanOutcome> {
+  const request: ReshapeRequest = { reshape, wasmUrl: new URL('assets/outline/iconforge_outline_wasm_bg.wasm', document.baseURI).href };
+  const reply = await runWorker<{ result: PathDataV1 | null; diagnostics: GeometryDiagnostic[] }>(
+    new Worker(new URL('./outline.worker.js', import.meta.url), { type: 'module' }), request);
+  return { path: reply.result, diagnostics: reply.diagnostics };
 }

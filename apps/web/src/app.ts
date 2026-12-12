@@ -352,19 +352,19 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
             </star-field>
             <star-button variant="secondary" fullWidth (pressed)="runFillColor(fillColor.value)" [disabled]="!canEdit() || !canStyle()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply fill color</star-button>
             @if (!caps().colour.enabled) { <p class="hint" id="colour-reason">Colour: {{ caps().colour.reason }}</p> }
-            <star-field label="Stroke width">
-              <star-input-number #strokeWidth size="sm" [value]="currentStrokeWidth()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false"
+            <star-field [label]="fillMode() ? 'Thicken by (negative thins)' : 'Stroke width'">
+              <star-input-number #strokeWidth size="sm" [value]="fillMode() ? 0 : currentStrokeWidth()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false"
                 [disabled]="!canEdit() || !canEditStroke()" [ariaDescribedBy]="caps().weight.enabled ? null : 'weight-reason'" />
             </star-field>
             <star-button variant="secondary" fullWidth (pressed)="runStrokeWidth(num(strokeWidth.value()))"
-              [disabled]="!canEdit() || !canEditStroke()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply stroke width</star-button>
+              [disabled]="!canEdit() || !canEditStroke()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>{{ fillMode() ? 'Apply thickness' : 'Apply stroke width' }}</star-button>
             @if (!caps().weight.enabled) { <p class="hint" id="weight-reason">Weight: {{ caps().weight.reason }}</p> }
-            <star-field label="Shape roundness">
-              <star-input-number #shapeRoundness size="sm" [value]="currentCornerRadius()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false"
+            <star-field [label]="fillCorners() ? 'Round corners (radius)' : 'Shape roundness'">
+              <star-input-number #shapeRoundness size="sm" [value]="fillCorners() ? 0 : currentCornerRadius()" [step]="0.001" [maxFractionDigits]="6" [useGrouping]="false"
                 [disabled]="!canEdit() || !canEditCornerRadius()" [ariaDescribedBy]="caps().roundness.enabled ? null : 'roundness-reason'" />
             </star-field>
             <star-button variant="secondary" fullWidth (pressed)="runCornerRadius(num(shapeRoundness.value()))"
-              [disabled]="!canEdit() || !canEditCornerRadius()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Apply shape roundness</star-button>
+              [disabled]="!canEdit() || !canEditCornerRadius()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>{{ fillCorners() ? 'Apply corner radius' : 'Apply shape roundness' }}</star-button>
             @if (!caps().roundness.enabled) { <p class="hint" id="roundness-reason">Roundness: {{ caps().roundness.reason }}</p> }
           </div>
           <ng-container #expertInspectorHost />
@@ -581,6 +581,9 @@ export class App implements OnInit, OnDestroy {
   readonly previewOnly = signal(this.phoneMedia.matches);
   readonly readOnly = signal(false);
   readonly caps = signal<BeginnerCapabilities>(beginnerCapabilities(null, 0, false));
+  /** Weight and Roundness reshape a closed filled shape instead of editing a stroke or a rectangle radius. */
+  readonly fillMode = computed(() => this.caps().weightMode === 'fill');
+  readonly fillCorners = computed(() => this.caps().roundnessMode === 'fill');
   readonly notice = signal('');
   readonly recovered = signal<{ count: number; items: string[] } | null>(null);
   readonly showRecovered = signal(false);
@@ -1261,12 +1264,16 @@ export class App implements OnInit, OnDestroy {
   }
   runFillColor(color: string): void { void this.run(() => this.workspace.setFillColor(color)); }
   runStrokeWidth(width: string): void {
-    if (!width.trim()) { this.error.set('Enter a stroke width'); return; }
-    void this.run(() => this.workspace.setStrokeWidth(Number(width)));
+    if (!width.trim()) { this.error.set(this.fillMode() ? 'Enter how much to thicken' : 'Enter a stroke width'); return; }
+    void this.run(() => this.fillMode()
+      ? this.workspace.reshapeSelected({ kind: 'offset', distance: Number(width), join: 'miter' })
+      : this.workspace.setStrokeWidth(Number(width)));
   }
   runCornerRadius(radius: string): void {
-    if (!radius.trim()) { this.error.set('Enter shape roundness'); return; }
-    void this.run(() => this.workspace.setCornerRadius(Number(radius)));
+    if (!radius.trim()) { this.error.set(this.fillCorners() ? 'Enter a corner radius' : 'Enter shape roundness'); return; }
+    void this.run(() => this.fillCorners()
+      ? this.workspace.reshapeSelected({ kind: 'round', radius: Number(radius) })
+      : this.workspace.setCornerRadius(Number(radius)));
   }
   /** Command palette (lazy): Ctrl or Cmd+K, or the Commands button. Commands run through the same methods as the buttons. */
   async openPalette(origin?: Event): Promise<void> {

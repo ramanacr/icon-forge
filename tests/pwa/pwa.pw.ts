@@ -71,7 +71,8 @@ test('B-12: no default Trusted Types policy; script URLs outside the named allow
   const { url } = external ? { url: external } : await serve(build);
   const violations: string[] = [];
   page.on('console', message => { if (/trusted ?type|Refused to/i.test(message.text())) violations.push(message.text()); });
-  await page.goto(url);
+  // Firefox with service workers allowed sometimes never fires `load` (see reopen above); the selector below waits for the app.
+  await page.goto(url, { waitUntil: 'commit' });
   await page.waitForSelector('[data-testid="app-ready"], main, app-root');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   const startupViolations = violations.filter(text => /trusted ?type/i.test(text));

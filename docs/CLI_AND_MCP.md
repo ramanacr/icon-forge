@@ -167,6 +167,15 @@ iconforge review approve|request-changes <project> --author <name> [--note <text
 
 Review comments and approvals live in `<project>.review.json` next to the project, which is never changed ([ADR-033](adr/ADR-033-review-sidecar.md)). `comment` starts a thread on an icon (by name or id) or on the whole set, or replies to a thread (which reopens it if resolved). `approve` and `request-changes` record the current revision and project hash, so any later edit makes them stale. `status` summarizes; with `--require-approval` it exits 1 unless at least one current approval exists, no current request for changes exists and no thread is open. Author names are not verified.
 
+### plugin
+
+```text
+iconforge plugin check <plugin-dir>
+iconforge plugin run <plugin-dir> <project> [--apply] [--fail-on info|warning|error] [--verbose]
+```
+
+Checks a plugin's `iconforge-plugin.json`, or runs the plugin against the project in a QuickJS sandbox with no network, files, clock or randomness (32 MiB, 2 seconds). Its diagnostics are printed with codes `plugin.<id>.<code>`; its proposed commands are only dry-run unless `--apply`, which applies them one by one as actor `cli` with id `plugin:<id>`. Exit 1 when a diagnostic reaches `--fail-on`, a proposal is rejected or the plugin fails. See [PLUGIN_SDK.md](PLUGIN_SDK.md).
+
 ### release
 
 ```text

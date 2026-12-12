@@ -52,6 +52,8 @@ await build({
   define: {
     __ICONFORGE_TRACER__: JSON.stringify(tracer),
     __RESVG_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/export-raster/node_modules/@resvg/resvg-wasm/index_bg.wasm')).toString('base64')),
+    // The plugin sandbox (QuickJS); src/plugin-sandbox.ts verifies its hash.
+    __QUICKJS_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, 'node_modules/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm')).toString('base64')),
     __OUTLINE_WASM_BASE64__: JSON.stringify(readFileSync(resolve(here, '../../packages/outline-wasm/pkg/iconforge_outline_wasm_bg.wasm')).toString('base64')),
     // Only the tracer's JPEG and WebP decoders use these, so a build without the tracer neither reads nor embeds them.
     ...(tracer ? {

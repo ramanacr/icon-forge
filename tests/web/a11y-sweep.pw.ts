@@ -104,7 +104,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Export…' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await scan(page, 'export wizard (default target)', found, states);
-      for (const label of ['Sprite', 'PNG', 'ICO', 'Icon font', 'Project']) {
+      for (const label of ['Sprite', 'PNG', 'ICO', 'Icon font', 'Framework packages', 'Project']) {
         const card = page.getByRole('dialog').getByRole('radio', { name: new RegExp(label, 'i') }).first();
         if (await card.count() && await card.isEnabled()) {
           await card.check();

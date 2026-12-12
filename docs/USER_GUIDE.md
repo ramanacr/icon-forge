@@ -183,7 +183,7 @@ Expert inspector buttons (also in the palette):
 
 Advanced options include SVG precision (0 to 3 decimals; default 3) and sprite ID prefix (default `if-`). The wizard lists every file with sizes, warnings (such as unknown licences) and a licence summary. `LICENSES.txt`, `ATTRIBUTIONS.md` and `manifest.json` are included. If compilation fails, nothing is offered for download, so you never get a partial package. If the raster engine cannot load, PNG and ICO are disabled with a reason; editing and other exports still work. Browser output is byte-identical to the [CLI's](CLI_AND_MCP.md#compile-alias-export).
 
-React, Vue, Angular and Web Component packages are built from the CLI for now (`compile --framework`, see [CLI and MCP](CLI_AND_MCP.md#framework-packages)); the wizard does not offer them yet.
+**Framework packages** builds React, Angular, Vue and web component packages in one ZIP. Tick the frameworks you want and give the npm package name (left blank, it is made from the project name, such as `medical-icons`); each framework gets its own package, such as `medical-icons-react`. *Advanced settings* hold the precision, the version (default 0.1.0) and the element prefix for web components and Angular selectors (default `if`). Nothing is published: you check and publish the packages yourself. The CLI builds the same packages (`compile --framework`, see [CLI and MCP](CLI_AND_MCP.md#framework-packages)).
 
 The sidebar also has quick **Export SVG** and **Download sprite** buttons for the active icon and the set.
 

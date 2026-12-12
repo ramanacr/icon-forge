@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
@@ -51,7 +51,9 @@ if (scripts.some(file => readFileSync(resolve(root, file), 'utf8').includes('Pap
 const compilerWorkers = lazyFiles.filter(file => readFileSync(resolve(root, file), 'utf8').includes('raster.wasm-unavailable: HTTP'));
 if (compilerWorkers.length !== 1) throw new Error(`Expected exactly one compiler worker chunk, found ${compilerWorkers.length}`);
 // Chunks the compiler worker imports statically (shared with its lazy font chunk) count towards the worker's budget.
-const staticImportsOf = file => [...readFileSync(resolve(root, file), 'utf8').matchAll(/(?:from|import)\s*["'](\.\/[A-Za-z0-9_-]+\.js)["']/g)].map(match => match[1].slice(2));
+// Only files that exist in the build count: the framework generators carry `from './runtime.js'` as text in their templates.
+const staticImportsOf = file => [...readFileSync(resolve(root, file), 'utf8').matchAll(/(?:from|import)\s*["'](\.\/[A-Za-z0-9_-]+\.js)["']/g)]
+  .map(match => match[1].slice(2)).filter(child => existsSync(resolve(root, child)));
 for (const file of [...compilerWorkers]) for (const child of staticImportsOf(file)) if (!compilerWorkers.includes(child)) compilerWorkers.push(child);
 const compilerBytes = compressedBytes(compilerWorkers);
 process.stdout.write(`Compiler worker lazy JS: ${(compilerBytes / 1024).toFixed(2)} KiB gzip / 100 KiB budget\n`);

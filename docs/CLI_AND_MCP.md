@@ -156,6 +156,15 @@ iconforge schemas [--command <type>]
 
 Prints the generated JSON Schema for the command envelope and the list of command types; `--command` narrows to one type (for example `icon.rename`).
 
+### release
+
+```text
+iconforge release plan  <project> [--since <previous bundle>] [--version x.y.z] [--profile a,b]
+iconforge release build <project> --out <dir> [--since <previous bundle>] [--version x.y.z] [--profile a,b] [--date YYYY-MM-DD]
+```
+
+Builds a release bundle ([ADR-034](adr/ADR-034-release-bundles.md)): a new folder with one subfolder per export profile (all but `project` profiles by default), `release.json` and `CHANGELOG.md`. With `--since`, the previous bundle's `release.json` is compared by icon id: removals, renames that drop the old name and dropped aliases need a major version, additions and aliased renames a minor one, other changes a patch (one level lower before 1.0.0). Without `--version` the smallest such version is used; a given version that is not newer or too small is refused. `plan` only reports. Nothing is published, tagged or uploaded.
+
 ### mcp
 
 ```text

@@ -498,3 +498,12 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Wizard.** New target *Framework packages*: framework checkboxes (all four by default), the npm package name (blank means the project name in kebab form plus `-icons`), and under *Advanced settings* precision, version and element prefix. The plan compiles in the compiler worker (`CompileRequest.framework`) through `compileFrameworkPackages` with a wizard SVG profile, so the ZIP matches the CLI for the same options. Option mistakes get plain messages and nothing is packaged.
 - **Fix.** The framework SVG reader refused attribute names with digits, so every icon with a line (`x1`, `y1`, `x2`, `y2`) failed with `framework.svg-invalid`. It now accepts them; the attribute allowlist is unchanged.
 - **Tests.** Wizard model (in-process and worker callback give the same archive; option messages; default package name), reader test for lines, Playwright download test, the a11y sweep scans the new target.
+
+## Release bundles (post-V1 "Later" list, publishing, 2026-12-12)
+
+- **What.** `iconforge release plan|build`: a versioned folder of built icons (one subfolder per export profile), `release.json` and a generated `CHANGELOG.md` ([ADR-034](adr/ADR-034-release-bundles.md)). Publishing it is the owner's step; IconForge never publishes, tags or uploads.
+- **Versions.** Changes since `--since <previous bundle>` are found by icon id and set the smallest honest semver bump (removal, unaliased rename or dropped alias: major; addition or aliased rename: minor; other: patch; one level lower before 1.0.0). A `--version` that is not newer or too small is refused.
+- **Code.** `packages/automation/src/release.ts` (pure: index, diff, version rules, changelog); CLI handler in `apps/cli/src/commands.ts` writing the folder atomically.
+- **Tests.** 7 unit tests (version arithmetic, diff by id, bump rules, version refusals, `release.json` round trip, changelog text) and 2 CLI tests (first and second bundle with a breaking rename, refusals).
+- **Not done.** Framework packages are not added to the bundle; pre-release versions are not supported.
+

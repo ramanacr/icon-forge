@@ -5,7 +5,7 @@ import { serializeIconSvg } from '@iconforge/export-svg';
 import {
   FRAMEWORK_GENERATOR_VERSION, generateFrameworkPackages, type FrameworkIconInput, type FrameworkPackageOptions,
 } from '@iconforge/export-framework';
-import { licenceArtifacts } from './licence.js';
+import { licenceArtifacts, motionArtifacts } from './licence.js';
 import { assertSelfCheck, selfCheckIconSvg, type CompileDiagnostic } from './self-check.js';
 import { SVG_COMPILER_VERSION, describeArtifacts, sortArtifacts, controlLabels, type BuildManifestV1, type SvgProfileBuild } from './svg-profile.js';
 
@@ -42,7 +42,7 @@ export function compileFrameworkPackages(input: ProjectV1, svgProfileName: strin
     for (const variant of [...icon.variants].sort(byName)) add(`${icon.name}-${variant.name}`, variant.id);
   }
   assertSelfCheck(diagnostics);
-  const shared = Object.fromEntries(Object.entries(licenceArtifacts(project)));
+  const shared = Object.fromEntries(Object.entries({ ...licenceArtifacts(project), ...motionArtifacts(project) }));
   const files = generateFrameworkPackages(inputs, options, shared);
   const artifacts: Record<string, Uint8Array> = {};
   for (const [path, content] of Object.entries(files)) artifacts[path] = typeof content === 'string' ? encoder.encode(content) : content;

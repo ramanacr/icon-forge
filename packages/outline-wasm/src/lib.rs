@@ -1,6 +1,8 @@
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::overlay::FloatOverlay;
+use i_overlay::mesh::float::outline::offset::OutlineOffset;
+use i_overlay::mesh::float::style::{LineJoin as OffsetJoin, OutlineStyle};
 use serde::{Deserialize, Serialize};
 use tiny_skia_path::{LineCap, LineJoin, Path, PathBuilder, PathSegment, Stroke};
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -398,41 +400,7 @@ fn region_of(fills: &[Subpath], rule: FillRule) -> Result<Contours, &'static str
     Ok(union_all(&contours, rule))
 }
 
-/// The band of width `2 * distance` centred on every contour edge of `region`.
-fn band(
-    region: &Contours,
-    distance: f64,
-    join: &str,
-    miter_limit: f64,
-) -> Result<Contours, &'static str> {
-    let stroke =
-        StrokeSpec::new(2.0 * distance, "butt", join, miter_limit).to_skia(STROKE_SCALE)?;
-    let mut pieces: Contours = Vec::new();
-    for contour in region {
-        let Some(first) = contour.first() else {
-            continue;
-        };
-        let subpath = Subpath {
-            start: Point(first[0], first[1]),
-            segments: contour[1..]
-                .iter()
-                .map(|p| Segment::L {
-                    to: Point(p[0], p[1]),
-                })
-                .collect(),
-            closed: true,
-        };
-        let Some(source) = subpath.to_path(true, STROKE_SCALE)? else {
-            continue;
-        };
-        if let Some(stroked) = source.stroke(&stroke, STROKE_RES_SCALE) {
-            pieces.extend(flatten(&stroked, subpath.start, STROKE_SCALE));
-        }
-    }
-    Ok(union_all(&pieces, FillRule::NonZero))
-}
-
-/// Grows (`distance > 0`) or shrinks (`distance < 0`) a normalized region by `|distance|`.
+/// Grows (`distance > 0`) or shrinks (`distance < 0`) a filled region by `distance`, with the given join at corners.
 fn offset_region(
     region: &Contours,
     distance: f64,
@@ -442,19 +410,22 @@ fn offset_region(
     if distance == 0.0 || region.is_empty() {
         return Ok(region.clone());
     }
-    let ring = band(region, distance.abs(), join, miter_limit)?;
-    let rule = if distance > 0.0 {
-        OverlayRule::Union
-    } else {
-        OverlayRule::Difference
+    // i_overlay's own outline offset grows or shrinks the region as a whole (outer contours and holes together), so a
+    // shape thinned past its width disappears cleanly instead of leaving slivers behind.
+    let line_join = match join {
+        // A miter limit L allows corners down to the interior angle 2 asin(1 / L) (SVG's definition).
+        "miter" => OffsetJoin::Miter(2.0 * (1.0 / miter_limit.max(1.0)).asin()),
+        // Arc steps short enough that the chord stays within 0.0005 units of the arc (the library clamps the step).
+        "round" => OffsetJoin::Round(2.0 * (1.0 - (0.0005 / distance.abs()).min(1.0)).acos()),
+        "bevel" => OffsetJoin::Bevel,
+        _ => return Err("reshape.invalid-join"),
     };
-    Ok(
-        FloatOverlay::<[f64; 2], i64>::from_subj_and_clip(region, &ring)
-            .overlay(rule, FillRule::NonZero)
-            .into_iter()
-            .flatten()
-            .collect(),
-    )
+    let style = OutlineStyle::new(distance).line_join(line_join);
+    Ok(region
+        .outline_as::<i64>(&style)
+        .into_iter()
+        .flatten()
+        .collect())
 }
 
 /// Number of separate filled shapes (each an outer contour with its holes) in a normalized region.

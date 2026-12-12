@@ -1481,8 +1481,9 @@ test('M1 inspector color and stroke width changes survive export and reload', as
   await page.getByRole('button', { name: 'Export SVG' }).click();
   const download = await downloadPromise;
   expect(await readFile(await download.path()!, 'utf8')).toContain('#cc3344');
-  await expect(page.getByRole('spinbutton', { name: 'Stroke width', exact: true })).toBeDisabled();
-  await expect(page.getByText('Filled shape has no stroke to adjust')).toBeVisible();
+  // A filled rectangle has no stroke: Weight thickens the filled shape instead (offset, see expert.pw.ts).
+  await expect(page.getByRole('spinbutton', { name: 'Stroke width', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('spinbutton', { name: 'Thicken by (negative thins)', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Add outlined rectangle' }).click();
   await page.getByRole('button', { name: 'Rectangle 2 layer' }).click();
   const stroked = page.locator('svg rect[data-node-id]').nth(1);
@@ -1571,8 +1572,9 @@ test('M2 rectangle roundness edits are reversible and reject out-of-range values
   await expect(rect).toHaveAttribute('rx', '3.5');
   await page.getByRole('button', { name: 'Add polygon' }).click();
   await page.getByRole('button', { name: 'Polyline layer' }).click();
-  await expect(page.getByRole('spinbutton', { name: 'Shape roundness' })).toBeDisabled();
-  await expect(page.getByText('Roundness: Caps and joins follow the set style')).toBeVisible();
+  // A closed filled polygon has no corner radius of its own: Roundness rounds its corners as a filled shape instead.
+  await expect(page.getByRole('spinbutton', { name: 'Shape roundness' })).toHaveCount(0);
+  await expect(page.getByRole('spinbutton', { name: 'Round corners (radius)', exact: true })).toBeEnabled();
 });
 
 test('M1 open polyline uses the set stroke and exports without a fill', async ({ page }) => {
@@ -1846,7 +1848,7 @@ test('WU-14 capability matrix gives one-line reasons and no conversion', async (
   await expect(page.getByText('Colour: Line colour follows the set colour token')).toBeVisible();
   await page.getByRole('button', { name: 'Add rectangle', exact: true }).click();
   await page.getByRole('button', { name: 'Rectangle layer' }).click();
-  await expect(page.getByRole('spinbutton', { name: 'Stroke width', exact: true })).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Thicken by (negative thins)', exact: true })).toBeEnabled();
   await expect(page.getByRole('spinbutton', { name: 'Shape roundness' })).toBeEnabled();
   await expect(page.getByText('Select two or more unlocked shapes')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Convert outline ↔ filled' })).toBeDisabled();

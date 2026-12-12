@@ -210,3 +210,43 @@ fn output_is_deterministic() {
     let second = reshape_fill(&[shape], "nonzero", &ReshapeOp::Round { radius: 1.5 }).unwrap();
     assert_eq!(format!("{:?}", first.path), format!("{:?}", second.path));
 }
+
+#[test]
+fn thinning_a_rounded_shape_past_its_width_leaves_nothing() {
+    // Regression: building the thinning band from one wide stroke turned its inner outline inside out and left
+    // slivers of a rounded shape behind instead of reporting that nothing is left.
+    let grown = reshape_fill(&[square(4.0, 4.0, 16.0)], "nonzero", &offset(1.0, "miter")).unwrap();
+    let as_fill: Vec<Subpath> = grown
+        .path
+        .iter()
+        .map(|contour| Subpath {
+            start: contour[0],
+            segments: contour[1..].iter().map(|p| Segment::L { to: *p }).collect(),
+            closed: true,
+        })
+        .collect();
+    let rounded = reshape_fill(&as_fill, "nonzero", &ReshapeOp::Round { radius: 1.0 }).unwrap();
+    let rounded_fill: Vec<Subpath> = rounded
+        .path
+        .iter()
+        .map(|contour| Subpath {
+            start: contour[0],
+            segments: contour[1..].iter().map(|p| Segment::L { to: *p }).collect(),
+            closed: true,
+        })
+        .collect();
+    for distance in [-9.5, -10.0, -30.0] {
+        assert_eq!(
+            reshape_fill(&rounded_fill, "nonzero", &offset(distance, "miter")).err(),
+            Some("reshape.empty-result"),
+            "{distance}"
+        );
+    }
+    let thinner = reshape_fill(&rounded_fill, "nonzero", &offset(-5.0, "miter")).unwrap();
+    assert_eq!(thinner.path.len(), 1);
+    assert!(
+        close(area(&thinner.path), 64.0, 0.05),
+        "{}",
+        area(&thinner.path)
+    );
+}

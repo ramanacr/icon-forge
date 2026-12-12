@@ -1,7 +1,7 @@
 {
   "outline-24": {
     "web-font": {
-      "manifestSha256": "6c43e690273a811adeb14a0ae6c96450a452df39849c015feb1f9d875b806e84",
+      "manifestSha256": "1afcaca557ae9e4fd88e8b4553598ed6bc7f5574a87e14d95ba50961af2630d5",
       "artifacts": {
         "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
         "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
@@ -13,7 +13,7 @@
       }
     },
     "otf-2048": {
-      "manifestSha256": "4bc7d48f334a28eeab0168bffd849c72291a06a2812d83b9dcc9960da9c60af3",
+      "manifestSha256": "cacf80057f64ca17f8747bac3b53539ee0c7b6e25b6ffc8299756e78060d4885",
       "artifacts": {
         "ATTRIBUTIONS.md": "754efb6cb936d6de3f32a37fcce20ae87ebff24a361c738550f9f4e71b8f2eca",
         "LICENSES.txt": "c74a38be39a09c90646f6a6fcdd3e88e9d57093f9d88bffb0806a64cdb7efd67",
@@ -25,7 +25,7 @@
   },
   "filled": {
     "web-font": {
-      "manifestSha256": "12a50c35f1a63ab016b7245baedd27fd25972e3a14cd62f3b98388f395ef81ab",
+      "manifestSha256": "686f036135a21abf524ecff04eacea4873c842dfaf63ab9f7243f92aa6c64ecb",
       "artifacts": {
         "ATTRIBUTIONS.md": "4b68b7eebb363d9cc32fe94d5ad163f98dfc63d467ab07aeadd18bd88c0d6142",
         "LICENSES.txt": "8c84672da1da010f3339b290852b555c5317b392d1e5d1acd6642eef5068cfdb",
@@ -38,7 +38,7 @@
   },
   "duotone": {
     "merged": {
-      "manifestSha256": "f5795ca21e1134a1441039ae588e3f77ee6ac4127477adc3f00c4f49538e5185",
+      "manifestSha256": "4a1651f33f4f8e1100ee111b3f5341d85056f523240cd480132334719e6f8b5b",
       "artifacts": {
         "ATTRIBUTIONS.md": "a8cccd00ad7bc4842a5c534c763719da7cd0cd7fcbf3e43dd31bc16e4fcc9210",
         "LICENSES.txt": "c6279af14522638f69cbac134d3d33fb15a9d495d5bdaffad84a6ebbb3257421",
@@ -52,7 +52,7 @@
   },
   "unicode-names-ordering": {
     "web-font": {
-      "manifestSha256": "679526f6035550d5846126c05aacae7391370b442bc58cef768c66e5161cf901",
+      "manifestSha256": "6c379318e4e58cd59bf37945886c59ce9549634f9add027f31afd5eef2e03cd0",
       "artifacts": {
         "ATTRIBUTIONS.md": "9e0ddc26bf14eb98cf2f95edf93c974b6d9fcac97cf8d9aed637b957882d5cf5",
         "LICENSES.txt": "68a956fa4387654b8c13ce34f3cfe0e84b3f4b8d4e2dc6510afb0ecefdb24cc5",
@@ -66,7 +66,7 @@
   },
   "variants": {
     "web-font": {
-      "manifestSha256": "93ac141a62d38b92700d0a0061859f9c3b2c99d52ad226028402c400f92c6a61",
+      "manifestSha256": "5ee445c9e24b4f340d995ff951125e3c4ad48df8b515864bb8f60b5b971707e9",
       "artifacts": {
         "ATTRIBUTIONS.md": "4da08d085a57290cfac3655745ee04a31a031245b2b27ca6761e5354faa8c900",
         "LICENSES.txt": "cf4887e55c4ce2a45971d5025dda41a4a065f3fef431ddea785cd67b7431c46e",

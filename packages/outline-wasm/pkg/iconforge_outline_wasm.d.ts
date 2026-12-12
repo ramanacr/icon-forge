@@ -1,12 +1,14 @@
 /* tslint:disable */
 /* eslint-disable */
 export function outline_json(request: string): string;
+export function reshape_json(request: string): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
   readonly outline_json: (a: number, b: number, c: number) => void;
+  readonly reshape_json: (a: number, b: number, c: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
   readonly __wbindgen_export: (a: number, b: number) => number;
   readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;

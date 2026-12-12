@@ -5,6 +5,14 @@ import type { StructuralPatch } from './project.js';
 
 export type BooleanOpV1 = 'union' | 'subtract' | 'intersect' | 'exclude';
 export const BOOLEAN_OPS: readonly BooleanOpV1[] = ['union', 'subtract', 'intersect', 'exclude'];
+// A change to a filled shape (post-V1 "Weight" and "Roundness" for filled icons): `offset` grows (positive) or shrinks
+// (negative) the shape by `distance` icon units with the given corner join; `round` rounds every corner to `radius`.
+// (Line comments, so the text stays out of the generated command schema that ships in the WebMCP chunk.)
+export type ReshapeOpV1 =
+  | { kind: 'offset'; distance: number; join: 'miter' | 'round' | 'bevel' }
+  | { kind: 'round'; radius: number };
+/** Largest offset distance or corner radius, in icon units (the engine refuses larger ones too). */
+export const MAX_RESHAPE_DISTANCE = 1024;
 /** Upper bound for the journalled source text of `source.replaceIcon`. */
 export const MAX_SOURCE_BYTES = 256 * 1024;
 
@@ -167,4 +175,49 @@ export function sourceEdit(icon: IconV1, copy: IconV1, iconIndex: number, payloa
   return { patches, inversePatches: inverseOf(patches),
     count: { added: nextNodes.length, updated: 0, removed: icon.nodes.length },
     changedIds: [icon.id, ...after.keys()] };
+}
+
+function validReshapeOp(op: ReshapeOpV1): boolean {
+  if (!op || typeof op !== 'object') return false;
+  if (op.kind === 'offset') {
+    return Number.isFinite(op.distance) && op.distance !== 0 && Math.abs(op.distance) <= MAX_RESHAPE_DISTANCE
+      && (op.join === 'miter' || op.join === 'round' || op.join === 'bevel');
+  }
+  return op.kind === 'round' && Number.isFinite(op.radius) && op.radius > 0 && op.radius <= MAX_RESHAPE_DISTANCE;
+}
+
+/**
+ * `node.reshapeFill`: each closed, unstroked filled shape is replaced in place, same id and layer position, by the
+ * engine's offset or rounded outline (in the payload, in icon coordinates, so any transform is baked in).
+ */
+export function reshapeEdit(icon: IconV1, copy: IconV1, iconIndex: number, payload: {
+  nodeIds: UUID[]; op: ReshapeOpV1; results: PathDataV1[];
+}): NodeEdit {
+  const ids = payload.nodeIds;
+  if (!ids.length || new Set(ids).size !== ids.length || !Array.isArray(payload.results) || payload.results.length !== ids.length) {
+    throw new TypeError('node.reshapeFill.invalid-targets');
+  }
+  if (!validReshapeOp(payload.op)) throw new TypeError('node.reshapeFill.invalid-op');
+  const paths = resolvePaths(icon, ids, 'node.reshapeFill');
+  if (usedByVariant(icon, ids)) throw new TypeError('node.reshapeFill.in-use');
+  const patches: StructuralPatch[] = [];
+  paths.forEach((path, position) => {
+    const container = nodeArrayAt(copy, path.slice(0, -1));
+    const index = Number(path.at(-1));
+    const before = container[index]!;
+    if (before.locked) throw new TypeError('node.reshapeFill.locked');
+    if (booleanOperand(before) === null) throw new TypeError('node.reshapeFill.invalid-input');
+    const result = payload.results[position];
+    if (!isPath(result)) throw new TypeError('node.reshapeFill.result-invalid');
+    const shape = before as Extract<SceneNodeV1, { type: 'rect' | 'ellipse' | 'path' | 'polyline' }>;
+    const after: SceneNodeV1 = { id: shape.id, type: 'path', visible: shape.visible, locked: false,
+      ...(shape.name === undefined ? {} : { name: shape.name }),
+      ...(shape.opacity === undefined ? {} : { opacity: shape.opacity }),
+      ...(shape.role === undefined ? {} : { role: shape.role }),
+      path: structuredClone(result), fillRule: 'nonzero', ...(shape.fill === undefined ? {} : { fill: shape.fill }) };
+    container[index] = after;
+    patches.push({ op: 'replace', path: ['icons', String(iconIndex), ...path], before, after });
+  });
+  return { patches, inversePatches: inverseOf(patches), count: { added: 0, updated: ids.length, removed: 0 },
+    changedIds: [icon.id, ...ids] };
 }

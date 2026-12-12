@@ -1,5 +1,5 @@
 import { ProjectDispatcher, type CommandResult } from '@iconforge/application';
-import { applyProjectCommand, defaultDesignSystem, storedRecipe, type CommandEnvelopeV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
+import { applyProjectCommand, defaultDesignSystem, MAX_RESHAPE_DISTANCE, storedRecipe, type CommandEnvelopeV1, type ReshapeOpV1, type IconGridPreset, type ImportDiagnosticV1, type NodeUpdateOp, type PathSegmentEditV1, type StyleChange } from '@iconforge/commands';
 import { compileSpriteProfile, compileSvgProfile } from '@iconforge/compiler-core';
 import { PathEditGesture, SelectionModel, TransformGesture, movePointEdits, pathPoint, type PathPointRef } from '@iconforge/editor-core';
 import { booleanOperand, gridGuides, nodeGeometryBounds, snapPointToGrid, strokePathOf, type BooleanOp } from '@iconforge/geometry';
@@ -1143,6 +1143,48 @@ export class BrowserWorkspace {
     await this.persist({ ...this.base(project.id), type: 'node.outlineStroke',
       payload: { iconId: icon.id, nodeIds: layers.map(node => node.id), resultIds, results: outcome.paths as NonNullable<typeof outcome.paths[number]>[] } });
     this.selection.replace(this.project!, icon.id, resultIds);
+    this.pathPoint = null;
+  }
+
+  /** Why Thicken or Round corners cannot run on the selected shape, or null when it can. */
+  get reshapeBlockedReason(): string | null {
+    const node = this.selectedNode;
+    if (!node) return 'Select one filled shape.';
+    if (this.activeVariant) return 'Switch back to the base icon to reshape a filled shape.';
+    if (node.locked) return 'This layer is locked. Unlock it to edit.';
+    if (booleanOperand(node) === null) return 'Thicken and round corners need a closed filled shape with no stroke.';
+    return null;
+  }
+
+  /**
+   * Filled-shape Weight and Roundness: the Rust/WASM engine offsets or rounds the shape in icon coordinates and one
+   * `node.reshapeFill` replaces it in place (same layer, same id; the result is a path).
+   */
+  async reshapeSelected(op: ReshapeOpV1): Promise<void> {
+    const project = this.project;
+    const icon = this.icon;
+    if (!project || !icon) throw new TypeError('Add an icon first');
+    const reason = this.reshapeBlockedReason;
+    if (reason) throw new TypeError(reason);
+    const amount = op.kind === 'offset' ? op.distance : op.radius;
+    if (!Number.isFinite(amount) || Math.abs(amount) > MAX_RESHAPE_DISTANCE) throw new TypeError(`Enter a number up to ${MAX_RESHAPE_DISTANCE}`);
+    if (op.kind === 'round' && amount < 0) throw new TypeError('Corner radius cannot be negative');
+    if (quantize(amount) === 0) return;
+    const value = quantize(amount);
+    const exact: ReshapeOpV1 = op.kind === 'offset' ? { ...op, distance: value } : { kind: 'round', radius: value };
+    const node = this.selectedNode!;
+    const operand = booleanOperand(node)!;
+    const { runReshape } = await import('./expert-geometry.js');
+    const outcome = await runReshape({ path: operand.path, fillRule: operand.fillRule, op: exact });
+    if (!outcome.path) {
+      const code = outcome.diagnostics.find(item => item.severity === 'error')?.code ?? 'outline.invalid-output';
+      throw new TypeError(code === 'reshape.empty-result' ? 'Thinning by that much leaves nothing, so nothing changed (reshape.empty-result).'
+        : `The shape could not be reshaped, so nothing changed (${code}).`);
+    }
+    await this.persist({ ...this.base(project.id), type: 'node.reshapeFill',
+      payload: { iconId: icon.id, nodeIds: [node.id], op: exact, results: [outcome.path] } });
+    this.notice = outcome.diagnostics.some(item => item.code === 'reshape.parts-removed')
+      ? 'Parts thinner than the corner diameter were removed. Undo if you want them back.' : '';
     this.pathPoint = null;
   }
 

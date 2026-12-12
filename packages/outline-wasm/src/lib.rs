@@ -1,6 +1,8 @@
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::overlay::FloatOverlay;
+use i_overlay::mesh::float::outline::offset::OutlineOffset;
+use i_overlay::mesh::float::style::{LineJoin as OffsetJoin, OutlineStyle};
 use serde::{Deserialize, Serialize};
 use tiny_skia_path::{LineCap, LineJoin, Path, PathBuilder, PathSegment, Stroke};
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -347,6 +349,198 @@ pub fn outline_json(request: &str) -> String {
                 } else {
                     serde_json::json!({ "path": path, "diagnostics": [] })
                 }
+            }
+            Err(error) => serde_json::json!({ "error": error }),
+        },
+        Err(_) => serde_json::json!({ "error": "outline.invalid-input" }),
+    };
+    result.to_string()
+}
+
+/// Largest offset or corner radius, in icon units, that `reshape_json` accepts.
+pub const MAX_RESHAPE_DISTANCE: f64 = 1024.0;
+
+type Contours = Vec<Vec<[f64; 2]>>;
+
+fn signed_area(contour: &[[f64; 2]]) -> f64 {
+    let Some(origin) = contour.first() else {
+        return 0.0;
+    };
+    contour
+        .iter()
+        .zip(contour.iter().cycle().skip(1))
+        .take(contour.len())
+        .map(|(a, b)| {
+            (a[0] - origin[0]) * (b[1] - origin[1]) - (a[1] - origin[1]) * (b[0] - origin[0])
+        })
+        .sum::<f64>()
+        / 2.0
+}
+
+fn union_all(subject: &Contours, rule: FillRule) -> Contours {
+    let empty: Contours = Vec::new();
+    FloatOverlay::<[f64; 2], i64>::from_subj_and_clip(subject, &empty)
+        .overlay(OverlayRule::Union, rule)
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// Flattens closed fill subpaths and normalizes them to one region under `rule`.
+fn region_of(fills: &[Subpath], rule: FillRule) -> Result<Contours, &'static str> {
+    let mut contours = Vec::new();
+    for path in fills {
+        if !path.closed {
+            return Err("reshape.invalid-fill");
+        }
+        if let Some(source) = path.to_path(true, 1.0)? {
+            contours.extend(flatten(&source, path.start, 1.0));
+        }
+    }
+    Ok(union_all(&contours, rule))
+}
+
+/// Grows (`distance > 0`) or shrinks (`distance < 0`) a filled region by `distance`, with the given join at corners.
+fn offset_region(
+    region: &Contours,
+    distance: f64,
+    join: &str,
+    miter_limit: f64,
+) -> Result<Contours, &'static str> {
+    if distance == 0.0 || region.is_empty() {
+        return Ok(region.clone());
+    }
+    // i_overlay's own outline offset grows or shrinks the region as a whole (outer contours and holes together), so a
+    // shape thinned past its width disappears cleanly instead of leaving slivers behind.
+    let line_join = match join {
+        // A miter limit L allows corners down to the interior angle 2 asin(1 / L) (SVG's definition).
+        "miter" => OffsetJoin::Miter(2.0 * (1.0 / miter_limit.max(1.0)).asin()),
+        // Arc steps short enough that the chord stays within 0.0005 units of the arc (the library clamps the step).
+        "round" => OffsetJoin::Round(2.0 * (1.0 - (0.0005 / distance.abs()).min(1.0)).acos()),
+        "bevel" => OffsetJoin::Bevel,
+        _ => return Err("reshape.invalid-join"),
+    };
+    let style = OutlineStyle::new(distance).line_join(line_join);
+    Ok(region
+        .outline_as::<i64>(&style)
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+/// Number of separate filled shapes (each an outer contour with its holes) in a normalized region.
+fn shape_count(region: &Contours) -> usize {
+    let empty: Contours = Vec::new();
+    FloatOverlay::<[f64; 2], i64>::from_subj_and_clip(region, &empty)
+        .overlay(OverlayRule::Union, FillRule::NonZero)
+        .len()
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ReshapeOp {
+    Offset {
+        distance: f64,
+        join: String,
+        #[serde(default = "default_miter_limit")]
+        miter_limit: f64,
+    },
+    Round {
+        radius: f64,
+    },
+}
+
+fn default_miter_limit() -> f64 {
+    4.0
+}
+
+pub struct Reshaped {
+    pub path: Vec<Vec<Point>>,
+    /// True when parts narrower than the corner diameter disappeared while rounding.
+    pub parts_removed: bool,
+}
+
+/// Offsets a filled region, or rounds its corners with radius `radius` (morphological opening, then closing).
+pub fn reshape_fill(
+    fills: &[Subpath],
+    fill_rule: &str,
+    op: &ReshapeOp,
+) -> Result<Reshaped, &'static str> {
+    let rule = match fill_rule {
+        "nonzero" => FillRule::NonZero,
+        "evenodd" => FillRule::EvenOdd,
+        _ => return Err("reshape.invalid-fill-rule"),
+    };
+    let region = region_of(fills, rule)?;
+    let (result, parts_removed) = match op {
+        ReshapeOp::Offset {
+            distance,
+            join,
+            miter_limit,
+        } => {
+            if !distance.is_finite() || distance.abs() > MAX_RESHAPE_DISTANCE {
+                return Err("reshape.invalid-distance");
+            }
+            if !matches!(join.as_str(), "miter" | "round" | "bevel") {
+                return Err("reshape.invalid-join");
+            }
+            (
+                offset_region(&region, *distance, join, *miter_limit)?,
+                false,
+            )
+        }
+        ReshapeOp::Round { radius } => {
+            if !radius.is_finite() || *radius < 0.0 || *radius > MAX_RESHAPE_DISTANCE {
+                return Err("reshape.invalid-radius");
+            }
+            let opened = offset_region(
+                &offset_region(&region, -radius, "round", 4.0)?,
+                *radius,
+                "round",
+                4.0,
+            )?;
+            let removed = shape_count(&opened) < shape_count(&region);
+            let closed = offset_region(
+                &offset_region(&opened, *radius, "round", 4.0)?,
+                -radius,
+                "round",
+                4.0,
+            )?;
+            (closed, removed)
+        }
+    };
+    let path: Vec<Vec<Point>> = result
+        .into_iter()
+        .filter(|contour| contour.len() >= 3 && signed_area(contour).abs() >= 0.001)
+        .map(|contour| contour.into_iter().map(|p| Point(p[0], p[1])).collect())
+        .collect();
+    if path.is_empty() {
+        return Err("reshape.empty-result");
+    }
+    Ok(Reshaped {
+        path,
+        parts_removed,
+    })
+}
+
+#[derive(Deserialize)]
+struct ReshapeRequest {
+    fills: Vec<Subpath>,
+    fill_rule: String,
+    op: ReshapeOp,
+}
+
+#[wasm_bindgen]
+pub fn reshape_json(request: &str) -> String {
+    let result = match serde_json::from_str::<ReshapeRequest>(request) {
+        Ok(input) => match reshape_fill(&input.fills, &input.fill_rule, &input.op) {
+            Ok(reshaped) => {
+                let diagnostics = if reshaped.parts_removed {
+                    serde_json::json!([{ "code": "reshape.parts-removed", "severity": "info" }])
+                } else {
+                    serde_json::json!([])
+                };
+                serde_json::json!({ "path": reshaped.path, "diagnostics": diagnostics })
             }
             Err(error) => serde_json::json!({ "error": error }),
         },

@@ -1,25 +1,56 @@
 import { quantize, type PathDataV1, type StrokeV1 } from '@iconforge/project-model';
 
 /** SHA-256 of the committed `outline-wasm/pkg` binary (S-03); hosts refuse any other module. */
-export const OUTLINE_WASM_SHA256 = '2cc655b779cb3f6abcbf2555cb749cc5eea0dde045493be0454bb879e1d0a09f';
+export const OUTLINE_WASM_SHA256 = '835a616618696511dd711da015445f3f7caeea9453760a1584b1729137d506d7';
 
 export type OutlineStroke = Omit<StrokeV1, 'paint'>;
 export interface OutlineDiagnostic { code: string; severity: 'error' | 'info' }
 export interface OutlineResult { path: PathDataV1 | null; diagnostics: OutlineDiagnostic[] }
+/**
+ * A change to a filled region: `offset` grows (positive) or shrinks (negative) it by `distance` icon units;
+ * `round` rounds every corner, convex and concave, to `radius`.
+ */
+export type ReshapeOp =
+  | { kind: 'offset'; distance: number; join: 'miter' | 'round' | 'bevel' }
+  | { kind: 'round'; radius: number };
+
 export interface IOutlineEngine {
   outline(path: PathDataV1, stroke: OutlineStroke, fills?: PathDataV1,
     fillRule?: 'nonzero' | 'evenodd'): OutlineResult;
+  reshape(fills: PathDataV1, fillRule: 'nonzero' | 'evenodd', op: ReshapeOp): OutlineResult;
+}
+
+type EngineReply = { error?: string; path?: Array<Array<[number, number]>>; diagnostics?: OutlineDiagnostic[] };
+
+/** Quantized closed polygons; repeated points left by quantization are dropped, and so are contours that collapse. */
+function toPath(reply: EngineReply): OutlineResult {
+  if (reply.error) return { path: null, diagnostics: [{ code: reply.error, severity: 'error' }] };
+  if (!reply.path) return { path: null, diagnostics: [{ code: 'outline.invalid-output', severity: 'error' }] };
+  const contours: PathDataV1 = [];
+  for (const contour of reply.path) {
+    const points: [number, number][] = [];
+    for (const point of contour) {
+      const next: [number, number] = [quantize(point[0]), quantize(point[1])];
+      const last = points.at(-1);
+      if (!last || last[0] !== next[0] || last[1] !== next[1]) points.push(next);
+    }
+    while (points.length > 1 && points[0]![0] === points.at(-1)![0] && points[0]![1] === points.at(-1)![1]) points.pop();
+    if (points.length < 3) continue;
+    contours.push({ start: points[0]!, segments: points.slice(1).map(to => ({ k: 'L' as const, to })), closed: true });
+  }
+  return { path: contours, diagnostics: reply.diagnostics ?? [] };
 }
 
 /** Browser and Node adapter for the pinned Rust outline WASM. */
 export class WasmOutlineEngine implements IOutlineEngine {
   readonly wasmSha256 = OUTLINE_WASM_SHA256;
-  private constructor(private readonly outlineJson: (request: string) => string) {}
+  private constructor(private readonly outlineJson: (request: string) => string,
+    private readonly reshapeJson: (request: string) => string) {}
 
   static async create(wasmSource: Uint8Array): Promise<WasmOutlineEngine> {
-    const { default: initWasm, outline_json } = await import('@iconforge/outline-wasm');
+    const { default: initWasm, outline_json, reshape_json } = await import('@iconforge/outline-wasm');
     await initWasm({ module_or_path: new Uint8Array(wasmSource) });
-    return new WasmOutlineEngine(outline_json);
+    return new WasmOutlineEngine(outline_json, reshape_json);
   }
 
   outline(path: PathDataV1, stroke: OutlineStroke, fills: PathDataV1 = [],
@@ -37,5 +68,11 @@ export class WasmOutlineEngine implements IOutlineEngine {
       closed: true,
     }));
     return { path: contours, diagnostics: result.diagnostics ?? [] };
+  }
+
+  /** Offset or round a closed filled path (in icon coordinates); the result is closed polygons, fill rule nonzero. */
+  reshape(fills: PathDataV1, fillRule: 'nonzero' | 'evenodd', op: ReshapeOp): OutlineResult {
+    const wireOp = op.kind === 'offset' ? { kind: 'offset', distance: op.distance, join: op.join, miter_limit: 4 } : op;
+    return toPath(JSON.parse(this.reshapeJson(JSON.stringify({ fills, fill_rule: fillRule, op: wireOp }))) as EngineReply);
   }
 }

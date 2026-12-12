@@ -80,6 +80,42 @@ describe('node.outlineStroke', () => {
   });
 });
 
+describe('node.reshapeFill', () => {
+  const reshape = (nodeIds: string[], op: unknown = { kind: 'offset', distance: 1, join: 'miter' },
+    results: unknown[] = nodeIds.map(() => square)): Record<string, unknown> =>
+    ({ type: 'node.reshapeFill', payload: { iconId: icon.id, nodeIds, op, results } });
+
+  it('replaces filled shapes in place with the same id and layer position, and the inverse restores them', () => {
+    const start = project();
+    const command = { ...envelope, ...reshape([uid(10), uid(11)], { kind: 'round', radius: 1 }) } as unknown as ProjectCommand;
+    expect(assertCommandEnvelope(command)).toBe(command);
+    const done = applyProjectCommand(start, command);
+    const after = done.project.icons[0]!.nodes;
+    expect(after.map(node => node.id)).toEqual(start.icons[0]!.nodes.map(node => node.id));
+    expect(after[0]).toEqual({ id: uid(10), type: 'path', visible: true, locked: false, path: square, fillRule: 'nonzero', fill: ink });
+    expect(after[1]).toMatchObject({ id: uid(11), type: 'path', fill: ink });
+    expect(done.result.patchSummary).toEqual({ added: 0, updated: 2, removed: 0, iconsAffected: [icon.id] });
+    expect(done.inversePatches).toEqual(done.patches.map(patch => patch.op === 'replace'
+      ? { op: 'replace', path: patch.path, before: patch.after, after: patch.before } : patch).reverse());
+  });
+
+  it('rejects stroked, open, invalid ops and invalid results atomically', () => {
+    const start = project();
+    expect(() => run(start, reshape([uid(14)]))).toThrow('node.reshapeFill.invalid-input');
+    expect(() => run(start, reshape([uid(12)]))).toThrow('node.reshapeFill.invalid-input');
+    expect(() => run(start, reshape([uid(10), uid(13)]))).toThrow('node.reshapeFill.invalid-input');
+    for (const op of [{ kind: 'offset', distance: 0, join: 'miter' }, { kind: 'offset', distance: 2000, join: 'miter' },
+      { kind: 'round', radius: -1 }, { kind: 'round', radius: 0 }]) {
+      expect(() => run(start, reshape([uid(10)], op))).toThrow('node.reshapeFill.invalid-op');
+    }
+    expect(() => run(start, reshape([uid(10)], undefined, []))).toThrow('node.reshapeFill.invalid-targets');
+    expect(() => run(start, reshape([uid(10), uid(10)]))).toThrow('node.reshapeFill.invalid-targets');
+    expect(() => run(start, reshape([uid(10)], undefined, [[{ ...square[0], closed: false }]]))).toThrow('node.reshapeFill.result-invalid');
+    const command = { ...envelope, ...reshape([uid(10)], { kind: 'offset', distance: 1, join: 'square' }) };
+    expect(() => assertCommandEnvelope(command)).toThrow();
+  });
+});
+
 describe('source.replaceIcon', () => {
   const replace = (patch: Record<string, unknown>): Record<string, unknown> => ({ type: 'source.replaceIcon', payload: { iconId: icon.id,
     source: '<svg/>', idHints: [uid(10)], viewBox: [0, 0, 24, 24], nodes: [nodes[0]], ...patch } });

@@ -21,7 +21,7 @@ Rename the project and change the set padding (safe area) in the inspector.
 
 ## Beginner and Expert modes
 
-- **Beginner** (default): starters, basic shapes, size and style controls, set overview, Make Consistent, export. Every disabled control shows a one-line reason, and where one exists, the Expert alternative. For example Weight is enabled only for stroked shapes and Roundness only for rectangles. Beginner does not convert between outline and filled, because they are different geometry.
+- **Beginner** (default): starters, basic shapes, size and style controls, set overview, Make Consistent, export. Every disabled control shows a one-line reason, and where one exists, the Expert alternative. For example Ellipses have no Roundness, and an open filled path can be neither thickened nor rounded until it is closed. Beginner does not convert between outline and filled, because they are different geometry.
 - **Expert**: switch with the **Expert mode** button or Alt+Shift+E. Adds the Expert inspector (exact geometry), path editing, Boolean, Outline stroke, and a dock with the tabs **SVG, Paths, Components, Variants, Font, Preview, Validation, Recipe**. Expert code loads only when needed, so Beginner stays light.
 
 ## Theme
@@ -40,6 +40,7 @@ Add shapes from the toolbar or the [command palette](#keyboard-shortcuts): recta
 - With a layer focused, the arrow keys move it one icon unit; Delete or Backspace removes it. You can also type an exact X/Y in the inspector.
 - Group selection (Ctrl/Cmd+G) and Ungroup (Ctrl/Cmd+Shift+G); Align and Distribute; Flip horizontal and vertical; Hide/Show and Lock/Unlock per layer.
 - Fill colour, stroke weight, roundness and icon name are edited in the inspector. Icon names are normalised to slugs and must be unique.
+- On a closed filled shape with no stroke, Weight becomes **Thicken by** (a negative number thins the shape) and, for paths, Roundness becomes **Round corners (radius)**, which rounds every corner, inside corners too. Both reshape the outline itself, turn the shape into a path made of short straight segments, and are one undo step each. Parts thinner than the corner diameter disappear when rounding, and the editor says so.
 - Icon semantics: mark an icon decorative or informative. Informative labels become the SVG `<title>`; decorative exports are `aria-hidden`.
 - Toggle **Show grid / Hide grid** for grid and safe-area guides (guides never change the export). **Preview sizes** shows the icon at 16, 20, 24 and 32 px on light and dark surfaces in button, navigation and toolbar contexts.
 - **Set overview** shows every icon in a searchable grid with live warnings (24 icons per page); opening a card returns to the editor.

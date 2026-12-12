@@ -233,6 +233,47 @@ test('WU-26 Outline stroke expands strokes through the WASM engine as one undoab
   await expect(page.locator('svg path[data-node-id]')).toHaveCount(0);
 });
 
+test('Weight and Roundness on a filled shape thicken it and round its corners as undoable commands', async ({ page }) => {
+  await page.addInitScript({ path: axePath });
+  await newIcon(page);
+  await page.getByRole('button', { name: 'Add rectangle' }).click();
+  await page.getByRole('button', { name: 'Rectangle layer' }).click();
+  const box = async () => page.locator('svg [data-node-id]').first().evaluate(node => {
+    const { x, y, width, height } = (node as SVGGraphicsElement).getBBox();
+    return [x, y, width, height].map(value => Math.round(value * 1000) / 1000);
+  });
+  const before = await box();
+  const thicken = page.getByRole('spinbutton', { name: 'Thicken by (negative thins)', exact: true });
+  await expect(thicken).toBeEnabled();
+  expect(await axeViolations(page)).toEqual([]);
+  await thicken.fill('1');
+  await page.getByRole('button', { name: 'Apply thickness' }).click();
+  await expect(page.locator('svg path[data-node-id]')).toHaveCount(1);
+  await expect(page.locator('svg rect[data-node-id]')).toHaveCount(0);
+  expect(await box()).toEqual([before[0]! - 1, before[1]! - 1, before[2]! + 2, before[3]! + 2]);
+  // The result is a closed filled path, so Roundness now rounds its corners.
+  const radius = page.getByRole('spinbutton', { name: 'Round corners (radius)', exact: true });
+  await expect(radius).toBeEnabled();
+  const square = await page.locator('svg path[data-node-id]').getAttribute('d');
+  await radius.fill('1');
+  await page.getByRole('button', { name: 'Apply corner radius' }).click();
+  await expect(page.locator('svg path[data-node-id]')).not.toHaveAttribute('d', square!);
+  const rounded = await page.locator('svg path[data-node-id]').getAttribute('d');
+  expect(rounded!.split('L').length).toBeGreaterThan(square!.split('L').length + 8);
+  // Thinning away the whole shape changes nothing and says why.
+  await page.getByRole('spinbutton', { name: 'Thicken by (negative thins)', exact: true }).fill('-30');
+  await page.getByRole('button', { name: 'Apply thickness' }).click();
+  await expect(page.getByText(/reshape\.empty-result/)).toBeVisible();
+  await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', rounded!);
+  await page.reload();
+  await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', rounded!);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('svg path[data-node-id]')).toHaveAttribute('d', square!);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('svg rect[data-node-id]')).toHaveCount(1);
+  expect(await box()).toEqual(before);
+});
+
 test('WU-27 live SVG editor validates in the importer worker and applies one undoable source.replaceIcon with ids preserved', async ({ page }) => {
   await page.addInitScript({ path: axePath });
   await newIcon(page);

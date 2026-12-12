@@ -524,6 +524,12 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Editor.** Variants tab: an *Optical-size master* checkbox on the add and edit forms; a master needs a size and no style or state; the list marks it "master".
 - **Tests.** Selection rules, validation rules, and a raster test where a blank 16px master leaves only the 16px PNG and ICO frame empty.
 
+## MCP framework packages (roadmap leftover, 2026-12-12)
+
+- **Tool.** `compile_framework_packages` (read-only, `needs: 'framework'`): `profileName`, `frameworks` (1–4 unique of react, vue, angular, web-component), `packageName`, optional `packageVersion` and `elementPrefix`, optional `outDir`. The session passes the request to the host's `compileFramework`; the export-framework package validates names and versions and a refusal comes back as a `rejected` result with its `framework.*` code. Nothing is published.
+- **Hosts.** The CLI MCP server implements it with the same generator as `compile --framework`. The browser WebMCP adapter does not, so it does not register the tool (the export wizard covers framework packages there). WebMCP chunk 24.14 -> 25.52 KiB gzip of 30.
+- **Tests.** Session listing and defaults, input validation (unknown and repeated frameworks), CLI MCP write into the sandbox and a rejected package name; WebMCP registration excludes both capability tools.
+
 ## Self-run sync and sharing server (post-V1 "Later" list, cloud (ASP.NET Core) sync/sharing, 2026-12-12)
 
 - **What.** `apps/sync-server`: an ASP.NET Core 8 minimal-API server that stores `.iconproj` archives with strong SHA-256 ETags, required preconditions (428 without, 412 when stale), kept earlier revisions, hashed bearer tokens and revocable read-only share links with per-client rate limiting ([ADR-035](adr/ADR-035-sync-server.md), [SYNC_SERVER.md](SYNC_SERVER.md)). Framework references only, no NuGet packages. Run by whoever wants it; nothing is hosted or published.

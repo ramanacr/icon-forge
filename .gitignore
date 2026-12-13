@@ -33,3 +33,6 @@ iconforge.cdx.json
 # .NET build output (apps/sync-server)
 apps/sync-server/**/bin/
 apps/sync-server/**/obj/
+
+# Tauri desktop shell: generated schemas (apps/desktop)
+apps/desktop/src-tauri/gen/

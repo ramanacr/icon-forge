@@ -11,5 +11,12 @@
     { "license": "Python-2.0", "package": "^argparse$", "reason": "Permissive PSF-style licence; js-yaml dependency of ESLint and Nx; not shipped." },
     { "license": "CC-BY-4.0", "package": "^caniuse-lite$", "reason": "Browser-support data table read by Browserslist at build time; attribution-only; not shipped." },
     { "license": "CC-BY-3.0", "package": "^spdx-exceptions$", "reason": "SPDX identifier data read by npm packaging tooling; attribution-only; not shipped." }
-  ]
+  ],
+  "desktopCrates": {
+    "$comment": "Rust crates of the desktop shell (apps/desktop/src-tauri), checked by scripts/check-desktop-licenses.mjs. The top-level `allowed` list applies too.",
+    "allowed": ["Zlib", "Unicode-3.0", "Apache-2.0 WITH LLVM-exception"],
+    "exceptions": [
+      { "license": "MPL-2.0", "package": "^(?:cssparser|cssparser-macros|dtoa-short|selectors|option-ext)$", "reason": "Servo CSS parsing and a directories helper inside Tauri; compiled unmodified into the desktop binary, so MPL file-level terms are not triggered (same footing as @resvg/resvg-wasm)." }
+    ]
+  }
 }

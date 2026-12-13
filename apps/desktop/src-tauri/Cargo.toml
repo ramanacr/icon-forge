@@ -1,0 +1,21 @@
+[package]
+name = "iconforge-desktop"
+version = "0.1.0"
+description = "IconForge desktop shell: a native window around the web editor (docs/DESKTOP.md)"
+license = "MIT"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+# No plugins and no custom commands: the window only shows the editor's own build. See ADR-036.
+tauri = { version = "2.13", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

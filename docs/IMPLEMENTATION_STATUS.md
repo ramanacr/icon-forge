@@ -560,3 +560,11 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **CLI.** `iconforge sync push|pull|status|share|shares|unshare` (`apps/cli/src/sync.ts`): link kept in `<project>.sync.json` without the token, https required except localhost, no redirects, pull refuses unpushed changes and writes with a compare-and-swap, `pull --out` for resolving conflicts by hand.
 - **Tests.** `apps/sync-server/tests`: 18 checks against the real server on a free local port (tokens, preconditions, a two-writer race with exactly one winner, archive checks, size cap, pruning, share links, rate limit, restart, delete), run in the new `sync-server` CI job with warnings as errors. `apps/cli/src/sync.test.ts`: 6 tests against a stand-in server (push, link, pull into a second copy, both-sides-changed refusals, share links, no redirects).
 - **Not done.** The web editor is not a sync client yet (its `connect-src 'self'` and a token prompt are a product decision); no accounts, per-project permissions or live co-editing.
+
+## Desktop shell (post-V1 "Later" list, optional desktop shell, 2026-12-13)
+
+- **What.** `apps/desktop`: Tauri 2 shows the web build (`dist/web/browser`, embedded) in the system webview. The user chose Tauri over Electron. See [DESKTOP.md](DESKTOP.md) and [ADR-036](adr/ADR-036-desktop-shell.md).
+- **No native powers.** No commands, plugins or capabilities and no global Tauri API; the CSP is the web policy minus `upgrade-insecure-requests`. The tracer is left out unless `ICONFORGE_TRACER=on`, as in release builds.
+- **Supply chain.** `@tauri-apps/cli` 2.13.0 (dev only, Apache-2.0 OR MIT); 377 crates in `Cargo.lock`, gated by `scripts/check-desktop-licenses.mjs` (five unmodified MPL-2.0 crates listed).
+- **Tests.** `tests/deploy/desktop.test.ts` (CSP in step with `headers.mjs`, embedded build, no plugins or capabilities, icons present, licence gate refusals) and a CI `desktop` job that builds the release binary with `--locked` and no installers and checks that the window stays up under Xvfb.
+- **Not done.** Installers, signing, auto-update and Windows or macOS CI builds; each is a release decision.

@@ -207,6 +207,40 @@ jobs:
         run: dotnet run --no-build --configuration Release --project tests
         working-directory: apps/sync-server
 
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      # Tauri's Linux prerequisites (WebKitGTK 4.1 and GTK 3) plus Xvfb for the start-up check.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libssl-dev xvfb
+      - name: Crate licences (scripts/license-policy.json desktopCrates)
+        run: node scripts/check-desktop-licenses.mjs
+      - run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+      # Builds the editor without the tracer (unless ICONFORGE_TRACER=on), checks none of it is bundled, then the release binary.
+      # --no-bundle: no installers; nothing is signed, released or published (ADR-036).
+      - name: Build the desktop shell
+        run: pnpm --filter @iconforge/desktop exec tauri build --no-bundle -- --locked
+      - name: The window starts and stays up
+        run: |
+          ls -l apps/desktop/src-tauri/target/release/iconforge-desktop
+          status=0
+          xvfb-run -a timeout 20s apps/desktop/src-tauri/target/release/iconforge-desktop || status=$?
+          if [ "$status" -ne 124 ]; then echo "the desktop shell exited early with status $status"; exit 1; fi
+
   web-container:
     needs: foundations
     runs-on: ubuntu-24.04

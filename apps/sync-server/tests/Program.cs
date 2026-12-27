@@ -77,7 +77,10 @@ byte[] Archive(Guid id, string content, bool withProject = true, string format =
     {
         void Add(string name, string text, CompressionLevel level = CompressionLevel.Optimal)
         {
-            using var writer = new StreamWriter(zip.CreateEntry(name, level).Open(), new UTF8Encoding(false));
+            var entry = zip.CreateEntry(name, level);
+            // A fixed time: CreateEntry stamps the current time, so rebuilding an archive across a 2-second boundary changed its bytes.
+            entry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
             writer.Write(text);
         }
         Add("manifest.json", $$"""{"contentSha256":"0","format":"{{format}}","formatVersion":1,"projectId":"{{id}}","schemaVersion":"1.1"}""");

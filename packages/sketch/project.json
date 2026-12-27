@@ -1,0 +1,9 @@
+{
+  "name": "sketch",
+  "tags": ["scope:core", "type:lib", "layer:sketch"],
+  "implicitDependencies": ["project-model"],
+  "targets": {
+    "test": { "command": "vitest run packages/sketch" },
+    "typecheck": { "command": "tsc --noEmit" }
+  }
+}

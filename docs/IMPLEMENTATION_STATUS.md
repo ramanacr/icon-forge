@@ -568,3 +568,7 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 - **Supply chain.** `@tauri-apps/cli` 2.13.0 (dev only, Apache-2.0 OR MIT); 377 crates in `Cargo.lock`, gated by `scripts/check-desktop-licenses.mjs` (five unmodified MPL-2.0 crates listed).
 - **Tests.** `tests/deploy/desktop.test.ts` (CSP in step with `headers.mjs`, embedded build, no plugins or capabilities, icons present, licence gate refusals) and a CI `desktop` job that builds the release binary with `--locked` and no installers and checks that the window stays up under Xvfb.
 - **Not done.** Installers, signing, auto-update and Windows or macOS CI builds; each is a release decision.
+
+## Sketch mode (Phase 10)
+
+- **Phase 10, D1 (2026-12-27): done.** `packages/sketch` stroke engine (fitting, straighten, shape recognition, snapping, keyline guides), 15 of 15 test strokes recognised, golden SVGs, strict import and `node.add` round trips; [ADR-037](adr/ADR-037-sketch-strokes.md). D2 (Draw screen) and D3 (set tiles) not started.

@@ -1,0 +1,87 @@
+# ADR-037: sketch stroke engine (`@iconforge/sketch`), Phase 10, D1
+
+Status: accepted for Phase 10, D1 (engine package, tests, evaluation, docs), 2026-12-27. D2 (Draw screen) and D3 (set tiles and preview) build on it.
+
+Numbering: the Phase 10 roadmap entry first named this note ADR-031, but that number already belongs to the plugin sandbox ([ADR-031](ADR-031-plugin-sandbox.md)), so this note is ADR-037, the next free number.
+
+## Context
+Phase 10 makes drawing an icon as easy as writing a letter in a handwriting-font app: the user draws freehand on a large canvas with guides, and each stroke becomes a clean vector stroke in the set's style. D1 is the engine only: a pure package with no UI that D2 calls on every finished stroke.
+
+## Decision
+`packages/sketch` (`@iconforge/sketch`, tag `layer:sketch`) is pure TypeScript with no dependencies, no DOM and no `any`. It may import project-model **types** only (`import type`; nothing at run time), so its output is typed as the model's node data. `apps/web` (`layer:web`) may import it; nothing else may, and it may import nothing but `layer:model`.
+
+`fitStroke(samples, options)` takes raw pointer samples `{ x, y, t, pressure? }` in icon-grid units and returns:
+
+- `node`: the node data to insert (the recognised primitive when one passes its threshold, else the freehand fit), without an `id`;
+- `freehand`: the freehand fit, always present, so the UI can offer "undo snap";
+- `recognized` (`kind`, `confidence` 0..1, rms `error`, `node`) or null, and `candidates` (every scored kind, best first);
+- `closed`, `snaps` and `freehandSnaps` (what moved where: grid, stroke end, guide or angle; joins carry the index of the stroke end), and `stats` (samples, points, corners, segments, on-curve nodes, largest deviation from the input).
+
+`keylineGuides(grid, safeArea?, cornerRadius?)` returns the guide geometry; `sketchStyleFromDesignSystem(designSystem)` builds the style from a project; `strokeEndpoints(nodes)` lists the free ends of existing strokes for joining.
+
+### Pipeline
+1. **Clean**: drop samples with a non-finite coordinate, order by `t` (ties and untimed strokes keep input order), remove points closer than 0.02 units.
+2. **Tap**: a stroke shorter than 0.3 units becomes a dot, a filled circle of the stroke width (useful for the dot of an "i" or a status light).
+3. **Resample** at 0.2 units of arc length (at most 1200 points; long strokes get a wider spacing).
+4. **Close**: when the end comes back within `closeDistance` of the start (an undershoot, or an overshoot found by searching the first and last 35 % of the stroke), the stroke is trimmed there and closed.
+5. **Hooks**: a short flick at either end of an open stroke that turns sharply away is cut off.
+6. **Corners**: turn measured between the chords to the points `support` (0.8 units) before and after, as a cosine (dot product over lengths). A corner turns more than `cornerCos` (0.85, about 32°), is the sharpest in its window (non-maximum suppression), and its turn is concentrated: over twice the support it turns less than 1.375 times as much (a smooth bend's turn doubles). 1.375 θ is computed from cos θ with three half-angle steps and products of unit vectors.
+7. **Smooth** each piece between corners with a moving average (levels 0 to 3: half-window 0, 1, 2, 3 points, 0 to 3 passes; default 2), ends and corners pinned; a closed stroke without corners is smoothed around the seam.
+8. **Snap the free ends** (open strokes): the end moves to its snap target and the stroke bends to meet it, fading linearly over min(3 units, half the stroke).
+9. **Fit** each piece: a piece within 1.5 × `tolerance` of its chord becomes a line, otherwise piecewise cubic Béziers (Schneider). A closed stroke without corners is fitted once with the same tangent on both sides of the seam, so it is G1 there too.
+10. **Output**: coordinates rounded to the project quantum (0.001; a transform's linear part to 6 decimals), segments that round to nothing dropped, the closing line of a closed subpath left implicit.
+
+### Algorithms and sources
+Written from the published descriptions; no code was copied from any implementation, GPL or otherwise.
+
+| Module | Source | Our decisions |
+| --- | --- | --- |
+| `rdp.ts` | Ramer (1972), Douglas and Peucker (1973) | Explicit stack; closed rings anchored at point 0 and the farthest point |
+| `fit.ts` | Philip J. Schneider, "An Algorithm for Automatically Fitting Digitized Curves", *Graphics Gems* (1990) | Chord-length parameters, least-squares handle lengths on fixed tangents, Newton–Raphson reparameterisation, split at the worst point with a shared centre tangent (G1). Departures: Newton rounds are also tried beyond Schneider's 4× window while each round cuts the error by a tenth (chord parameters are poor on strokes whose speed varies), up to 8 rounds; end tangents use Richardson extrapolation of two chords (2·c(h) − c(2h)); handles longer than twice the chord fall back to a third of the chord (prevents loops) |
+| `smooth.ts` | Moving average (box filter) | Chaikin was considered and not used: it moves the ends and corners, which must stay where the user put them |
+| `corners.ts` | Turning angle by dot products (standard) | Concentration test, hook trimming and the closure search are our own |
+| `recognize.ts` | Total least squares (principal axis); Kåsa (1976) algebraic circle fit; polygon area moments by Green's theorem | See below |
+
+### Smart assists
+Each assist has a toggle and a confidence threshold. Confidence is 1 − (rms distance ÷ stroke size) ÷ 0.04, clamped to 0..1, where size is the larger side of the stroke's bounding box; a line uses its largest sideways deviation over its length ÷ 0.1. Among the candidates that pass, the one with the lowest (1 − confidence) × complexity wins (complexity from 1 for a line or circle to 1.3 for a polygon), so a simpler shape wins a near tie.
+
+- **Straighten** (`straighten`: on, threshold 0.5, `angleSnap` on, `angleTolerance` 0.14 = sin 8°): a nearly straight stroke becomes a `line` node, turned about its midpoint to 0°, 45° or 90° when within the tolerance (compared as `|dy| < tol`, `|dx| < tol` and `||dx| − |dy|| < tol·√2` on the unit direction). The start is snapped, then the end is placed along the snapped direction with its free coordinate on the grid. A stroke end within the join radius still wins over the angle.
+- **Shapes** (`shapes`: on, threshold 0.6, every kind). The model has no circle, arc or triangle node, so:
+  - circle → `ellipse` with rx = ry (centre from the area centroid, radius the mean distance); an ellipse whose minor/major ratio is 0.88 or more only competes as a circle;
+  - ellipse → `ellipse`, radii from the area moments (the moment along an axis is a²/4, so no π is needed); a tilted one keeps a rotation `transform`;
+  - rectangle and rounded rectangle → `rect`: orientation from the RDP outline's edge directions raised to the fourth power (double-angle formulas twice, length-weighted) and halved twice; sides by nearest-side least squares; corner radius chosen among 0, the set's `cornerRadius` and the estimate from how far the stroke stays from the sharp corner (r(√2 − 1)), preferring 0, then the set radius, when they fit nearly as well. A tilted rectangle keeps a rotation `transform`;
+  - triangle and polygon (up to 8 sides) → closed `polyline`: RDP vertices (tolerance max(0.4, 4 % of size)), each side refitted by total least squares and turned to 0°/45°/90° when that moves its ends by no more than the tolerance, neighbouring sides intersected. Every vertex but one must lie at a detected corner, so a smooth curve is never a polygon. A quadrilateral with right angles is left to the rectangle;
+  - open polyline (a check mark, a zigzag) → open `polyline`: at least one corner and every piece straight;
+  - arc → `path` of cubic pieces of at most a quarter turn each, handle length (4/3)·tan(θ/4)·r with tan(θ/4) = |a × h| / (1 + a · h) for the bisector h; the stroke must turn one way, bow by at least 8 % of its chord and have a radius under four times its size;
+  - line → `line` (as for straighten).
+- **Snapping** (`snap`): free ends go to, in order, an existing stroke end within `endpoints.radius` (1 unit; the strokes join and the snap names the end), a guide within `guides.radius` (0.6 units) that is nearer than the nearest grid point (guide points first; a straight guide still rounds the coordinate along it to the grid), then the grid (`grid.step` 0.5 units). Shapes: circles snap to the keyline circle, rectangles to a keyline rectangle whose four edges are all within the guide radius, else bounding-box edges to the grid; tilted shapes snap their centre; polygon vertices snap like ends but never join strokes or snap to the keyline circle. Every unit default scales with the grid (grid size ÷ 24) except the grid step.
+
+### Filled visual language
+`closedStrokes` decides how a closed stroke is written: `stroke` (no fill, the set's stroke) or `fill` (the set's paint as fill, no stroke). The default is `fill` when the set's visual language is `filled` and `stroke` otherwise (outline, duotone, custom); the UI can pass either. Open strokes are always stroked, since a fill of an open curve is not what was drawn. A filled shape is the area inside the drawn centreline, so it is half a stroke width smaller than the stroked outline would look. Taps are always filled dots.
+
+### Output and insertion route
+Nodes are `path` (one subpath; `fill: none` and the stroke when stroked, `fillRule: nonzero`), `line`, `polyline`, `rect` or `ellipse`, with `visible: true`, `locked: false`, and the stroke `{ paint, width, cap, join, miterLimit }` from the set style. Paint defaults to the design system's default paint token.
+
+**D2 should insert with `node.add`** (the same command as the Expert pen and shape tools): `{ type: 'node.add', payload: { iconId, index, node: { id: uuidV7(), ...result.node } } }`, one command per stroke, so each stroke is one undo step and is journalled, and the command and `assertProject` validators check it. "Undo snap" is a `node.update` (or undo plus `node.add`) with `result.freehand`. The SVG import route also works (golden SVGs import in strict mode with no diagnostics) but would add a worker round trip and lose nothing the engine needs, so it is only a test.
+
+### Keyline guides
+For a grid with live area L (the smaller side of the safe area), centred on the safe area: the keyline circle has diameter L; the square side, and the portrait and landscape short side, are 0.88·L and 0.78·L rounded to the grid's parity, so their edges land on whole units: 16 (L 14): circle Ø14, square 12, portrait 10×14; 24 (L 20): Ø20, 18, 16×20; 32 (L 26): Ø26, 22, 20×26. The keyline rectangles take the set's corner radius. Lines: both centre lines and the safe area's diagonals. Points: the centre and every rectangle corner. There is no optical baseline: icons sit in a square grid and are centred, and the baseline of a glyph in text is the icon font's business (`font.advance`, `lsb`).
+
+## Determinism
+Only `+ − × ÷`, `Math.sqrt`, `abs`, `min`, `max`, `round` and `floor` are used; angles never appear (cosines, cross products, half-angle identities and unit-vector products instead). The package is under the same ESLint bans as `packages/trace` (transcendental `Math` and `**`). There is no randomness, no clock and no state between calls, and ties are broken by index, so the same samples give byte-identical output, also with the samples shuffled (they are ordered by time) and with strokes fitted in any order. The test recordings use our own polynomial sine and a fixed-seed PRNG, so they are identical in every engine too.
+
+## Tests and evaluation
+- Stage tests next to each module (`packages/sketch/src/*.test.ts`): cleaning and resampling, smoothing, corners, closure and hooks, RDP, Schneider (exact cubic recovery, tolerance, G1), each recogniser, guides, snapping, output and the pipeline (toggles, filled style, joins, determinism).
+- `packages/sketch/src/test-recordings.ts`: 14 synthetic recordings (15 strokes) with wobble and jitter: a jittery line, a diagonal line, a circle, an ellipse, a rough square, a rounded rectangle, a triangle, an arc, a check mark, an S curve, a nearly closed loop, a house, a heart and a magnifier (circle plus line).
+- `tests/fixtures/sketch/sketch-recordings.test.ts`: recognition, deviation from the raw input (freehand under 0.45 units, result under 0.65), node-count bounds, snapping, joins, determinism over repeated and shuffled runs, golden SVGs (`tests/fixtures/sketch/golden`, `UPDATE_GOLDENS=1` regenerates) written by the real compiler, strict import of every golden with no diagnostics, `node.add` plus `assertProject` in outline and filled sets with undo, and a timing smoke check.
+- `node scripts/sketch-eval.mjs <out-dir>` writes `grid.png` (each recording as recognised result and freehand fit: raw grey under fitted black, anchors orange, keylines blue), `evaluation.md` and the bundle size.
+
+Results on 2026-12-27: 15 of 15 strokes recognised as expected; a 2000-sample stroke fits in about 3 to 5 ms on average in Node 24; the package is about 31.5 KB minified, 12.8 KB gzip.
+
+## Known weaknesses
+- Thresholds were tuned on synthetic recordings only; real mouse, trackpad and stylus input (D2) needs a check, especially the corner threshold and the 0.04 relative error limit.
+- Very small closed shapes (a few units across) turn sharply everywhere, so the corner detector can find false corners in them.
+- A rough rectangle whose sides bow outwards can lose to the ellipse; a rounded rectangle with a radius near half its short side is taken for an ellipse or circle.
+- Polygon vertices are rounded to the grid one by one, so a triangle drawn deliberately off-grid moves by up to a quarter unit; turn grid snapping off to keep it.
+- Pressure is accepted and ignored: the set style fixes the stroke width.
+- Stroke joins are reported (`snaps[].endpoint`) but not merged into one path; D2 decides whether to merge.

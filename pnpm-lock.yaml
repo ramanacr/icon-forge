@@ -477,6 +477,12 @@ importers:
         specifier: workspace:*
         version: link:../project-model
 
+  packages/sketch:
+    dependencies:
+      '@iconforge/project-model':
+        specifier: workspace:*
+        version: link:../project-model
+
   packages/trace: {}
 
   packages/trusted-worker: {}

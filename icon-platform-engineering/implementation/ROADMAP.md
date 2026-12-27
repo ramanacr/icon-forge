@@ -55,7 +55,7 @@ Recipe schema/evaluator (quantized output), recipe editor, AI proposal gateway, 
 Exit: parameter modification changes intended geometry only and is undoable.
 
 ## Phase 10 — Sketch and smooth drawing (post-V1)
-Make drawing an icon as easy as handwriting a letter: draw freehand with mouse, trackpad, finger or stylus over keyline guides, and every stroke becomes a clean vector in the set's style. ADR-031.
+Make drawing an icon as easy as handwriting a letter: draw freehand with mouse, trackpad, finger or stylus over keyline guides, and every stroke becomes a clean vector in the set's style. ADR-037 (sketch strokes).
 - **D1 Stroke engine** (`@iconforge/sketch`, pure, deterministic): resampling, smoothing, corner detection, RDP simplification, Schneider cubic fitting; smart assists (straighten and angle snap, shape recognition to editable primitives with undo-snap, endpoint snapping to grid, strokes and keylines); keyline guide geometry per grid.
 - **D2 Draw screen**: large canvas with keyline guides and a "Show guides" toggle, live stroke preview while drawing, undo/redo/clear, pen settings (stroke width, caps, smoothing, assists) from the set style, eraser (whole-stroke and partial), autosave; mouse, touch and stylus (pointer events, palm rejection, pressure ignored by default).
 - **D3 Set tiles and preview**: icon tiles with done marks and previous/next, optional starter kits of named empty tiles (for example App basics), live preview at 16–48 px in sample UI contexts, export as today.

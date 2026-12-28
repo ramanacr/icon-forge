@@ -1,11 +1,20 @@
 import { PaperGeometryEngine } from '@iconforge/geometry-paper';
-import type { BooleanRequest, GeometryReply } from './expert-geometry.js';
+import { changeRegions, findRegions } from './draw-regions.js';
+import type { BooleanRequest, GeometryReply, RegionsRequest } from './expert-geometry.js';
 import type { PathDataV1 } from '@iconforge/project-model';
 
 /** Boolean worker (ADR-015): folds the operands in scene order through the Paper.js adapter; no DOM, no canvas. */
-self.addEventListener('message', (event: MessageEvent<BooleanRequest>) => {
-  let reply: GeometryReply<PathDataV1 | null>;
+self.addEventListener('message', (event: MessageEvent<BooleanRequest | RegionsRequest>) => {
+  let reply: GeometryReply<unknown>;
   try {
+    if (event.data.shapes) {
+      // The shape builder (ADR-037, D4): the regions of a few shapes, or what a gesture over them does.
+      const { shapes, gesture } = event.data;
+      const engine = new PaperGeometryEngine();
+      const result = gesture ? changeRegions(shapes, gesture.regions, gesture.touched, gesture.mode, engine) : findRegions(shapes, engine);
+      (self as unknown as Worker).postMessage({ ok: true, result, diagnostics: [] } satisfies GeometryReply<unknown>);
+      return;
+    }
     const { operands, op } = event.data;
     if (!Array.isArray(operands) || operands.length < 2) throw new TypeError('boolean.invalid-input');
     const engine = new PaperGeometryEngine();

@@ -1,0 +1,26 @@
+// The smooth drawing tools (ADR-037, D4). Loads with their lazy chunk.
+.draw-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border-subtle); font-size: 13px; }
+.draw-options p { flex: 1 1 260px; margin: 0; }
+.draw-options label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.draw-options select.star-input { min-height: 44px; width: auto; }
+.draw-count { min-width: 6.5em; font-weight: 600; }
+.draw-options .draw-narrow { display: none; }
+// The phone layout (draw-screen.scss): no keyboard to speak of, and less room above the canvas.
+@media (max-width: 720px) {
+  .draw-options .draw-wide { display: none; }
+  .draw-options .draw-narrow { display: block; }
+  .draw-options { padding: var(--space-2); }
+}
+.draw-overlay { pointer-events: none; }
+.draw-curve { fill: none; stroke: var(--focus); }
+.draw-point { fill: var(--surface); stroke: var(--focus); }
+.draw-brush { fill: none; stroke: var(--focus); }
+.draw-brush-trail { fill: none; stroke: var(--focus); opacity: .18; stroke-linecap: round; stroke-linejoin: round; }
+.draw-region { fill: var(--focus); fill-opacity: .07; stroke: var(--focus); stroke-dasharray: .3 .2; }
+.draw-region[data-touched] { fill-opacity: .45; stroke-dasharray: none; }
+// Selected shapes: the focus colour, and a dashed line along the shape so the cue is not colour alone.
+.draw-content [data-selected]:not([stroke='none']) { stroke: var(--focus); }
+.draw-content [data-selected][fill]:not([fill='none']) { fill: var(--focus); }
+.draw-selected-halo, .draw-selected { fill: none; }
+.draw-selected-halo { stroke: var(--surface); }
+.draw-selected { stroke: var(--focus); stroke-dasharray: .45 .3; }

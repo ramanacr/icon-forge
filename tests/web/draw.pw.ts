@@ -500,8 +500,288 @@ for (const scheme of ['light', 'dark'] as const) {
       .filter(item => item.box.width > 0 && (item.box.width < 43.5 || item.box.height < 43.5)).map(item => `${item.name} ${item.box.width}x${item.box.height}`));
     expect(small).toEqual([]);
     await expect(page.getByText('Drawing needs a mouse, trackpad, finger or pen.')).toBeVisible();
+
+    // The D4 tools, each with its own options, and a selection with the stroke controls.
+    await stroke(page, roughCircle(9, 12, 5));
+    for (const name of ['Curvature pen', 'Smooth brush', 'Select', 'Shape builder']) {
+      await button(page, name).click();
+      await expect(options(page)).toBeVisible();
+      if (name === 'Select') { await button(page, 'Next shape').click(); await expect(options(page).getByLabel('Stroke width')).toBeVisible(); }
+      await expect.poll(() => button(page, name).evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
+      expect(await axe(), name).toEqual([]);
+      const tiny = await page.locator('.draw-screen').evaluate(screen => [...screen.querySelectorAll('button, select')]
+        .map(element => ({ name: element.textContent?.trim() || element.getAttribute('aria-label') || element.tagName, box: element.getBoundingClientRect() }))
+        .filter(item => item.box.width > 0 && (item.box.width < 43.5 || item.box.height < 43.5)).map(item => `${item.name} ${item.box.width}x${item.box.height}`));
+      expect(tiny, name).toEqual([]);
+    }
   });
 }
+
+// ------------------------------------------------------------------------------------------------- D4: smooth drawing tools
+
+const options = (page: Page) => page.locator('[data-draw-smooth]');
+const pathData = (page: Page): Promise<string[]> => page.locator('.draw-content path[data-node-id]').evaluateAll(items => items.map(item => item.getAttribute('d')!));
+
+async function chooseTool(page: Page, key: string): Promise<void> {
+  await page.keyboard.press(key);
+  await expect(options(page)).toBeVisible();
+}
+
+async function clickAt(page: Page, x: number, y: number): Promise<void> {
+  const at = await toPage(page);
+  await page.mouse.click(...at(x, y));
+}
+
+test('curvature pen: clicked points become one curve through them; Enter, double-click or the first point finish it, Esc cancels', async ({ page }) => {
+  await openDraw(page);
+  await chooseTool(page, 'c');
+  await expect(button(page, 'Curvature pen')).toHaveAttribute('aria-pressed', 'true');
+  for (const [x, y] of [[4, 12], [8, 6], [16, 6], [20, 12]] as const) await clickAt(page, x, y);
+  await expect(page.locator('.draw-point')).toHaveCount(4);
+  await expect(page.locator('.draw-curve')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => shapes(page)).toEqual(['path']);
+  await expect(announcement(page)).toContainText('Curve added.');
+  await expect(page.locator('.draw-point')).toHaveCount(0);
+  const [curve] = await pathData(page);
+  expect(curve!.match(/C/g)).toHaveLength(3);
+  expect(curve).toMatch(/^M4 12C.* 8 6C.* 16 6C.* 20 12$/);
+  await button(page, 'Undo').click();
+  await expect.poll(() => shapes(page)).toEqual([]);
+
+  // Alt-click is a corner: both sides of it are straight.
+  await chooseTool(page, 'c');
+  await clickAt(page, 4, 18);
+  await page.keyboard.down('Alt'); await clickAt(page, 12, 6); await page.keyboard.up('Alt');
+  await clickAt(page, 20, 18);
+  await button(page, 'Finish').click();
+  await expect.poll(async () => (await pathData(page))[0]).toBe('M4 18L12 6L20 18');
+
+  // Clicking the first point closes; a double-click finishes an open one.
+  for (const [x, y] of [[6, 4], [10, 4], [10, 8], [6, 4]] as const) await clickAt(page, x, y);
+  await expect.poll(() => shapes(page)).toEqual(['path', 'path']);
+  expect((await pathData(page))[1]).toMatch(/Z$/);
+  await clickAt(page, 14, 20);
+  const at = await toPage(page);
+  await page.mouse.dblclick(...at(20, 22));
+  await expect.poll(() => shapes(page)).toEqual(['path', 'path', 'path']);
+
+  // Esc cancels, Backspace removes the last point, and a curve in progress is kept when the tool changes.
+  await clickAt(page, 2, 2); await clickAt(page, 4, 4);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.draw-point')).toHaveCount(0);
+  await clickAt(page, 2, 20); await clickAt(page, 4, 22); await clickAt(page, 8, 22);
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.draw-point')).toHaveCount(2);
+  await page.keyboard.press('b');
+  await expect.poll(() => shapes(page)).toHaveLength(4);
+  await expect(options(page)).toHaveCount(0);
+});
+
+test('symmetry mirrors pen strokes and curves; each drawing with its mirror images is one undo step', async ({ page }) => {
+  await openDraw(page);
+  await page.getByLabel('Symmetry').selectOption('vertical');
+  await expect(page.locator('.draw-axis')).toHaveCount(1);
+  await stroke(page, roughLine(3, 5, 9, 17));
+  await expect.poll(() => shapes(page)).toEqual(['line', 'line']);
+  await expect(announcement(page)).toContainText('Mirrored: 2 shapes.');
+  const ends = () => page.locator('.draw-content line').evaluateAll(items => items.map(item => [Number(item.getAttribute('x1')), Number(item.getAttribute('x2'))]));
+  const [left, right] = await ends();
+  expect(right).toEqual([24 - left![0]!, 24 - left![1]!]);
+  await button(page, 'Undo').click();
+  await expect.poll(() => shapes(page)).toEqual([]);
+
+  // Undo snap swaps both halves for the freehand strokes.
+  await stroke(page, roughCircle(6, 8, 3));
+  await expect.poll(() => shapes(page)).toEqual(['ellipse', 'ellipse']);
+  await button(page, 'Undo snap').click();
+  await expect.poll(() => shapes(page)).toEqual(['path', 'path']);
+  await button(page, 'Undo').click();
+  await button(page, 'Undo').click();
+  await expect.poll(() => shapes(page)).toEqual([]);
+
+  // Y cycles to top and bottom, then both; a shape across the centre is not doubled.
+  await page.keyboard.press('y');
+  await expect(page.getByLabel('Symmetry')).toHaveValue('horizontal');
+  await page.keyboard.press('y');
+  await expect(page.locator('.draw-axis')).toHaveCount(2);
+  await stroke(page, roughCircle(12, 12, 6));
+  await expect.poll(() => shapes(page)).toEqual(['ellipse']);
+  await chooseTool(page, 'c');
+  await clickAt(page, 3, 3); await clickAt(page, 6, 5); await clickAt(page, 9, 3);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => shapes(page)).toEqual(['ellipse', 'path', 'path', 'path', 'path']);
+  await button(page, 'Undo').click();
+  await expect.poll(() => shapes(page)).toEqual(['ellipse']);
+  await page.getByLabel('Symmetry').selectOption('none');
+});
+
+test('smooth brush: a drag over a freehand line relaxes it there, as one undo step', async ({ page }) => {
+  await openDraw(page);
+  await page.getByRole('checkbox', { name: 'Straighten lines' }).click();
+  await page.getByRole('checkbox', { name: 'Recognise shapes' }).click();
+  await page.getByLabel('Smoothing').selectOption('0');
+  await stroke(page, Array.from({ length: 33 }, (_, i): [number, number] => [4 + i / 2, i % 4 === 2 ? 10.5 : i % 4 === 0 ? 13.5 : 12]));
+  await expect.poll(() => shapes(page)).toEqual(['path']);
+  const [before] = await pathData(page);
+  await chooseTool(page, 's');
+  await page.getByLabel('Brush size').selectOption('2');
+  await stroke(page, [[6, 12], [10, 12], [14, 12], [18, 12]]);
+  await expect(announcement(page)).toContainText('Smoothed.');
+  await expect.poll(async () => (await pathData(page))[0]).not.toBe(before);
+  // The ends stay where they were.
+  const [after] = await pathData(page);
+  expect(after!.split(/[CL]/)[0]).toBe(before!.split(/[CL]/)[0]);
+  await button(page, 'Undo').click();
+  await expect.poll(async () => (await pathData(page))[0]).toBe(before);
+  await stroke(page, [[2, 22], [4, 22]]);
+  await expect(announcement(page)).toContainText('Nothing to smooth there.');
+});
+
+test('select: change a stroke’s width and ends, match the set again, outline it and delete it, each one undo step', async ({ page }) => {
+  await openDraw(page);
+  await stroke(page, roughLine(4, 12, 20, 12));
+  await expect.poll(() => shapes(page)).toEqual(['line']);
+  const line = page.locator('.draw-content line');
+  await chooseTool(page, 'v');
+  await clickAt(page, 12, 12);
+  await expect(options(page)).toContainText('1 selected');
+  await expect(line).toHaveAttribute('data-selected', '');
+  await options(page).getByLabel('Stroke width').selectOption('3.5');
+  await expect(line).toHaveAttribute('stroke-width', '3.5');
+  await options(page).getByLabel('Stroke ends').selectOption('square');
+  await expect(line).toHaveAttribute('stroke-linecap', 'square');
+  await button(page, 'Match set style').click();
+  await expect(line).toHaveAttribute('stroke-width', '1.75');
+  await expect(line).toHaveAttribute('stroke-linecap', 'round');
+  await button(page, 'Undo').click();
+  await expect(line).toHaveAttribute('stroke-width', '3.5');
+
+  await button(page, 'Outline stroke').click();
+  await expect.poll(() => shapes(page)).toEqual(['path']);
+  const outline = page.locator('.draw-content path[data-node-id]');
+  await expect(outline).not.toHaveAttribute('fill', 'none');
+  expect(await outline.getAttribute('stroke') ?? 'none').toBe('none');
+  await button(page, 'Undo').click();
+  await expect.poll(() => shapes(page)).toEqual(['line']);
+
+  await button(page, 'Next shape').click();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => shapes(page)).toEqual([]);
+  await button(page, 'Undo').click();
+  await expect.poll(() => shapes(page)).toEqual(['line']);
+});
+
+test('shape builder: dragging across regions merges them, Alt-drag removes them, each one undo step', async ({ page }) => {
+  await openDraw(page);
+  await stroke(page, roughCircle(9, 12, 6));
+  await stroke(page, roughCircle(15, 12, 6));
+  await expect.poll(() => shapes(page)).toEqual(['ellipse', 'ellipse']);
+  await chooseTool(page, 'm');
+  await expect(options(page)).toHaveAttribute('data-regions', '3');
+  await expect(page.locator('.draw-region')).toHaveCount(3);
+  await stroke(page, [[5, 12], [9, 12], [12, 12], [15, 12], [19, 12]]);
+  await expect.poll(() => shapes(page)).toEqual(['path']);
+  await expect(announcement(page)).toContainText('Merged 3 regions.');
+  // The merged shape keeps the set's stroke.
+  await expect(page.locator('.draw-content path[data-node-id]')).toHaveAttribute('stroke-width', '1.75');
+  await button(page, 'Undo').click();
+  await expect.poll(() => shapes(page)).toEqual(['ellipse', 'ellipse']);
+
+  await expect(options(page)).toHaveAttribute('data-regions', '3');
+  await page.keyboard.down('Alt');
+  await stroke(page, [[12, 11], [12, 13]]);
+  await page.keyboard.up('Alt');
+  await expect.poll(() => shapes(page)).toEqual(['path', 'path']);
+  await expect(announcement(page)).toContainText('Removed 1 region.');
+  await button(page, 'Undo').click();
+  await expect.poll(() => shapes(page)).toEqual(['ellipse', 'ellipse']);
+  await expect(options(page)).toHaveAttribute('data-regions', '3');
+  await button(page, 'Merge all').click();
+  await expect.poll(() => shapes(page)).toEqual(['path']);
+});
+
+// The same tools with a finger (ADR-037): no keyboard, no Alt, 44 px targets and no sideways scrolling.
+test('a phone uses the smooth drawing tools', async ({ browser, browserName }) => {
+  test.skip(browserName === 'firefox', 'Playwright cannot emulate a phone in Firefox');
+  const { defaultBrowserType, ...phone } = devices[browserName === 'webkit' ? 'iPhone 13' : 'Pixel 7'];
+  void defaultBrowserType;
+  const context = await browser.newContext({ ...phone, viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.addInitScript(() => {
+    const violations: string[] = [];
+    (window as unknown as { __violations: string[] }).__violations = violations;
+    document.addEventListener('securitypolicyviolation', event => { violations.push(event.violatedDirective); });
+  });
+  await page.addInitScript({ path: axePath });
+  const audit = async (name: string): Promise<void> => {
+    // Pressed buttons animate: measure and audit what they end with, not a frame on the way.
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length), name).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(390);
+    expect(await page.locator('.draw-screen button:visible, .draw-screen select:visible').evaluateAll(items => items
+      .map(item => ({ name: item.getAttribute('aria-label') ?? item.textContent!.trim(), box: item.getBoundingClientRect() }))
+      .filter(({ box }) => box.width < 43.5 || box.height < 43.5).map(item => item.name)), name).toEqual([]);
+    expect(await page.evaluate(async tags => {
+      const api = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{ violations: { id: string }[] }> } }).axe;
+      return (await api.run(document, { runOnly: { type: 'tag', values: tags } })).violations.map(item => item.id);
+    }, TAGS), name).toEqual([]);
+  };
+  const tapAt = async (x: number, y: number): Promise<void> => { const at = await toPage(page); await page.touchscreen.tap(...at(x, y)); };
+  const touchDrag = (points: [number, number][], id: number) => pointer(page, points.map(([x, y], i) => ({ pointerType: 'touch' as const, id, x, y,
+    type: i === 0 ? 'pointerdown' as const : i === points.length - 1 ? 'pointerup' as const : 'pointermove' as const })));
+
+  await page.goto(baseUrl);
+  await button(page, 'Draw new icon').tap();
+  await expect(surface(page)).toBeVisible();
+
+  await button(page, 'Curvature pen').tap();
+  await expect(options(page)).toBeVisible();
+  await surface(page).scrollIntoViewIfNeeded();
+  await tapAt(4, 18); await tapAt(10, 6);
+  // A long press is a corner.
+  await pointer(page, [{ type: 'pointerdown', pointerType: 'touch', id: 31, x: 16, y: 14 }]);
+  await page.waitForTimeout(700);
+  await pointer(page, [{ type: 'pointerup', pointerType: 'touch', id: 31, x: 16, y: 14 }]);
+  await expect(announcement(page)).toContainText('Corner point 3 placed.');
+  await tapAt(20, 18);
+  await audit('curvature pen');
+  await button(page, 'Finish').tap();
+  await expect.poll(() => shapes(page)).toEqual(['path']);
+
+  await button(page, 'Smooth brush').tap();
+  await audit('smooth brush');
+  await surface(page).scrollIntoViewIfNeeded();
+  const before = await pathData(page);
+  await touchDrag([[13, 11], [16, 14], [18, 16]], 32);
+  await expect.poll(() => pathData(page)).not.toEqual(before);
+
+  await button(page, 'Select').tap();
+  await button(page, 'Next shape').tap();
+  await options(page).getByLabel('Stroke ends').selectOption('butt');
+  await expect(page.locator('.draw-content path[data-node-id]')).toHaveAttribute('stroke-linecap', 'butt');
+  await audit('select');
+  await button(page, 'Delete shapes').tap();
+  await expect.poll(() => shapes(page)).toEqual([]);
+
+  await button(page, 'Pen').tap();
+  await page.getByLabel('Symmetry').selectOption('vertical');
+  await surface(page).scrollIntoViewIfNeeded();
+  await touchDrag(roughCircle(9, 12, 6), 33);
+  await expect.poll(() => shapes(page)).toEqual(['ellipse', 'ellipse']);
+  await button(page, 'Shape builder').tap();
+  await expect(options(page)).toHaveAttribute('data-regions', '3');
+  await audit('shape builder');
+  await surface(page).scrollIntoViewIfNeeded();
+  await touchDrag([[5, 12], [9, 12], [12, 12], [15, 12], [19, 12]], 34);
+  await expect.poll(() => shapes(page)).toEqual(['path']);
+
+  expect(await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations)).toEqual([]);
+  expect(errors).toEqual([]);
+  await context.close();
+});
 
 // Phones (ADR-037): preview only everywhere else, but the Draw screen works with a finger. Firefox has no mobile emulation.
 for (const scheme of ['light', 'dark'] as const) {

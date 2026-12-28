@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "dependencies": { "@iconforge/project-model": "workspace:*" },
-  "exports": { ".": "./src/index.ts" }
+  "exports": { ".": "./src/index.ts", "./tools": "./src/tools.ts" }
 }

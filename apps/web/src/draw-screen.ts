@@ -1,4 +1,5 @@
-import { Component, ElementRef, Injector, ViewChild, ViewEncapsulation, afterNextRender, computed, inject, signal, type OnDestroy, type Signal } from '@angular/core';
+import { Component, ElementRef, Injector, ViewChild, ViewContainerRef, ViewEncapsulation, afterNextRender, computed, inject, signal, type ComponentRef,
+  type OnDestroy, type Signal } from '@angular/core';
 import { StarButton } from '@star-ng/ui/button';
 import { StarCheckbox } from '@star-ng/ui/checkbox';
 import { StarIconTemplate } from '@star-ng/ui/core';
@@ -7,7 +8,7 @@ import { StarInputNumber } from '@star-ng/ui/input-number';
 import { StarSlider } from '@star-ng/ui/slider';
 import { renderIconSvg } from '@iconforge/editor-core';
 import { canonicalJson, type LineCap, type LineJoin, type ProjectV1, type SceneNodeV1 } from '@iconforge/project-model';
-import { keylineGuides, type KeylineGuides, type SketchSample } from '@iconforge/sketch';
+import { SYMMETRIES, keylineGuides, symmetryNodes, type KeylineGuides, type SketchSample, type Symmetry } from '@iconforge/sketch';
 import { ChoiceStyles } from './choice-styles.js';
 import { BackgroundStore, clampSettings, defaultPictureSettings, indexedDbBackend, pictureKey, pictureRect, readPicture,
   type BackgroundPicture, type PictureSettings } from './draw-background.js';
@@ -16,6 +17,7 @@ import { DEFAULT_PEN, StrokeInput, addEdit, clientToGrid, describeStroke, doneEd
 import { DrawPreviews } from './draw-previews.js';
 import { kitPlan, stepIcon, type StarterKit } from './draw-tiles-model.js';
 import { DrawTiles } from './draw-tiles.js';
+import type { DrawSmoothTools, SmoothTool } from './draw-smooth-tools.js';
 import { UndoToast } from './icon-menu.js';
 import { LazyIcon } from './icons-lazy.generated.js';
 import { IconForgeIcon } from './icons.generated.js';
@@ -38,10 +40,12 @@ export interface DrawHost {
   close(): void;
 }
 
-type Tool = 'pen' | 'eraser' | 'move';
+type Tool = 'pen' | 'eraser' | 'move' | SmoothTool;
+const SMOOTH: readonly Tool[] = ['curve', 'smooth', 'select', 'builder'];
 const GUIDES_KEY = 'iconforge:draw:guides';
 /** Kept while the page lives, so leaving and reopening Draw keeps the pen. */
 let sessionPen: PenSettings = { ...DEFAULT_PEN };
+let sessionSymmetry: Symmetry = 'none';
 /** One store per page: it remembers pictures also when the browser's storage is unavailable. */
 let store: BackgroundStore | null = null;
 
@@ -65,12 +69,20 @@ const storedGuides = (): boolean => {
       <header class="draw-header">
         <h2 id="draw-title">Draw <span class="draw-name">{{ iconName() }}</span></h2>
         <span class="draw-status" role="status">{{ host.status() }}@if (!host.canQueueEdit()) { · Editing is unavailable: press Done to see why. }</span>
-        <star-button class="draw-export" variant="secondary" [pt]="{ nativeButton: { attrs: { 'aria-haspopup': 'dialog' } } }" (pressed)="host.export($event)"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
-        <star-button variant="primary" (pressed)="host.close()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Done</star-button>
+        <star-button class="draw-export" variant="secondary" [pt]="{ nativeButton: { attrs: { 'aria-haspopup': 'dialog' } } }" (pressed)="export($event)"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
+        <star-button variant="primary" (pressed)="done()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Done</star-button>
       </header>
       <div class="draw-tools" role="group" aria-label="Drawing tools">
         <star-button [variant]="tool() === 'pen' ? 'primary' : 'secondary'" iconOnly ariaLabel="Pen" ifTooltip="Pen" ifTooltipKeys="B"
           [pt]="pressed(tool() === 'pen', 'B')" (pressed)="setTool('pen')"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template></star-button>
+        <star-button [variant]="tool() === 'curve' ? 'primary' : 'secondary'" iconOnly ariaLabel="Curvature pen" ifTooltip="Curvature pen" ifTooltipKeys="C"
+          [pt]="pressed(tool() === 'curve', 'C')" (pressed)="setTool('curve')"><ng-template starIcon="icon"><if-lazy-icon name="bezier-curve" /></ng-template></star-button>
+        <star-button [variant]="tool() === 'smooth' ? 'primary' : 'secondary'" iconOnly ariaLabel="Smooth brush" ifTooltip="Smooth brush" ifTooltipKeys="S"
+          [pt]="pressed(tool() === 'smooth', 'S')" (pressed)="setTool('smooth')"><ng-template starIcon="icon"><if-lazy-icon name="wave-sine" /></ng-template></star-button>
+        <star-button [variant]="tool() === 'select' ? 'primary' : 'secondary'" iconOnly ariaLabel="Select" ifTooltip="Select: stroke width, ends, outline" ifTooltipKeys="V"
+          [pt]="pressed(tool() === 'select', 'V')" (pressed)="setTool('select')"><ng-template starIcon="icon"><if-lazy-icon name="cursor" /></ng-template></star-button>
+        <star-button [variant]="tool() === 'builder' ? 'primary' : 'secondary'" iconOnly ariaLabel="Shape builder" ifTooltip="Shape builder" ifTooltipKeys="M"
+          [pt]="pressed(tool() === 'builder', 'M')" (pressed)="setTool('builder')"><ng-template starIcon="icon"><if-lazy-icon name="unite" /></ng-template></star-button>
         <star-button [variant]="tool() === 'eraser' ? 'primary' : 'secondary'" iconOnly ariaLabel="Eraser" ifTooltip="Eraser" ifTooltipKeys="E"
           [pt]="pressed(tool() === 'eraser', 'E')" (pressed)="setTool('eraser')"><ng-template starIcon="icon"><if-lazy-icon name="eraser" /></ng-template></star-button>
         <star-button variant="secondary" iconOnly ariaLabel="Undo" ifTooltip="Undo" [ifTooltipKeys]="host.mod + '+Z'" [pt]="undoKeys"
@@ -80,6 +92,9 @@ const storedGuides = (): boolean => {
         <star-button class="draw-sheet-toggle" variant="secondary" [pt]="{ nativeButton: { attrs: { 'aria-expanded': sheetOpen() ? 'true' : 'false', 'aria-controls': 'draw-panel' } } }"
           (pressed)="toggleSheet()"><ng-template starIcon="icon"><if-icon name="sliders-horizontal" /></ng-template>Pen settings</star-button>
         <star-checkbox class="draw-guides-toggle" size="sm" [checked]="showGuides()" (change)="toggleGuides()">Show guides</star-checkbox>
+        <label class="draw-symmetry">Symmetry <select class="star-input star-input--sm" aria-label="Symmetry" aria-keyshortcuts="Y" (change)="setSymmetry($event)">
+          @for (mode of symmetries; track mode) { <option [value]="mode" [selected]="symmetry() === mode">{{ symmetryNames[mode] }}</option> }
+        </select></label>
         @if (confirmingClear()) {
           <span class="draw-confirm" role="group" aria-labelledby="draw-clear-question">
             <span id="draw-clear-question">Remove all {{ shapeCount() }} shapes? Undo brings them back.</span>
@@ -93,9 +108,10 @@ const storedGuides = (): boolean => {
           <star-button variant="secondary" [disabled]="!host.canQueueEdit()" (pressed)="undoSnap()"><ng-template starIcon="icon"><if-icon name="arrow-counter-clockwise" /></ng-template>Undo snap</star-button>
         }
       </div>
+      <ng-container #smoothHost />
       <div class="draw-body">
         <div class="draw-stage">
-          <svg #surface class="draw-surface" [attr.data-tool]="tool()" [attr.viewBox]="viewBox().join(' ')" role="img"
+          <svg #surface class="draw-surface" tabindex="-1" [attr.data-tool]="tool()" [attr.viewBox]="viewBox().join(' ')" role="img"
             [attr.aria-label]="'Drawing canvas for ' + iconName() + ', ' + shapeCount() + ' shapes'" aria-describedby="draw-keyboard-note"
             (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)" (pointerup)="onPointerUp($event)"
             (pointercancel)="onPointerCancel($event)" (contextmenu)="$event.preventDefault()">
@@ -124,13 +140,24 @@ const storedGuides = (): boolean => {
                   }
                 </svg:g>
               }
+              @if (symmetry() === 'vertical' || symmetry() === 'both') {
+                <svg:line class="draw-axis" [attr.x1]="viewBox()[2] / 2" y1="0" [attr.x2]="viewBox()[2] / 2" [attr.y2]="viewBox()[3]" [attr.stroke-width]="unit() * 0.1" />
+              }
+              @if (symmetry() === 'horizontal' || symmetry() === 'both') {
+                <svg:line class="draw-axis" x1="0" [attr.y1]="viewBox()[3] / 2" [attr.x2]="viewBox()[2]" [attr.y2]="viewBox()[3] / 2" [attr.stroke-width]="unit() * 0.1" />
+              }
             </svg:g>
             <svg:g #content class="draw-content"></svg:g>
             <svg:g class="draw-preview" [attr.transform]="originShift()" [attr.stroke-width]="pen().width ?? setWidth()"
               [attr.stroke-linecap]="pen().cap ?? setCap()" [attr.stroke-linejoin]="pen().join ?? setJoin()">
-              @for (stroke of pending(); track stroke.id) { @if (stroke.iconId === iconId()) { <svg:path [attr.d]="stroke.d" /> } }
-              <svg:path #live class="draw-live-stroke" />
+              @for (mirror of mirrors(); track mirror) {
+                <svg:g [attr.transform]="mirror">
+                  @for (stroke of pending(); track stroke.id) { @if (stroke.iconId === iconId()) { <svg:path [attr.d]="stroke.d" /> } }
+                  <svg:path class="draw-live-stroke" />
+                </svg:g>
+              }
             </svg:g>
+            <svg:g #overlay class="draw-overlay"></svg:g>
           </svg>
         </div>
         <iconforge-draw-tiles class="draw-tiles" [project]="project()" [currentId]="iconId()" [canEdit]="host.canQueueEdit()"
@@ -204,7 +231,7 @@ const storedGuides = (): boolean => {
               : 'A drawing aid: never exported or saved. This browser cannot store it, so it is gone when you reload.' }}</p>
           </section>
           <p class="hint" id="draw-keyboard-note">Drawing needs a mouse, trackpad, finger or pen. With a keyboard, press Done and use the Add shape
-            buttons in the editor, or Add path in Expert mode. The [ and ] keys go to the previous and next icon.</p>
+            buttons in the editor, or Add path in Expert mode. The [ and ] keys go to the previous and next icon. Symmetry (Y) mirrors pen and curve strokes.</p>
         </aside>
       </div>
       <p class="draw-announcement" role="status" aria-live="polite" data-draw-announcement>{{ announcement() }}</p>
@@ -214,8 +241,25 @@ const storedGuides = (): boolean => {
 export class DrawScreen implements OnDestroy {
   @ViewChild('surface') surface?: ElementRef<SVGSVGElement>;
   @ViewChild('content') content?: ElementRef<SVGGElement>;
-  @ViewChild('live') live?: ElementRef<SVGPathElement>;
+  @ViewChild('overlay') overlay?: ElementRef<SVGGElement>;
+  @ViewChild('smoothHost', { read: ViewContainerRef }) smoothHost?: ViewContainerRef;
   host!: DrawHost;
+
+  readonly symmetries = SYMMETRIES;
+  readonly symmetryNames: Record<Symmetry, string> = { none: 'Off', vertical: 'Left and right', horizontal: 'Top and bottom', both: 'Both' };
+  readonly symmetry = signal<Symmetry>(sessionSymmetry);
+  /** The preview's copies of the stroke being drawn, in the canvas's own units. */
+  readonly mirrors = computed(() => {
+    const [, , width, height] = this.viewBox();
+    const symmetry = this.symmetry();
+    const across = symmetry === 'vertical' || symmetry === 'both';
+    const down = symmetry === 'horizontal' || symmetry === 'both';
+    return ['', ...(across ? [`matrix(-1 0 0 1 ${width} 0)`] : []), ...(down ? [`matrix(1 0 0 -1 0 ${height})`] : []),
+      ...(across && down ? [`matrix(-1 0 0 -1 ${width} ${height})`] : [])];
+  });
+  /** The D4 tools, loaded when one of them is first chosen. */
+  private smooth: ComponentRef<DrawSmoothTools> | null = null;
+  private smoothLoading = false;
 
   readonly smoothingLevels = ['None', 'Light', 'Medium', 'Strong'] as const;
   readonly caps: readonly LineCap[] = ['round', 'butt', 'square'];
@@ -280,7 +324,7 @@ export class DrawScreen implements OnDestroy {
   private destroyed = false;
   /** Icons shown here, the latest last: where to go back to when undo removes the one on screen. */
   private visited: string[] = [];
-  private snap: { id: string; recognised: string; freehand: SceneNodeV1 } | null = null;
+  private snap: { ids: string[]; recognised: string; freehand: SceneNodeV1[] } | null = null;
 
   private readonly onKeydown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
@@ -290,9 +334,15 @@ export class DrawScreen implements OnDestroy {
     if (event.code === 'KeyB') this.setTool('pen');
     else if (event.code === 'KeyE') this.setTool('eraser');
     else if (event.code === 'KeyG') this.toggleGuides();
+    else if (event.code === 'KeyC') this.setTool('curve');
+    else if (event.code === 'KeyS') this.setTool('smooth');
+    else if (event.code === 'KeyV') this.setTool('select');
+    else if (event.code === 'KeyM') this.setTool('builder');
+    else if (event.code === 'KeyY') this.cycleSymmetry();
     else if (event.code === 'BracketLeft') this.step(-1);
     else if (event.code === 'BracketRight') this.step(1);
     else if (event.key === 'Escape' && this.input.drawing) this.abort();
+    else if (this.smooth?.instance.key(event)) { /* the current tool used the key */ }
     else if (event.key === 'Escape' && this.confirmingClear()) this.keep();
     else if (event.key === 'Escape' && this.sheetOpen()) this.toggleSheet();
     else return;
@@ -335,8 +385,7 @@ export class DrawScreen implements OnDestroy {
     this.setCap.set(style.stroke.cap);
     this.setJoin.set(style.stroke.join);
     this.differences.set(styleDifferences(designSystem, this.pen()));
-    const snapped = this.snap && icon.nodes.find(node => node.id === this.snap!.id);
-    this.canUndoSnap.set(!!snapped && canonicalJson(snapped) === this.snap!.recognised);
+    this.canUndoSnap.set(!!this.snap && canonicalJson(this.snap.ids.map(id => icon.nodes.find(node => node.id === id) ?? null)) === this.snap.recognised);
     if (this.content) {
       const drawing = renderIconSvg(document, project, icon);
       const [x, y, width, height] = icon.viewBox;
@@ -344,6 +393,7 @@ export class DrawScreen implements OnDestroy {
       drawing.setAttribute('aria-hidden', 'true');
       this.content.nativeElement.replaceChildren(drawing);
     }
+    this.smooth?.instance.refresh();
     const key = pictureKey(project.id, icon.id);
     if (key !== this.key) this.loadPicture(key);
   }
@@ -450,18 +500,30 @@ export class DrawScreen implements OnDestroy {
     try { surface.setPointerCapture(event.pointerId); } catch { /* no active pointer with this id */ }
     this.confirmingClear.set(false);
     const start = this.input.samples[0]!;
-    if (this.tool() === 'eraser') { this.eraseFrom = start; this.erase(); }
+    if (this.tool() === 'pen') this.schedulePreview();
+    else if (this.tool() === 'eraser') { this.eraseFrom = start; this.erase(); }
     else if (this.tool() === 'move') {
       const picture = this.picture();
       if (picture) this.moveFrom = { x: start.x, y: start.y, settings: picture.settings };
-    } else this.schedulePreview();
+    } else {
+      // So Enter, Escape and Delete reach the tool, not the button that chose it.
+      surface.focus({ preventScroll: true });
+      this.smooth?.instance.down(start, event);
+    }
   }
 
   onPointerMove(event: PointerEvent): void {
-    if (!this.input.move(event)) return;
-    if (this.tool() === 'eraser') this.erase();
+    if (!this.input.move(event)) {
+      const surface = this.surface?.nativeElement;
+      if (surface && this.smooth && this.tool() === 'curve' && event.pointerType === 'mouse' && !this.input.drawing) {
+        this.smooth.instance.hover(clientToGrid(surface.getBoundingClientRect(), this.viewBox())(event.clientX, event.clientY));
+      }
+      return;
+    }
+    if (this.tool() === 'pen') this.schedulePreview();
+    else if (this.tool() === 'eraser') this.erase();
     else if (this.tool() === 'move') this.drag();
-    else this.schedulePreview();
+    else this.smooth?.instance.drag(this.input.samples);
   }
 
   onPointerUp(event: PointerEvent): void {
@@ -469,9 +531,10 @@ export class DrawScreen implements OnDestroy {
     const surface = this.surface?.nativeElement;
     if (surface?.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId);
     if (!samples) return;
-    if (this.tool() === 'eraser') { this.erase(samples.at(-1)); this.commitErase(); }
+    if (this.tool() === 'pen') this.commitStroke(samples);
+    else if (this.tool() === 'eraser') { this.erase(samples.at(-1)); this.commitErase(); }
     else if (this.tool() === 'move') { this.drag(samples.at(-1)); this.moveFrom = null; }
-    else this.commitStroke(samples);
+    else this.smooth?.instance.up(samples, event);
     this.clearLive();
   }
 
@@ -484,6 +547,7 @@ export class DrawScreen implements OnDestroy {
 
   private clearGesture(): void {
     this.clearLive();
+    this.smooth?.instance.cancel();
     this.eraseFrom = null;
     this.moveFrom = null;
     this.erasing.clear();
@@ -493,21 +557,25 @@ export class DrawScreen implements OnDestroy {
   private schedulePreview(): void {
     this.frame ??= requestAnimationFrame(() => {
       this.frame = null;
-      this.live?.nativeElement.setAttribute('d', previewPath(this.input.samples));
+      const d = previewPath(this.input.samples);
+      this.liveStrokes().forEach(path => path.setAttribute('d', d));
     });
   }
 
   private clearLive(): void {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
-    this.live?.nativeElement.removeAttribute('d');
+    this.liveStrokes().forEach(path => path.removeAttribute('d'));
   }
+
+  private liveStrokes(): NodeListOf<Element> { return this.element.querySelectorAll('.draw-live-stroke'); }
 
   /** One finished stroke: fitted against the icon as it is when its turn comes, then inserted with one `node.add`. */
   private commitStroke(samples: SketchSample[]): void {
     const iconId = this.iconId();
     if (!iconId) return;
     const pen = this.pen();
+    const symmetry = this.symmetry();
     const id = ++this.sequence;
     let ran = false;
     // The raw stroke stays on screen until its node is there.
@@ -521,11 +589,14 @@ export class DrawScreen implements OnDestroy {
       const fitted = fitIconStroke(project, icon, samples, pen);
       performance.measure('iconforge.sketch-fit', { start: started, end: performance.now() });
       if (!fitted) return;
-      const node = { id: uuidV7(), ...fitted.node } as SceneNodeV1;
-      await this.host.workspace.applyDrawEdits([addEdit(iconId, icon.nodes.length, node)]);
-      this.snap = fitted.result.recognized
-        ? { id: node.id, recognised: canonicalJson(node), freehand: { id: node.id, ...fitted.freehand } as SceneNodeV1 } : null;
-      this.announce(describeStroke(fitted.result));
+      const [x, y, width, height] = icon.viewBox;
+      const centre = { x: x + width / 2, y: y + height / 2 };
+      // With symmetry on, the stroke and its mirror images are added together: one transaction, one undo step.
+      const nodes = symmetryNodes(fitted.node, symmetry, centre).map(node => ({ id: uuidV7(), ...node }) as SceneNodeV1);
+      await this.host.workspace.applyDrawEdits(nodes.map((node, i) => addEdit(iconId, icon.nodes.length + i, node)));
+      this.snap = fitted.result.recognized ? { ids: nodes.map(node => node.id), recognised: canonicalJson(nodes),
+        freehand: symmetryNodes(fitted.freehand, symmetry, centre).map((node, i) => ({ id: nodes[i]?.id ?? uuidV7(), ...node }) as SceneNodeV1) } : null;
+      this.announce([describeStroke(fitted.result), nodes.length > 1 ? `Mirrored: ${nodes.length} shapes.` : ''].filter(Boolean).join(' '));
     }).finally(() => {
       this.pending.update(list => list.filter(item => item.id !== id));
       if (!ran) this.announce('The stroke was not added: the editor was busy.');
@@ -570,7 +641,39 @@ export class DrawScreen implements OnDestroy {
     if (tool === this.tool()) return;
     this.abort();
     this.tool.set(tool);
+    this.activateSmooth();
   }
+
+  /** Tells the D4 tools which of them is current, loading their chunk the first time one is chosen. */
+  private activateSmooth(): void {
+    const tool = this.tool();
+    const chosen = SMOOTH.includes(tool) ? tool as SmoothTool : null;
+    if (this.smooth) { this.smooth.instance.activate(chosen); return; }
+    if (!chosen || this.smoothLoading) return;
+    this.smoothLoading = true;
+    void import('./draw-smooth-tools.js').then(({ DrawSmoothTools }) => {
+      if (this.destroyed || !this.smoothHost || !this.overlay || !this.content) return;
+      this.smooth = this.smoothHost.createComponent(DrawSmoothTools);
+      this.smooth.instance.open({ host: this.host, overlay: this.overlay.nativeElement, content: this.content.nativeElement,
+        iconId: () => this.iconId(), pen: () => this.pen(), symmetry: () => this.symmetry(), announce: text => this.announce(text) });
+      this.activateSmooth();
+    }).catch(() => this.announce('This tool could not be loaded. Check your connection and try again.'))
+      .finally(() => { this.smoothLoading = false; });
+  }
+
+  setSymmetry(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as Symmetry;
+    if (SYMMETRIES.includes(value)) this.useSymmetry(value);
+  }
+  cycleSymmetry(): void {
+    this.useSymmetry(SYMMETRIES[(SYMMETRIES.indexOf(this.symmetry()) + 1) % SYMMETRIES.length]!);
+    this.announce(`Symmetry: ${this.symmetryNames[this.symmetry()]}.`);
+  }
+  private useSymmetry(value: Symmetry): void { sessionSymmetry = value; this.symmetry.set(value); }
+
+  /** A curve still being clicked out is added before the screen closes or the set is exported. */
+  done(): void { this.smooth?.instance.finishDraft(); this.host.close(); }
+  export(origin: Event): void { this.smooth?.instance.finishDraft(); this.host.export(origin); }
 
   /** The editor's own undo and redo, announced once they have happened. */
   history(direction: 'undo' | 'redo'): void {
@@ -607,9 +710,9 @@ export class DrawScreen implements OnDestroy {
     this.focusAfterRender('.draw-tools button');
     void this.host.run(async () => {
       const icon = this.host.workspace.project?.icons.find(item => item.id === iconId);
-      const index = icon?.nodes.findIndex(node => node.id === snap.id) ?? -1;
+      const index = icon?.nodes.findIndex(node => node.id === snap.ids[0]) ?? -1;
       if (!icon || index < 0) return;
-      await this.host.workspace.applyDrawEdits(undoSnapEdits(iconId, index, snap.freehand));
+      await this.host.workspace.applyDrawEdits(undoSnapEdits(iconId, index, snap.ids, snap.freehand));
       this.snap = null;
       this.announce('Snap undone: your freehand stroke is back.');
     });

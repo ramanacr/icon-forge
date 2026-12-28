@@ -1,7 +1,8 @@
 // The Draw screen's logic without Angular or the DOM (ADR-037, D2): pointer collection with palm rejection, the sketch engine call for
 // one finished stroke, the editing commands it turns into, eraser hit testing and the words that announce what happened.
 import { instantiateComponentNodes, type DesignSystemV1, type MatrixV1, type ProjectV1, type SceneNodeV1, type SubpathV1, type LineCap,
-  type LineJoin, type IconV1 } from '@iconforge/project-model';
+  type LineJoin, type IconV1,
+  type PathDataV1, type StrokeV1 } from '@iconforge/project-model';
 import { defaultSafeArea, fitStroke, sketchStyleFromDesignSystem, strokeEndpoints, SHAPE_KINDS, type KeylineGuides, type ShapeKind,
   type SketchNode, type SketchOptions, type SketchResult, type SketchSample, type SketchStyle } from '@iconforge/sketch';
 
@@ -157,7 +158,7 @@ export function sketchOptions(designSystem: DesignSystemV1, viewBox: ViewBox, no
 }
 
 /** A node moved by (dx, dy) through its transform; the engine works from the viewBox origin, which is not always (0, 0). */
-function shift<T extends { transform?: MatrixV1 }>(node: T, dx: number, dy: number): T {
+export function shift<T extends { transform?: MatrixV1 }>(node: T, dx: number, dy: number): T {
   if (dx === 0 && dy === 0) return node;
   const [a, b, c, d, e, f] = node.transform ?? [1, 0, 0, 1, 0, 0];
   const matrix: MatrixV1 = [a, b, c, d, e + dx, f + dy];
@@ -185,14 +186,17 @@ export function fitIconStroke(project: ProjectV1, icon: IconV1, samples: readonl
 export type DrawEdit =
   | { type: 'node.add'; payload: { iconId: string; index: number; node: SceneNodeV1 } }
   | { type: 'node.remove'; payload: { iconId: string; nodeIds: string[] } }
+  | { type: 'node.update'; payload: { iconId: string; nodeId: string; ops: { op: 'setStroke'; stroke: StrokeV1 }[] } }
+  | { type: 'node.outlineStroke'; payload: { iconId: string; nodeIds: string[]; resultIds: string[]; results: PathDataV1[] } }
   | { type: 'icon.add'; payload: { icon: IconV1 } }
   | { type: 'icon.remove'; payload: { iconId: string } }
   | { type: 'icon.updateMetadata'; payload: { iconId: string; patch: { done: true | null } } };
 
 export const addEdit = (iconId: string, index: number, node: SceneNodeV1): DrawEdit => ({ type: 'node.add', payload: { iconId, index, node } });
 export const removeEdit = (iconId: string, nodeIds: string[]): DrawEdit => ({ type: 'node.remove', payload: { iconId, nodeIds } });
-/** "Undo snap": swap the recognised node for the freehand fit at the same place, as one transaction (one undo step). */
-export const undoSnapEdits = (iconId: string, index: number, node: SceneNodeV1): DrawEdit[] => [removeEdit(iconId, [node.id]), addEdit(iconId, index, node)];
+/** "Undo snap": swap the recognised nodes (one, or its mirror images) for the freehand fit at the same place, as one undo step. */
+export const undoSnapEdits = (iconId: string, index: number, removeIds: string[], nodes: readonly SceneNodeV1[]): DrawEdit[] =>
+  [removeEdit(iconId, removeIds), ...nodes.map((node, i) => addEdit(iconId, index + i, node))];
 
 /** "Mark done" and its opposite (D3): one command, one undo step. */
 export const doneEdit = (iconId: string, done: boolean): DrawEdit => ({ type: 'icon.updateMetadata', payload: { iconId, patch: { done: done ? true : null } } });

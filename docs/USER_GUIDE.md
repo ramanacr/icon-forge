@@ -47,6 +47,8 @@ On a phone, the Draw screen is the one place you can edit: the same buttons and 
 | Control | What it does |
 | --- | --- |
 | Pen (B), Eraser (E) | The eraser removes whole shapes that you tap or drag across, in one undo step. Locked layers stay |
+| Curvature pen (C), Smooth brush (S), Select (V), Shape builder (M) | See [Smooth drawing tools](#smooth-drawing-tools) |
+| **Symmetry** (Y) | Off, left and right, top and bottom, or both: see below |
 | Undo, Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) | One stroke at a time |
 | **Undo snap** | After a recognised shape: replaces it with your freehand stroke. One undo brings the shape back |
 | **Clear all** | Removes every unlocked shape of the icon, after asking. Undo restores them |
@@ -55,7 +57,17 @@ On a phone, the Draw screen is the one place you can edit: the same buttons and 
 
 Pen pressure is ignored. While a pen is in use, touches are ignored, so you can rest your hand on the screen.
 
-Drawing needs a pointing device. With a keyboard only, use the **Add shape** buttons in the editor, or **Add path** in Expert mode.
+Freehand drawing needs a pointing device. With a keyboard only, use the **Add shape** buttons in the editor, or **Add path** in Expert mode.
+
+### Smooth drawing tools
+
+Each action is one **Undo** step, with mouse, pen or finger.
+
+- **Curvature pen (C).** Click or tap points and a smooth curve passes through them. **Alt-click** or press and hold for a corner; tap the last point again to switch it between smooth and corner. Tap the first point to close the shape. Double-click, **Enter** or **Finish** keeps the curve; **Backspace** removes the last point; **Esc** cancels. Changing tool or icon keeps an unfinished curve of two or more points.
+- **Smooth brush (S).** Drag over part of a freehand or curved line to even it out; drag again for more. Only the part under the brush changes, and the ends stay put. Choose the **Brush size**. Lines, rectangles and ellipses are already clean and are left alone.
+- **Select (V).** Tap shapes to select them (or use **Next shape**). For strokes, choose **Stroke width** (from half to twice the set's width), **Stroke ends** and **Stroke corners**; **Match set style** puts the set's values back. **Outline stroke** turns the stroke into a filled shape, which **Undo** reverses. **Delete shapes** removes the selection.
+- **Shape builder (M).** Works on closed shapes: the selected ones, or all of them if none is selected (up to 6). Drag across overlapping regions to merge them; **Alt-drag**, or choose **Remove**, to cut them away. **Merge all** unites every region without dragging.
+- **Symmetry (Y).** While it is on, strokes and curves are mirrored about the centre of the canvas as you draw, and the copies are added as ordinary layers that you can change one by one.
 
 ### Draw a whole set
 
@@ -273,6 +285,8 @@ Open the **command palette** with **Ctrl/Cmd+K** or the **Commands** button. Typ
 | Delete / Backspace on a focused layer | Remove layer |
 | Shift-click | Add to selection |
 | B / E / G on the Draw screen | Pen, eraser, show or hide guides |
+| C / S / V / M / Y on the Draw screen | Curvature pen, smooth brush, select, shape builder, change symmetry |
+| Enter / Esc / Backspace with the curvature pen | Finish, cancel, remove the last point |
 | [ / ] on the Draw screen | Previous or next icon of the set |
 
 Palette-only commands include adding each shape, Align/Distribute, Flip, Boolean operations, Outline stroke, grid and size preview toggles, Make consistent, Export, and "Go to icon <name>".

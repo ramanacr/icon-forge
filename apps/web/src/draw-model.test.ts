@@ -151,7 +151,7 @@ describe('the command path', () => {
     draw(dispatcher, line(4, 21, 20, 21));
     const { fitted, node } = draw(dispatcher, circle(12, 12, 7));
     expect(fitted.result.recognized?.kind).toBe('circle');
-    send(dispatcher, undoSnapEdits(iconId, 1, { id: node.id, ...fitted.freehand } as SceneNodeV1));
+    send(dispatcher, undoSnapEdits(iconId, 1, [node.id], [{ id: node.id, ...fitted.freehand } as SceneNodeV1]));
     expect(nodes(dispatcher).map(item => item.type)).toEqual(['line', 'path']);
     expect(nodes(dispatcher)[1]!.id).toBe(node.id);
     dispatcher.dispatch({ ...base(dispatcher, ++sequence), type: 'history.undo', payload: {} });

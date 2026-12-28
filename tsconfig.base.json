@@ -32,7 +32,8 @@
       "@iconforge/export-font": ["./packages/export-font/src/index.ts"],
       "@iconforge/trusted-worker": ["./packages/trusted-worker/src/index.ts"],
       "@iconforge/trace": ["./packages/trace/src/index.ts"],
-      "@iconforge/sketch": ["./packages/sketch/src/index.ts"]
+      "@iconforge/sketch": ["./packages/sketch/src/index.ts"],
+      "@iconforge/sketch/tools": ["./packages/sketch/src/tools.ts"]
     }
   }
 }

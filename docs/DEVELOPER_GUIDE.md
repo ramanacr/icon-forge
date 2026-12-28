@@ -187,6 +187,14 @@ The whole app uses StarNG (top bar, left rail, home screen, inspector, Set overv
 - **Done mark.** `IconV1.done?: true` (schema 1.1), set and cleared with `icon.updateMetadata` (`patch.done: true | null`). `icon.duplicate` drops it. No compiler reads it.
 - **Undo across icons.** `App.refresh` calls `DrawScreen.keepIcon()` first, so undoing a kit goes back to the last icon shown instead of leaving the screen. `draw-tiles-model.test.ts` covers kits, done marks (with the archive round trip) and the strip.
 
+**Smooth drawing tools (D4)** are a second lazy chunk (`draw-smooth-tools.ts`, loaded on first use); decisions are in ADR-037 (D4).
+
+- Engine: `packages/sketch/src/mirror.ts` is exported from `@iconforge/sketch`; `curvature.ts` and `relax.ts` only from `@iconforge/sketch/tools`, which keeps them out of the Draw chunk. Do not re-export them from the index.
+- `draw-smooth-model.ts` (no Angular) turns gestures into edits: curve draft taps, brush edits, width choices and stroke edits, shape builder edits. `draw-regions.ts` finds and merges regions with a `PaperGeometryEngine`; it runs in `boolean.worker.ts` through `runRegions` in `expert-geometry.ts`. Keep the single `new Worker(...)` expression there, so Paper.js is not bundled twice.
+- A new tool: add it to `SmoothTool`, give it a toolbar button and key in `draw-screen.ts`, handle it in `down`, `drag`, `up`, `cancel` and `key`, and draw its overlay with `createElementNS` (no `innerHTML`).
+- Budget: "Smooth drawing tools" (marker `data-draw-smooth`, 16 KiB gzip), with a check that it is in neither the shell nor the Draw screen chunk.
+- Tests: `packages/sketch/src/d4.test.ts`, `draw-smooth-model.test.ts` and the D4 cases in `tests/web/draw.pw.ts`.
+
 ## Licence policy
 
 `scripts/license-policy.json` is the single source. Allowed: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0. `pnpm licenses:prod` checks shipped dependencies (the only exception is the unmodified resvg WASM, MPL-2.0). `pnpm licenses:all` checks the full tree against a reasoned dev-tool exception list (see [adr/WU-38-dev-tree-licences.md](adr/WU-38-dev-tree-licences.md)); a new package under another licence fails CI until listed with a reason. Bundled starter icons are first-party MIT (`apps/web/src/STARTER_ASSETS.md`; regenerate with `node scripts/generate-starter-library.mjs`).

@@ -36,12 +36,40 @@ describe('pointer sample collection', () => {
     const input = new StrokeInput();
     expect(input.down(event('mouse', 0, 1, 1, { button: 2 }), identity)).toBe('ignored');
     expect(input.down(event('touch', 10, 1, 1), identity)).toBe('start');
-    expect(input.down(event('touch', 11, 9, 9, { pointerId: 4 }), identity)).toBe('ignored');
+    expect(input.down(event('mouse', 11, 9, 9, { pointerId: 4 }), identity)).toBe('ignored');
     expect(input.move(event('touch', 12, 9, 9, { pointerId: 4 }))).toBe(false);
     expect(input.up(event('touch', 13, 9, 9, { pointerId: 4 }))).toBeNull();
     expect(input.cancel(4)).toBe(false);
     expect(input.cancel(3)).toBe(true);
     expect(input.up(event('touch', 14, 2, 2))).toBeNull();
+  });
+
+  it('drops the stroke when a second finger lands, and draws again only after every finger lifted', () => {
+    const input = new StrokeInput();
+    const finger = (id: number, t: number, x: number) => event('touch', t, x, x, { pointerId: id, isPrimary: id === 10 });
+    expect(input.down(finger(10, 0, 1), identity)).toBe('start');
+    input.move(finger(10, 1, 2));
+    expect(input.down(finger(11, 2, 9), identity)).toBe('cancel');
+    expect(input.drawing).toBe(false);
+    expect(input.up(finger(10, 3, 3))).toBeNull();
+    // One finger is still down: a third does not draw.
+    expect(input.down(finger(12, 4, 5), identity)).toBe('ignored');
+    expect(input.up(finger(11, 5, 9))).toBeNull();
+    input.cancel(12);
+    expect(input.down(finger(13, 6, 4), identity)).toBe('start');
+    expect(input.up(finger(13, 7, 5))).toHaveLength(2);
+    // A lost `pointerup` does not block drawing for good: the next primary touch starts clean.
+    input.down(finger(14, 8, 1), identity);
+    input.cancel();
+    expect(input.down(finger(10, 9, 1), identity)).toBe('start');
+  });
+
+  it('leaves a pen stroke alone when two fingers touch', () => {
+    const input = new StrokeInput();
+    input.down(event('pen', 0, 1, 1), identity);
+    expect(input.down(event('touch', 1, 5, 5, { pointerId: 10 }), identity)).toBe('ignored');
+    expect(input.down(event('touch', 2, 6, 6, { pointerId: 11 }), identity)).toBe('ignored');
+    expect(input.up(event('pen', 3, 2, 2))).toHaveLength(2);
   });
 
   it('rejects the palm: no touch while the pen is down or was just seen', () => {

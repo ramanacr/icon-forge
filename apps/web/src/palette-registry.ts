@@ -12,7 +12,7 @@ export type DockTabName = 'SVG' | 'Paths' | 'Components' | 'Variants' | 'Font' |
 
 /** The slice of the editor host the registry reads and calls. The App component satisfies it structurally. */
 export interface PaletteHost {
-  readonly hasProject: Flag; readonly hasIcon: Flag; readonly canEdit: Flag; readonly canQueueEdit: Flag; readonly selected: Flag;
+  readonly hasProject: Flag; readonly hasIcon: Flag; readonly canEdit: Flag; readonly canQueueEdit: Flag; readonly drawable: Flag; readonly selected: Flag;
   readonly canGroup: Flag; readonly canUngroup: Flag; readonly expert: Flag;
   readonly showGrid: Flag; readonly showOverview: Flag;
   readonly caps: Value<BeginnerCapabilities>;
@@ -55,6 +55,8 @@ const needProject = (host: PaletteHost): string | null => host.hasProject() ? nu
 const needIcon = (host: PaletteHost): string | null => needProject(host) ?? (host.hasIcon() ? null : 'Add or choose an icon first.');
 const needEdit = (host: PaletteHost): string | null => needIcon(host)
   ?? (host.canQueueEdit() ? null : 'Editing is unavailable (read-only or recovering).'); // a command in flight is no reason: the new one waits its turn
+// Drawing stays available on phones, where other edits are not (ADR-037).
+const needDrawable = (host: PaletteHost): string | null => host.drawable() ? null : 'Editing is unavailable (read-only or recovering).';
 const needSelection = (host: PaletteHost): string | null => needEdit(host) ?? (host.selected() ? null : 'Select a layer first.');
 const needExpert = (host: PaletteHost): string | null => host.expert() ? null : 'Switch on Expert mode first.';
 const needExpertEdit = (host: PaletteHost): string | null => needExpert(host) ?? needEdit(host);
@@ -76,9 +78,9 @@ const ENTRIES: Entry[] = [
   { id: 'project.overview', title: 'Toggle set overview', group: 'Project', keywords: 'grid all icons', check: needProject, run: host => host.toggleOverview() },
   { id: 'project.consistent', title: 'Make consistent…', group: 'Project', keywords: 'batch style normalize stroke radius paint', check: needEdit, run: host => host.runMakeConsistent() },
   { id: 'icon.add', title: 'Add icon', group: 'Project', keywords: 'new blank', check: needEdit, run: host => host.runAddIcon() },
-  { id: 'icon.draw', title: 'Draw icon', group: 'Project', keywords: 'sketch freehand pen pencil', check: needEdit, run: host => host.openDraw() },
+  { id: 'icon.draw', title: 'Draw icon', group: 'Project', keywords: 'sketch freehand pen pencil', check: host => needIcon(host) ?? needDrawable(host), run: host => host.openDraw() },
   { id: 'icon.drawNew', title: 'Draw a new icon', group: 'Project', keywords: 'sketch freehand pen blank',
-    check: host => needProject(host) ?? (host.canQueueEdit() ? null : 'Editing is unavailable (read-only or recovering).'), run: host => host.runDrawNewIcon() },
+    check: host => needProject(host) ?? needDrawable(host), run: host => host.runDrawNewIcon() },
   // The tracer is left out of release builds until its legal review is recorded (types/build-flags.d.ts).
   ...(__ICONFORGE_TRACER__ ? [{ id: 'icon.trace', title: 'Trace image…', group: 'Project', keywords: 'bitmap png jpeg webp import vectorize convert raster logo', check: host => needProject(host) ?? (host.canEdit() ? null : 'Editing is unavailable (read-only, busy or recovering).'), run: host => host.openTraceImage() } satisfies Entry] : []),
   { id: 'history.undo', title: 'Undo', group: 'Edit', keywords: 'revert history', shortcut: key('KeyZ', { mod: true }), check: needEdit, run: host => host.runUndo() },

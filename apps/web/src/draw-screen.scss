@@ -46,11 +46,16 @@ iconforge-draw-screen { display: block; flex: 1; min-height: 0; overflow: auto; 
 .draw-picture-actions { display: grid; gap: var(--space-2); }
 .draw-file { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .draw-error { color: var(--danger-text); font-size: 13px; font-weight: 600; }
+.draw-sheet-toggle, .draw-panel .draw-sheet-close { display: none; }
 .draw-announcement { margin: 0; padding: var(--space-1) var(--space-4); min-height: 1.9em; font-size: 13px; color: var(--text-muted); background: var(--surface); border-top: 1px solid var(--border-subtle); }
 
 @media (max-width: 720px) {
   .draw-screen { height: auto; }
   .draw-body { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
   .draw-stage { margin: var(--space-2); height: min(calc(100vw - 16px), 70dvh); }
-  .draw-panel { overflow: visible; border-left: 0; border-top: 1px solid var(--border-subtle); }
+  .draw-sheet-toggle { display: inline-block; }
+  .draw-panel { display: none; }
+  .draw-panel.open { display: block; position: fixed; inset: auto 0 0; z-index: 10; max-height: 55dvh; overflow-y: auto; overscroll-behavior: contain;
+    border-left: 0; border-top: 1px solid var(--border); box-shadow: var(--elevation-canvas); padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
+  .draw-panel .draw-sheet-close { display: block; margin-bottom: var(--space-3); }
 }

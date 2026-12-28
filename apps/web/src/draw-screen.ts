@@ -67,6 +67,8 @@ const storedGuides = (): boolean => {
           [disabled]="!host.canQueueEdit()" (pressed)="history('undo')"><ng-template starIcon="icon"><if-icon name="arrow-u-up-left" /></ng-template></star-button>
         <star-button variant="secondary" iconOnly ariaLabel="Redo" ifTooltip="Redo" [ifTooltipKeys]="host.mod + '+Shift+Z'" [pt]="redoKeys"
           [disabled]="!host.canQueueEdit()" (pressed)="history('redo')"><ng-template starIcon="icon"><if-icon name="arrow-u-up-right" /></ng-template></star-button>
+        <star-button class="draw-sheet-toggle" variant="secondary" [pt]="{ nativeButton: { attrs: { 'aria-expanded': sheetOpen() ? 'true' : 'false', 'aria-controls': 'draw-panel' } } }"
+          (pressed)="toggleSheet()"><ng-template starIcon="icon"><if-icon name="sliders-horizontal" /></ng-template>Pen settings</star-button>
         <star-checkbox class="draw-guides-toggle" size="sm" [checked]="showGuides()" (change)="toggleGuides()">Show guides</star-checkbox>
         @if (confirmingClear()) {
           <span class="draw-confirm" role="group" aria-labelledby="draw-clear-question">
@@ -121,7 +123,8 @@ const storedGuides = (): boolean => {
             </svg:g>
           </svg>
         </div>
-        <aside class="draw-panel" aria-label="Pen and background picture">
+        <aside id="draw-panel" class="draw-panel" [class.open]="sheetOpen()" aria-label="Pen and background picture">
+          <star-button class="draw-sheet-close" variant="secondary" (pressed)="toggleSheet()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Close settings</star-button>
           <section aria-labelledby="draw-assists-title">
             <h3 id="draw-assists-title">Assists</h3>
             <div class="draw-checks">
@@ -218,6 +221,8 @@ export class DrawScreen implements OnDestroy {
   readonly pen = signal<PenSettings>(sessionPen);
   readonly showGuides = signal(storedGuides());
   readonly confirmingClear = signal(false);
+  /** Narrow screens show the panel as a bottom sheet (draw-screen.scss). */
+  readonly sheetOpen = signal(false);
   readonly canUndoSnap = signal(false);
   readonly announcement = signal('');
   readonly pending = signal<{ id: number; d: string }[]>([]);
@@ -261,6 +266,7 @@ export class DrawScreen implements OnDestroy {
     else if (event.code === 'KeyG') this.toggleGuides();
     else if (event.key === 'Escape' && this.input.drawing) this.abort();
     else if (event.key === 'Escape' && this.confirmingClear()) this.keep();
+    else if (event.key === 'Escape' && this.sheetOpen()) this.toggleSheet();
     else return;
     event.preventDefault();
   };
@@ -320,7 +326,9 @@ export class DrawScreen implements OnDestroy {
     // No text selection, image drag or focus theft while drawing.
     event.preventDefault();
     const viewBox = this.viewBox();
-    if (this.input.down(event, clientToGrid(surface.getBoundingClientRect(), viewBox)) !== 'start') return;
+    const down = this.input.down(event, clientToGrid(surface.getBoundingClientRect(), viewBox));
+    if (down === 'cancel') this.clearGesture();
+    if (down !== 'start') return;
     // A pen that takes over from a resting palm also drops what the palm was doing.
     this.clearGesture();
     // Capture can fail for a synthetic pointer; the stroke still works while it stays on the canvas.
@@ -460,6 +468,11 @@ export class DrawScreen implements OnDestroy {
   /** A control that replaces or removes itself hands the focus on, instead of dropping it to the page. */
   private focusAfterRender(selector: string): void {
     afterNextRender(() => this.element.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  }
+
+  toggleSheet(): void {
+    this.sheetOpen.update(open => !open);
+    this.focusAfterRender(this.sheetOpen() ? '.draw-sheet-close button' : '.draw-sheet-toggle button');
   }
 
   askClear(): void { this.confirmingClear.set(true); this.focusAfterRender('.draw-keep button'); }

@@ -15,7 +15,7 @@ export const PEN_IDLE_MS = 700;
 
 /** The part of a PointerEvent the collector reads, so tests can pass plain objects. */
 export interface PointerInput {
-  pointerId: number; pointerType: string; button: number; timeStamp: number; clientX: number; clientY: number;
+  pointerId: number; pointerType: string; isPrimary?: boolean; button: number; timeStamp: number; clientX: number; clientY: number;
   getCoalescedEvents?: () => PointerInput[];
 }
 
@@ -33,20 +33,32 @@ type Mapping = (x: number, y: number) => Point;
 /**
  * Turns pointer events into one stroke at a time. Only one pointer draws; while a pen is down, or was seen within `PEN_IDLE_MS`,
  * touches are ignored (palm rejection), and a pen that lands while a touch is drawing takes over (the touch was the palm).
+ * A second finger (pinch, two-finger pan) drops the stroke the first one was drawing, and no touch draws until the fingers lift.
  * Coalesced events are used where the browser has them. Pressure is not read: the set style fixes the width (ADR-037).
  */
 export class StrokeInput {
   private active: { id: number; type: string; map: Mapping; samples: SketchSample[] } | null = null;
   private penAt = Number.NEGATIVE_INFINITY;
+  private readonly touches = new Set<number>();
 
   get drawing(): boolean { return this.active !== null; }
   get samples(): readonly SketchSample[] { return this.active?.samples ?? []; }
 
-  down(event: PointerInput, map: Mapping): 'start' | 'ignored' {
+  down(event: PointerInput, map: Mapping): 'start' | 'cancel' | 'ignored' {
     const pen = event.pointerType === 'pen';
     if (pen) this.penAt = event.timeStamp;
     if (event.button !== 0) return 'ignored';
     if (event.pointerType === 'touch' && event.timeStamp - this.penAt < PEN_IDLE_MS) return 'ignored';
+    if (event.pointerType === 'touch') {
+      // A primary touch means no other finger is down, whatever an unseen `pointerup` left behind.
+      if (event.isPrimary) this.touches.clear();
+      this.touches.add(event.pointerId);
+      if (this.touches.size > 1) {
+        if (this.active?.type !== 'touch') return 'ignored';
+        this.active = null;
+        return 'cancel';
+      }
+    }
     if (this.active && !(pen && this.active.type === 'touch')) return 'ignored';
     this.active = { id: event.pointerId, type: event.pointerType, map, samples: [] };
     this.add(event);
@@ -65,6 +77,7 @@ export class StrokeInput {
 
   /** The finished stroke, or null when this pointer was not drawing. */
   up(event: PointerInput): SketchSample[] | null {
+    this.touches.delete(event.pointerId);
     if (event.pointerType === 'pen') this.penAt = event.timeStamp;
     if (this.active?.id !== event.pointerId) return null;
     this.add(event);
@@ -75,6 +88,7 @@ export class StrokeInput {
 
   /** Drop the current stroke (pointercancel, Escape, a tool change). Returns whether there was one for this pointer. */
   cancel(pointerId?: number): boolean {
+    if (pointerId !== undefined) this.touches.delete(pointerId);
     if (!this.active || (pointerId !== undefined && this.active.id !== pointerId)) return false;
     this.active = null;
     return true;

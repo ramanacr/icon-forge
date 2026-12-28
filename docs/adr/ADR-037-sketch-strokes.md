@@ -94,7 +94,7 @@ Results on 2026-12-27: 15 of 15 strokes recognised as expected; a 2000-sample st
 - **Input**: pointer events with capture and coalesced events; pressure ignored. Palm rejection ignores touch while a pen is down and for 700 ms after it was last seen, and a pen takes over a stroke a resting palm began.
 - **Engine on the main thread.** Over 95 strokes in Chromium, `fitStroke` took 1.4 ms (median), 4.9 ms (95th percentile) and 11 ms (maximum), so a worker is not worth its round trip.
 - **Background picture** (a drawing aid): persisted per icon in IndexedDB, outside the project, so it survives a reload and can never be exported or shared with a project file. The cost is that removing an icon leaves its picture behind; the user guide says so.
-- **Phones** stay preview only, following the existing product rule; the layout works down to 390 px in a window with a fine pointer.
+- **Phones can draw** (decided by the product owner on 2026-12-28, reversing for Draw only the preview-only rule D2 first shipped with). The Draw screen and its entry points and palette commands work on narrow touch screens; every other edit stays unavailable there. Below 720 px the pen, assist and picture panel is a bottom sheet. A second finger cancels the stroke in progress and no touch draws until the fingers lift. **Take over editing** also works on a phone, since a second tab would otherwise block drawing. **Trace it automatically instead** is not offered on a phone.
 
 ### Thresholds with pointer input
 Strokes driven through the browser along jittered paths, three trials each, at three noise levels (wobble and jitter in icon units: mouse 0.1 and 0.05, trackpad 0.25 and 0.1, rough 0.4 and 0.18):

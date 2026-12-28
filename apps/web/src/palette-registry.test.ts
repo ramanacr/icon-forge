@@ -3,11 +3,11 @@ import { beginnerCapabilities } from './capabilities.js';
 import { matchShortcut, paletteCommands, runPaletteCommand, searchCommands, SHORTCUTS, type PaletteHost } from './palette-registry.js';
 
 /** `edit` is editing permitted; `busy` is a command in flight (controls disabled, but a new command may still wait its turn). */
-function host(state: Partial<{ project: boolean; icon: boolean; edit: boolean; busy: boolean; selected: boolean; expert: boolean }> = {}): PaletteHost {
+function host(state: Partial<{ project: boolean; icon: boolean; edit: boolean; busy: boolean; selected: boolean; expert: boolean; draw: boolean }> = {}): PaletteHost {
   const on = { project: true, icon: true, edit: true, busy: false, selected: true, expert: false, ...state };
   const calls = vi.fn();
   return new Proxy({
-    hasProject: () => on.project, hasIcon: () => on.icon, canEdit: () => on.edit && !on.busy, canQueueEdit: () => on.edit, selected: () => on.selected,
+    hasProject: () => on.project, hasIcon: () => on.icon, canEdit: () => on.edit && !on.busy, canQueueEdit: () => on.edit, drawable: () => state.draw ?? on.edit, selected: () => on.selected,
     canGroup: () => false, canUngroup: () => false, expert: () => on.expert, showGrid: () => true, showOverview: () => false,
     caps: () => beginnerCapabilities(null, 0, false), booleanReason: () => 'Select two shapes.', outlineReason: () => null,
     icons: () => [{ id: 'a', name: 'arrow' }, { id: 'b', name: 'home' }], activeIconId: () => 'a',
@@ -35,6 +35,15 @@ describe('command palette registry', () => {
     expect(find(host({ expert: true }), 'boolean.union').unavailable).toBe('Select two shapes.');
     expect(find(host(), 'icon.go.a').unavailable).toMatch(/already open/);
     expect(find(host(), 'icon.go.b').unavailable).toBeNull();
+  });
+
+  it('keeps the Draw commands on a phone, where every other edit is unavailable', () => {
+    const commands = paletteCommands(host({ edit: false, draw: true }));
+    const reason = (id: string) => commands.find(command => command.id === id)!.unavailable;
+    expect(reason('icon.draw')).toBeNull();
+    expect(reason('icon.drawNew')).toBeNull();
+    expect(reason('icon.add')).not.toBeNull();
+    expect(reason('history.undo')).not.toBeNull();
   });
 
   it('runs an available command through the host and refuses an unavailable one', () => {

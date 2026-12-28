@@ -64,7 +64,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
         }
         @if (fileReminder()) { <span class="file-reminder" role="status">Save a project file to back up recent changes</span> }
         @if (readOnly()) {
-          <star-button variant="secondary" (pressed)="runTakeOver()" [disabled]="busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Take over editing</star-button>
+          <star-button variant="secondary" (pressed)="runTakeOver()" [disabled]="busy()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Take over editing</star-button>
         }
         @if (needsRecovery()) {
           <star-button variant="secondary" (pressed)="runRecover()" [disabled]="busy() || readOnly() || previewOnly()"><ng-template starIcon="icon"><if-icon name="arrow-counter-clockwise" /></ng-template>{{ checkpointRecovery() ? 'Recover as copy' : 'Recover valid edits' }}</star-button>
@@ -93,7 +93,11 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           }
         </div>
       </header>
-      @if (previewOnly()) { <p class="mobile-preview" role="status">Mobile preview only</p> }
+      @if (previewOnly() && !drawing()) {
+        <div class="mobile-preview"><p role="status">Mobile preview only. You can draw icons here.</p>
+          @if (showHomeScreen()) { <star-button variant="primary" (pressed)="runDrawNewIcon($event)" [disabled]="busy() || (hasProject() && !canDraw())"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Draw new icon</star-button> }
+        </div>
+      }
       @defer (when updateReady() || !!recovered() || !!notice() || !!error()) {
         <iconforge-notices [updateReady]="updateReady()" [confirmUpdate]="confirmUpdateReload()" [canEdit]="canEdit()" [recovered]="recovered()"
           [showRecovered]="showRecovered()" [notice]="notice()" [error]="error()"
@@ -111,7 +115,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
         <aside class="sidebar" aria-label="Project assets">
           <h2>Icons</h2>
           <star-button class="rail-action" variant="secondary" fullWidth (pressed)="runAddIcon()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Add icon</star-button>
-          <star-button class="rail-action" variant="secondary" fullWidth (pressed)="runDrawNewIcon($event)" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Draw new icon</star-button>
+          <star-button class="rail-action" variant="secondary" fullWidth (pressed)="runDrawNewIcon($event)" [disabled]="!canDraw()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Draw new icon</star-button>
           <star-button class="rail-action" variant="secondary" fullWidth (pressed)="toggleStarters()" [disabled]="!hasProject()"><ng-template starIcon="icon">@if (showStarters()) { <if-icon name="caret-up" /> } @else { <if-icon name="books" /> }</ng-template>{{ showStarters() ? 'Hide starters' : 'Pick starter' }}</star-button>
           @if (showStarters()) {
             @defer (on immediate) {
@@ -159,7 +163,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           <div class="toolbar">
             <star-button variant="secondary" (pressed)="toggleOverview()" [disabled]="!hasProject()"><ng-template starIcon="icon">@if (showOverview()) { <if-icon name="pencil-simple" /> } @else { <if-icon name="stack" /> }</ng-template>{{ showOverview() ? 'Return to editor' : 'Set overview' }}</star-button>
             @if (!showOverview()) {
-              <star-button variant="secondary" (pressed)="openDraw($event)" [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Draw</star-button>
+              <star-button variant="secondary" (pressed)="openDraw($event)" [disabled]="!canDraw() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Draw</star-button>
               @for (group of toolGroups(); track group.label) {
                 <div class="tool-group" role="group" [attr.aria-label]="group.label">
                   @for (tool of group.tools; track tool.label) {
@@ -530,7 +534,6 @@ export class App implements OnInit, OnDestroy {
   protected num(value: number | null): string { return value === null ? '' : String(value); }
   private readonly onPhoneMediaChange = (): void => {
     this.previewOnly.set(this.phoneMedia.matches);
-    if (this.phoneMedia.matches) this.closeDraw();
     if (this.workspace) this.refresh();
   };
   private dragFrame: { pointerId: number; startX: number; startY: number; scaleX: number; scaleY: number;
@@ -566,6 +569,9 @@ export class App implements OnInit, OnDestroy {
   readonly canEdit = signal(false);
   /** Editing is allowed ignoring a command in flight: keyboard shortcuts and the palette may queue behind it, controls stay disabled meanwhile. */
   readonly canQueueEdit = signal(false);
+  /** Drawing is allowed on phones too (ADR-037), where the rest of the editor is preview only. */
+  readonly drawable = signal(false);
+  readonly canDraw = computed(() => this.drawable() && !this.busy());
   /** The editing toolbar (ADR-029 R3): data, so one template renders every icon-only button. `label` is a function because the grid toggle's text follows its state. */
   private tool(label: string | (() => string), icon: IconName, run: () => void, off: () => boolean,
     options: { keys?: string; attrs?: Record<string, string> } = {}): ToolButton {
@@ -845,10 +851,8 @@ export class App implements OnInit, OnDestroy {
     this.needsRecovery.set(this.workspace.needsRecovery);
     this.checkpointRecovery.set(this.workspace.checkpointRecovery);
     this.variantName.set(this.workspace.activeVariant?.name ?? '');
-    const queueable = Boolean(project) && this.workspace.writable && !this.workspace.needsRecovery
-      && !this.previewOnly() && !this.variantName();
-    this.canQueueEdit.set(queueable);
-    this.canEdit.set(queueable && !this.busy());
+    this.drawable.set(Boolean(project) && this.workspace.writable && !this.workspace.needsRecovery && !this.variantName());
+    this.syncEditable();
     // While an action is in flight the chip keeps saying so: a refresh triggered by something else (storage durability, lock events)
     // must not show the previous "Saved ..." text next to an edit whose write has not completed.
     this.status.set(this.activity || this.workspace.saveStatus);
@@ -864,6 +868,13 @@ export class App implements OnInit, OnDestroy {
     // Undo can remove the icon being drawn (a new icon's own add): leave the Draw screen then.
     if (this.drawScreen && !icon) this.closeDraw();
     else this.drawScreen?.instance.refresh();
+  }
+
+  /** On a phone the editor takes edits only from the Draw screen. */
+  private syncEditable(): void {
+    const queueable = this.drawable() && (!this.previewOnly() || this.drawing());
+    this.canQueueEdit.set(queueable);
+    this.canEdit.set(queueable && !this.busy());
   }
 
   private renderCanvas(): void {
@@ -1022,21 +1033,21 @@ export class App implements OnInit, OnDestroy {
    * instead of being dropped. The editor stays busy until the queue is empty, so controls stay disabled and the status chip says
    * "Saving…" for the whole run. Every entry runs exactly once.
    */
-  private readonly commandQueue: { action: () => Promise<void>; failureStatus: string; activity: string; done: () => void }[] = [];
+  private readonly commandQueue: { action: () => Promise<void>; failureStatus: string; activity: string; phone: boolean; done: () => void }[] = [];
   private draining = false;
   /** Pending commands beyond this are refused with a message: a held-down shortcut must not build an unbounded backlog. */
   private static readonly MAX_PENDING_COMMANDS = 64;
 
   /** Resolves when `action` has finished (or was refused). Callers that do not need the result use `void this.run(...)`. */
-  private run(action: () => Promise<void>, failureStatus = 'Save failed', activity = 'Saving…'): Promise<void> {
+  private run(action: () => Promise<void>, failureStatus = 'Save failed', activity = 'Saving…', phone = this.drawing()): Promise<void> {
     // Something else that is not a queued command (starting up, an export download) holds the editor: not a state to queue behind.
-    if (this.previewOnly() || (this.busy() && !this.draining)) return Promise.resolve();
+    if ((this.previewOnly() && !phone) || (this.busy() && !this.draining)) return Promise.resolve();
     if (this.commandQueue.length >= App.MAX_PENDING_COMMANDS) {
       this.error.set('Too many actions are waiting. Try again in a moment.');
       return Promise.resolve();
     }
     return new Promise<void>(done => {
-      this.commandQueue.push({ action, failureStatus, activity, done });
+      this.commandQueue.push({ action, failureStatus, activity, phone, done });
       if (!this.draining) void this.drain();
     });
   }
@@ -1045,7 +1056,7 @@ export class App implements OnInit, OnDestroy {
     this.draining = true;
     try {
       for (let next = this.commandQueue.shift(); next; next = this.commandQueue.shift()) {
-        if (this.previewOnly()) { next.done(); continue; } // the window became a phone-sized preview while this waited
+        if (this.previewOnly() && !next.phone) { next.done(); continue; } // the window became a phone-sized preview while this waited
         this.busy.set(true);
         this.canEdit.set(false);
         this.activity = next.activity;
@@ -1314,7 +1325,7 @@ export class App implements OnInit, OnDestroy {
   runAddLine(): void { void this.run(() => this.workspace.addLine()); }
   runAddPolygon(): void { void this.run(() => this.workspace.addPolygon()); }
   runAddPolyline(): void { void this.run(() => this.workspace.addPolygon(false)); }
-  runTakeOver(): void { void this.run(() => this.workspace.takeOver()); }
+  runTakeOver(): void { void this.run(() => this.workspace.takeOver(), undefined, undefined, true); }
   runRecover(): void { void this.run(() => this.workspace.recover()); }
   runGroup(): void { void this.run(() => this.workspace.groupSelected()); }
   runUngroup(): void { void this.run(() => this.workspace.ungroupSelected()); }
@@ -1361,7 +1372,7 @@ export class App implements OnInit, OnDestroy {
   }
   /** Command palette (lazy): Ctrl or Cmd+K, or the Commands button. Commands run through the same methods as the buttons. */
   async openPalette(origin?: Event): Promise<void> {
-    if (!this.hasProject() || !this.paletteHost) return;
+    if (!this.hasProject() || !this.paletteHost || (this.previewOnly() && this.drawing())) return;
     // Recorded before the lazy chunk loads, while the event still knows its control (WebKit does not focus clicked buttons).
     const invoker = FocusReturn.invokerOf(origin);
     try {
@@ -1375,9 +1386,10 @@ export class App implements OnInit, OnDestroy {
 
   /** Draw (ADR-037, lazy): the screen and the sketch engine load on first use. */
   async openDraw(origin?: Event): Promise<void> {
-    if (!this.canQueueEdit() || !this.hasIcon() || !this.drawHost || this.drawing()) return;
+    if (!this.drawable() || !this.hasIcon() || !this.drawHost || this.drawing()) return;
     this.drawReturn.capture(origin);
     this.drawing.set(true);
+    this.syncEditable();
     try {
       const { DrawScreen } = await import('./draw-screen.js');
       if (!this.drawing()) return;
@@ -1386,7 +1398,7 @@ export class App implements OnInit, OnDestroy {
       const app = this;
       this.drawScreen.instance.open({ workspace: this.workspace, canQueueEdit: this.canQueueEdit, status: this.status, mod: this.mod,
         run: action => app.run(action), close: () => app.closeDraw(),
-        trace: this.tracerInBuild ? (file, event) => void app.openTraceImage(event, file) : null });
+        trace: this.tracerInBuild && !this.previewOnly() ? (file, event) => void app.openTraceImage(event, file) : null });
       this.appRef.tick();
       this.drawScreen.instance.refresh();
       this.drawScreen.location.nativeElement.querySelector('.draw-tools button')?.focus();
@@ -1397,12 +1409,16 @@ export class App implements OnInit, OnDestroy {
     this.drawScreen?.destroy();
     this.drawScreen = null;
     this.drawing.set(false);
+    this.syncEditable();
     this.appRef.tick();
     this.drawReturn.restore();
   }
   runDrawNewIcon(origin?: Event): void {
     const invoker = FocusReturn.invokerOf(origin);
-    void this.run(() => this.workspace.addIcon()).then(() => this.openDraw(invoker ? ({ currentTarget: invoker } as unknown as Event) : undefined));
+    void this.run(async () => {
+      if (!this.workspace.project) { await this.workspace.create(24); this.resetOverview(); }
+      await this.workspace.addIcon();
+    }, undefined, undefined, true).then(() => this.openDraw(invoker ? ({ currentTarget: invoker } as unknown as Event) : undefined));
   }
 
   /**

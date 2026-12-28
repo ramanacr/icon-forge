@@ -1,6 +1,6 @@
 # User Guide
 
-IconForge runs in your browser. Projects are stored locally (IndexedDB) and can be saved as `.iconproj` files. Nothing is sent to a server. Supported browsers: current Chromium-based browsers, Firefox and Safari (WebKit). Phone-sized touch screens show a preview-only state.
+IconForge runs in your browser. Projects are stored locally (IndexedDB) and can be saved as `.iconproj` files. Nothing is sent to a server. Supported browsers: current Chromium-based browsers, Firefox and Safari (WebKit). Phone-sized touch screens show a preview-only editor, except for the [Draw screen](#draw-an-icon), where you can draw.
 
 Contents: [Start a project](#start-a-project) · [Modes](#beginner-and-expert-modes) · [Starter library](#starter-library) · [Shapes](#drawing-shapes) · [Import SVG](#import-svg) · [Style and Make Consistent](#style-and-make-consistent) · [Validation](#validation-and-fixes) · [Components and variants](#components-and-variants) · [Boolean and Outline stroke](#boolean-and-outline-stroke) · [SVG source editor](#svg-source-editor) · [Recipes and AI proposals](#recipes-and-ai-proposals) · [Font Lab](#font-lab) · [Export](#export) · [Saving](#saving-and-recovery) · [Offline](#offline-and-install) · [Shortcuts](#keyboard-shortcuts)
 
@@ -37,6 +37,8 @@ IconForge follows your system's light or dark setting. The moon button (**Dark t
 Draw with a mouse, trackpad, finger or pen, much as you would write a letter. Each stroke becomes a clean vector stroke in the set's style.
 
 1. **Draw new icon** (left rail) makes an empty icon and opens the Draw screen. To draw on the selected icon, use **Draw** above the canvas. Both are also in the command palette ("Draw icon", "Draw a new icon").
+
+On a phone, drawing is the one thing you can edit: the same buttons and commands work, and before there is a project, **Draw new icon** under the "Mobile preview only" line creates one. **Pen settings** opens the assists, pen and background picture as a sheet. One finger draws; a second finger cancels the stroke, so a pinch never leaves a mark. Exporting, saving to a file and the other edits still need a larger screen; your drawings are kept in the phone's browser, which may clear its storage, and there is no way yet to move them off the phone.
 2. Draw on the large canvas. The guides show the safe area, the centre lines and the circle, square, portrait and landscape keylines; hide them with **Show guides** (or G). The choice is remembered. Shapes already in the icon are shown, so new strokes can join them.
 3. When you lift the pen, the stroke is tidied: a near-straight line becomes a line, a rough circle, ellipse, rectangle or triangle becomes that shape, a tap becomes a dot, and everything else stays a smoothed freehand path. Ends snap to other strokes, guides and the grid.
 4. Press **Done** to return to the editor. Every stroke is an ordinary layer, saved as you go.

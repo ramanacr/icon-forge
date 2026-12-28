@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 import { startStaticServer } from '../helpers/static-server.js';
 import { logoShape, renderLogo } from '../helpers/png.js';
 
@@ -30,7 +30,8 @@ test.beforeEach(async ({ page }) => {
   page.on('console', message => { if (message.type() === 'error') problems.push(`console: ${message.text()}`); });
 });
 test.afterEach(async ({ page }) => {
-  expect(await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations)).toEqual([]);
+  // A test with a context of its own checks its own page: the fixture page then never loaded.
+  expect(await page.evaluate(() => (window as unknown as { __violations?: string[] }).__violations ?? [])).toEqual([]);
   expect(problems).toEqual([]);
 });
 
@@ -70,13 +71,13 @@ const roughLine = (x1: number, y1: number, x2: number, y2: number): [number, num
   Array.from({ length: 21 }, (_, i) => [x1 + (x2 - x1) * i / 20, y1 + (y2 - y1) * i / 20 + 0.08 * Math.sin(i)]);
 
 /** Synthetic pointer events of one kind on the canvas, as a touch screen or stylus would send them. */
-async function pointer(page: Page, events: { type: 'pointerdown' | 'pointermove' | 'pointerup'; pointerType: 'touch' | 'pen'; id: number; x: number; y: number }[]): Promise<void> {
+async function pointer(page: Page, events: { type: 'pointerdown' | 'pointermove' | 'pointerup'; pointerType: 'touch' | 'pen'; id: number; x: number; y: number; primary?: boolean }[]): Promise<void> {
   const at = await toPage(page);
   const list = events.map(event => { const [clientX, clientY] = at(event.x, event.y); return { ...event, clientX, clientY }; });
   await surface(page).evaluate((element, items) => {
     for (const item of items) {
       element.dispatchEvent(new PointerEvent(item.type, { bubbles: true, cancelable: true, pointerId: item.id, pointerType: item.pointerType,
-        clientX: item.clientX, clientY: item.clientY, button: item.type === 'pointermove' ? -1 : 0, isPrimary: true }));
+        clientX: item.clientX, clientY: item.clientY, button: item.type === 'pointermove' ? -1 : 0, isPrimary: item.primary ?? true }));
     }
   }, list);
 }
@@ -324,7 +325,13 @@ test('the palette opens Draw, and a narrow window stacks the canvas over the set
   expect(canvas.width).toBeGreaterThan(330);
   expect(canvas.width).toBeLessThanOrEqual(390);
   expect(Math.abs(canvas.width - canvas.height)).toBeLessThan(1);
-  expect((await page.locator('.draw-panel').boundingBox())!.y).toBeGreaterThan(canvas.y + canvas.height - 1);
+  // The panel is a sheet on a narrow screen.
+  await expect(page.locator('.draw-panel')).toBeHidden();
+  await button(page, 'Pen settings').click();
+  await expect(button(page, 'Close settings')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.draw-panel')).toBeHidden();
+  await expect(button(page, 'Pen settings')).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await stroke(page, roughCircle(12, 12, 7));
   await expect.poll(() => shapes(page)).toEqual(['ellipse']);
@@ -352,5 +359,85 @@ for (const scheme of ['light', 'dark'] as const) {
       .filter(item => item.box.width > 0 && (item.box.width < 43.5 || item.box.height < 43.5)).map(item => `${item.name} ${item.box.width}x${item.box.height}`));
     expect(small).toEqual([]);
     await expect(page.getByText('Drawing needs a mouse, trackpad, finger or pen.')).toBeVisible();
+  });
+}
+
+// Phones (ADR-037): preview only everywhere else, but the Draw screen works with a finger. Firefox has no mobile emulation.
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a phone draws with a finger: a node is added, two fingers add nothing (${scheme} theme)`, async ({ browser, browserName }) => {
+    test.skip(browserName === 'firefox', 'Playwright cannot emulate a phone in Firefox');
+    const { defaultBrowserType, ...phone } = devices[browserName === 'webkit' ? 'iPhone 13' : 'Pixel 7'];
+    void defaultBrowserType;
+    const context = await browser.newContext({ ...phone, viewport: { width: 390, height: 844 }, colorScheme: scheme, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+    await page.addInitScript(() => {
+      const violations: string[] = [];
+      (window as unknown as { __violations: string[] }).__violations = violations;
+      document.addEventListener('securitypolicyviolation', event => { violations.push(event.violatedDirective); });
+    });
+    await page.addInitScript({ path: axePath });
+    const noScroll = async (): Promise<void> => { expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); };
+    const smallButtons = async (): Promise<string[]> => page.locator('button:visible').evaluateAll(items => items
+      .map(item => ({ name: item.getAttribute('aria-label') ?? item.textContent!.trim(), box: item.getBoundingClientRect() }))
+      .filter(({ box }) => box.width < 43.99 || box.height < 43.99).map(({ name }) => name));
+    const axe = () => page.evaluate(async tags => {
+      const api = (window as unknown as { axe: { run(context: Document, options: unknown): Promise<{ violations: { id: string }[] }> } }).axe;
+      return (await api.run(document, { runOnly: { type: 'tag', values: tags } })).violations.map(item => item.id);
+    }, TAGS);
+
+    await page.goto(baseUrl);
+    await expect(page.getByText('Mobile preview only')).toBeVisible();
+    await button(page, 'Draw new icon').tap();
+    await expect(surface(page)).toBeVisible();
+    await expect(page.locator('.draw-content svg')).toHaveCount(1);
+    expect((await surface(page).boundingBox())!.width).toBeGreaterThan(330);
+    await expect(surface(page)).toHaveCSS('touch-action', 'none');
+    await noScroll();
+
+    const circle = roughCircle(12, 12, 7);
+    await pointer(page, circle.map(([x, y], i) => ({ type: i === 0 ? 'pointerdown' : i === circle.length - 1 ? 'pointerup' : 'pointermove',
+      pointerType: 'touch', id: 10, x, y })));
+    await expect.poll(() => shapes(page)).toEqual(['ellipse']);
+
+    // A second finger drops the stroke.
+    await pointer(page, [{ type: 'pointerdown', pointerType: 'touch', id: 20, x: 4, y: 3 }, { type: 'pointermove', pointerType: 'touch', id: 20, x: 12, y: 3 },
+      { type: 'pointerdown', pointerType: 'touch', id: 21, x: 18, y: 18, primary: false }, { type: 'pointermove', pointerType: 'touch', id: 20, x: 20, y: 3 },
+      { type: 'pointerup', pointerType: 'touch', id: 21, x: 18, y: 18, primary: false }, { type: 'pointerup', pointerType: 'touch', id: 20, x: 20, y: 3 }]);
+    // A real touch tap goes through the browser's own pointer events and adds a dot.
+    const at = await toPage(page);
+    await page.touchscreen.tap(...at(12, 12));
+    await expect.poll(() => shapes(page)).toHaveLength(2);
+    await noScroll();
+    expect(await smallButtons()).toEqual([]);
+    expect(await axe()).toEqual([]);
+
+    await button(page, 'Pen settings').tap();
+    await expect(page.getByRole('heading', { name: 'Pen', exact: true })).toBeVisible();
+    await noScroll();
+    expect(await smallButtons()).toEqual([]);
+    expect(await axe()).toEqual([]);
+    await button(page, 'Close settings').tap();
+
+    // Back in the editor the phone is preview only again, and the drawing is there.
+    await button(page, 'Done').tap();
+    await expect(page.locator('.layer')).toHaveCount(2);
+    await expect(button(page, 'Add rectangle')).toBeDisabled();
+    await expect(button(page, 'Add icon')).toBeDisabled();
+    await expect(button(page, 'Draw')).toBeEnabled();
+    await noScroll();
+    await button(page, 'Draw').tap();
+    await expect.poll(() => shapes(page)).toHaveLength(2);
+    await button(page, 'Done').tap();
+    await button(page, 'Commands').tap();
+    await page.getByRole('combobox', { name: 'Search commands' }).fill('draw a new');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Draw icon-2' })).toBeVisible();
+
+    expect(await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations)).toEqual([]);
+    expect(errors).toEqual([]);
+    await context.close();
   });
 }

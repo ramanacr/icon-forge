@@ -337,6 +337,137 @@ test('the palette opens Draw, and a narrow window stacks the canvas over the set
   await expect.poll(() => shapes(page)).toEqual(['ellipse']);
 });
 
+const tiles = (page: Page) => page.getByRole('toolbar', { name: 'Icons in this set' }).getByRole('button');
+const tile = (page: Page, name: string) => tiles(page).and(page.getByRole('button', { name: new RegExp(`^${name}, \\d+ of \\d+`) }));
+const heading = (page: Page, name: string) => page.getByRole('heading', { name: `Draw ${name}`, exact: true });
+const picker = (page: Page) => page.getByRole('dialog', { name: 'Start from a kit' });
+const APP_BASICS = ['home', 'search', 'settings', 'user', 'bell', 'plus', 'close', 'menu', 'check', 'trash', 'edit', 'share'];
+const tileNames = (page: Page): Promise<string[]> => page.locator('.draw-tile-name').allTextContents();
+
+async function startKit(page: Page, kit: string): Promise<void> {
+  await button(page, 'Start from a kit').click();
+  await picker(page).getByRole('button', { name: new RegExp(`^${kit}`) }).click();
+  await expect(picker(page)).toBeHidden();
+}
+
+test('a starter kit adds named empty tiles in one undo step; previous, next, shortcuts and arrow keys move between them', async ({ page }) => {
+  await openDraw(page);
+  await expect(tiles(page)).toHaveCount(1);
+  await expect(button(page, 'Next icon')).toBeDisabled();
+  await button(page, 'Start from a kit').click();
+  await expect(picker(page)).toBeVisible();
+  // Escape closes the picker and gives the focus back; Draw's own shortcuts stay quiet behind it.
+  await page.keyboard.press('e');
+  await expect(surface(page)).toHaveAttribute('data-tool', 'pen');
+  await page.keyboard.press('Escape');
+  await expect(picker(page)).toBeHidden();
+  await expect(button(page, 'Start from a kit')).toBeFocused();
+
+  // The untouched icon-1 gives way to the kit, and its first tile is opened.
+  await startKit(page, 'App basics');
+  await expect(heading(page, 'home')).toBeVisible();
+  await expect.poll(() => tileNames(page)).toEqual(APP_BASICS);
+  await expect(announcement(page)).toContainText('12 icons added from App basics. The empty icon-1 was replaced.');
+  await expect(tile(page, 'home')).toHaveAttribute('aria-current', 'true');
+
+  // One undo takes the whole kit back and stays on the screen; redo brings it back.
+  await button(page, 'Undo').click();
+  await expect(heading(page, 'icon-1')).toBeVisible();
+  await expect.poll(() => tileNames(page)).toEqual(['icon-1']);
+  await page.keyboard.press('Control+Shift+Z');
+  await expect.poll(() => tileNames(page)).toEqual(APP_BASICS);
+
+  // The same kit again adds nothing.
+  await startKit(page, 'App basics');
+  await expect(announcement(page)).toContainText('already has every icon');
+  await expect(tiles(page)).toHaveCount(12);
+
+  await tile(page, 'home').click();
+  await button(page, 'Next icon').click();
+  await expect(heading(page, 'search')).toBeVisible();
+  await expect(announcement(page)).toHaveText('search, 2 of 12.');
+  await button(page, 'Previous icon').click();
+  await button(page, 'Previous icon').click();
+  await expect(heading(page, 'share')).toBeVisible();
+  // The strip scrolls to the current tile.
+  await expect(tile(page, 'share')).toBeInViewport();
+  await page.keyboard.press(']');
+  await expect(heading(page, 'home')).toBeVisible();
+  await page.keyboard.press('[');
+  await expect(heading(page, 'share')).toBeVisible();
+
+  // A toolbar: one tab stop, arrows move the focus, Enter opens.
+  await expect(page.locator('.draw-tile[tabindex="0"]')).toHaveCount(1);
+  await tile(page, 'share').focus();
+  await page.keyboard.press('Home');
+  await expect(tile(page, 'home')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(tile(page, 'settings')).toBeFocused();
+  await expect(heading(page, 'share')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'settings')).toBeVisible();
+});
+
+test('tiles and the preview follow each stroke; done marks are undoable, kept and shown in the Set overview; Export opens from Draw', async ({ page }) => {
+  await openDraw(page);
+  await startKit(page, 'App basics');
+  const thumbnail = tile(page, 'home').locator('img');
+  const large = page.locator('[data-surface="light"] .draw-sizes img[width="48"]');
+  await expect(large).toHaveAttribute('src', /^data:image\/svg\+xml,/);
+  const blank = await thumbnail.getAttribute('src');
+  const blankPreview = await large.getAttribute('src');
+  await stroke(page, roughCircle(12, 12, 7));
+  await expect(thumbnail).not.toHaveAttribute('src', blank!);
+  await expect(large).not.toHaveAttribute('src', blankPreview!);
+  expect(decodeURIComponent((await large.getAttribute('src'))!)).toContain('<ellipse');
+  for (const surfaceName of ['light', 'dark']) {
+    for (const size of [16, 20, 24, 32, 48]) {
+      const image = page.getByRole('img', { name: `home at ${size} px, ${surfaceName}`, exact: true });
+      expect((await image.boundingBox())!.width).toBeCloseTo(size, 0);
+    }
+    await expect(page.getByRole('img', { name: `home in a toolbar, a list row and a tab bar, ${surfaceName}` })).toBeVisible();
+  }
+  // The neighbours in the set stand beside it in the sample toolbar.
+  await expect(page.locator('[data-surface="light"] .draw-mock-tabs > span')).toHaveText(['share', 'home', 'search']);
+
+  const done = button(page, 'Mark done');
+  await expect(done).toHaveAttribute('aria-pressed', 'false');
+  await done.click();
+  await expect(done).toHaveAttribute('aria-pressed', 'true');
+  await expect(tile(page, 'home')).toHaveAccessibleName('home, 1 of 12, done');
+  await expect(page.locator('.draw-tile-done')).toHaveCount(1);
+  await expect(page.getByText('1 of 12 done')).toBeVisible();
+  await button(page, 'Undo').click();
+  await expect(done).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.draw-tile-done')).toHaveCount(0);
+  await button(page, 'Redo').click();
+  await expect(done).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press(']');
+  await expect(done).toHaveAttribute('aria-pressed', 'false');
+
+  // The editor's own Export dialog, over the Draw screen.
+  await button(page, 'Export…').click();
+  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press(']');
+  await expect(heading(page, 'search')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(button(page, 'Export…')).toBeFocused();
+
+  // Kept across a reload, and shown in the Set overview.
+  await button(page, 'Done').click();
+  await page.reload();
+  await button(page, 'Set overview').click();
+  await expect(page.getByRole('button', { name: 'Open home, done' })).toBeVisible();
+  await expect(page.locator('.overview-count')).toContainText('12 icons');
+  await expect(page.locator('.overview-count')).toContainText('1 done');
+  await button(page, 'Return to editor').click();
+  await button(page, 'Draw').click();
+  await expect(tiles(page).first()).toHaveAccessibleName('home, 1 of 12, done');
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`axe finds no WCAG 2.2 AA violation on the Draw screen, and its controls are 44 px (${scheme} theme)`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
@@ -354,6 +485,16 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await axe(), 'with a shape, Undo snap and a picture').toEqual([]);
     await button(page, 'Clear all').click();
     expect(await axe(), 'Clear all confirmation').toEqual([]);
+    await button(page, 'Keep').click();
+    await button(page, 'Start from a kit').click();
+    expect(await axe(), 'kit picker').toEqual([]);
+    await picker(page).getByRole('button', { name: /^Commerce/ }).click();
+    await expect(tiles(page)).toHaveCount(13);
+    await button(page, 'Mark done').click();
+    await expect(page.locator('.draw-tile-done')).toHaveCount(1);
+    // The button fades to its pressed colours: audit the colours it ends with, not a frame on the way.
+    await expect.poll(() => button(page, 'Mark done').evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
+    expect(await axe(), 'tiles with a done mark and the preview').toEqual([]);
     const small = await page.locator('.draw-screen').evaluate(screen => [...screen.querySelectorAll('button, select, label.file-pick, star-checkbox, input[type=range]')]
       .map(element => ({ name: element.textContent?.trim() || element.getAttribute('aria-label') || element.tagName, box: element.getBoundingClientRect() }))
       .filter(item => item.box.width > 0 && (item.box.width < 43.5 || item.box.height < 43.5)).map(item => `${item.name} ${item.box.width}x${item.box.height}`));
@@ -420,6 +561,31 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await smallButtons()).toEqual([]);
     expect(await axe()).toEqual([]);
     await button(page, 'Close settings').tap();
+
+    // A starter kit: the strip scrolls sideways, the page does not, and Previous and Next are in reach.
+    await expect(button(page, 'Export…')).toHaveCount(0);
+    await button(page, 'Start from a kit').tap();
+    await noScroll();
+    expect(await smallButtons()).toEqual([]);
+    expect(await axe()).toEqual([]);
+    await picker(page).getByRole('button', { name: /^Media/ }).tap();
+    await expect(tiles(page)).toHaveCount(13);
+    await expect(heading(page, 'play')).toBeVisible();
+    const strip = page.locator('.draw-strip');
+    expect(await strip.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(100);
+    await noScroll();
+    await button(page, 'Next icon').tap();
+    await expect(heading(page, 'pause')).toBeVisible();
+    await button(page, 'Mark done').tap();
+    await expect(tile(page, 'pause')).toHaveAccessibleName('pause, 3 of 13, done');
+    await button(page, 'Previous icon').tap();
+    await button(page, 'Previous icon').tap();
+    await expect(heading(page, 'icon-1')).toBeVisible();
+    await expect(tile(page, 'icon-1')).toBeInViewport();
+    for (const name of ['Previous icon', 'Next icon', 'Mark done']) await expect(button(page, name)).toBeInViewport();
+    expect(await smallButtons()).toEqual([]);
+    expect(await axe()).toEqual([]);
+    await noScroll();
 
     // Back in the editor the phone is preview only again, and the drawing is there.
     await button(page, 'Done').tap();

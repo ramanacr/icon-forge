@@ -69,6 +69,8 @@ export function duplicateIcon(project: ProjectV1, source: IconV1, newIconId: UUI
   const copy = structuredClone(source);
   copy.id = newIconId;
   copy.name = copyName(project, source.name);
+  // A copy is new work: it is not finished just because the original was.
+  delete copy.done;
   copy.nodes = copyNodes(source.nodes);
   copy.variants = source.variants.map(variant => ({ ...structuredClone(variant), id: remap(variant.id),
     overrides: variant.overrides.map(override => override.op === 'replaceNode'

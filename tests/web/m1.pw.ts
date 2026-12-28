@@ -1776,6 +1776,9 @@ test('M1 editor passes automated WCAG 2.2 AA checks', async ({ page }) => {
   });
   expect(await audit()).toEqual([]);
   await page.getByRole('button', { name: 'Set overview' }).click();
+  // The overview is a deferred chunk: audit it once it is there, not while its first frame is still being bound.
+  await expect(page.getByRole('searchbox', { name: 'Find icons' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Select icon-1' })).toBeVisible();
   expect(await audit()).toEqual([]);
   await page.getByRole('button', { name: 'Return to editor' }).click();
   await page.getByRole('button', { name: 'Preview sizes' }).click();

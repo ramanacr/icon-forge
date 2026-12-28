@@ -6,13 +6,16 @@ import { StarField } from '@star-ng/ui/field';
 import { StarInputNumber } from '@star-ng/ui/input-number';
 import { StarSlider } from '@star-ng/ui/slider';
 import { renderIconSvg } from '@iconforge/editor-core';
-import { canonicalJson, type LineCap, type LineJoin, type SceneNodeV1 } from '@iconforge/project-model';
+import { canonicalJson, type LineCap, type LineJoin, type ProjectV1, type SceneNodeV1 } from '@iconforge/project-model';
 import { keylineGuides, type KeylineGuides, type SketchSample } from '@iconforge/sketch';
 import { ChoiceStyles } from './choice-styles.js';
 import { BackgroundStore, clampSettings, defaultPictureSettings, indexedDbBackend, pictureKey, pictureRect, readPicture,
   type BackgroundPicture, type PictureSettings } from './draw-background.js';
-import { DEFAULT_PEN, StrokeInput, addEdit, clientToGrid, describeStroke, erasable, fitIconStroke, guideLabels, hitNodes, penStyle,
+import { DEFAULT_PEN, StrokeInput, addEdit, clientToGrid, describeStroke, doneEdit, erasable, fitIconStroke, guideLabels, hitNodes, penStyle,
   previewPath, removeEdit, styleDifferences, undoSnapEdits, type PenSettings, type Point, type ViewBox } from './draw-model.js';
+import { DrawPreviews } from './draw-previews.js';
+import { kitPlan, stepIcon, type StarterKit } from './draw-tiles-model.js';
+import { DrawTiles } from './draw-tiles.js';
 import { LazyIcon } from './icons-lazy.generated.js';
 import { IconForgeIcon } from './icons.generated.js';
 import { IfTooltip } from './tooltip.js';
@@ -27,6 +30,10 @@ export interface DrawHost {
   readonly mod: string;
   /** Opens Trace image with a file, or null when the tracer is not in this build. */
   readonly trace: ((file: File, origin: Event) => void) | null;
+  /** Makes another icon of the set the one being drawn. */
+  select(iconId: string): void;
+  /** Opens the editor's Export dialog, or null where exporting is not offered (phones). */
+  readonly export: ((origin: Event) => void) | null;
   close(): void;
 }
 
@@ -49,13 +56,17 @@ const storedGuides = (): boolean => {
   selector: 'iconforge-draw-screen',
   styleUrl: './draw-screen.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [StarButton, StarIconTemplate, StarCheckbox, StarField, StarInputNumber, StarSlider, ChoiceStyles, IconForgeIcon, LazyIcon, IfTooltip],
+  imports: [StarButton, StarIconTemplate, StarCheckbox, StarField, StarInputNumber, StarSlider, ChoiceStyles, DrawPreviews, DrawTiles, IconForgeIcon,
+    LazyIcon, IfTooltip],
   template: `
     <iconforge-choice-styles />
     <section class="draw-screen" data-draw-screen aria-labelledby="draw-title" (dragover)="onDragOver($event)" (drop)="onDrop($event)">
       <header class="draw-header">
         <h2 id="draw-title">Draw <span class="draw-name">{{ iconName() }}</span></h2>
         <span class="draw-status" role="status">{{ host.status() }}@if (!host.canQueueEdit()) { · Editing is unavailable: press Done to see why. }</span>
+        @if (host.export) {
+          <star-button class="draw-export" variant="secondary" [pt]="{ nativeButton: { attrs: { 'aria-haspopup': 'dialog' } } }" (pressed)="host.export($event)"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
+        }
         <star-button variant="primary" (pressed)="host.close()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Done</star-button>
       </header>
       <div class="draw-tools" role="group" aria-label="Drawing tools">
@@ -118,11 +129,14 @@ const storedGuides = (): boolean => {
             <svg:g #content class="draw-content"></svg:g>
             <svg:g class="draw-preview" [attr.transform]="originShift()" [attr.stroke-width]="pen().width ?? setWidth()"
               [attr.stroke-linecap]="pen().cap ?? setCap()" [attr.stroke-linejoin]="pen().join ?? setJoin()">
-              @for (stroke of pending(); track stroke.id) { <svg:path [attr.d]="stroke.d" /> }
+              @for (stroke of pending(); track stroke.id) { @if (stroke.iconId === iconId()) { <svg:path [attr.d]="stroke.d" /> } }
               <svg:path #live class="draw-live-stroke" />
             </svg:g>
           </svg>
         </div>
+        <iconforge-draw-tiles class="draw-tiles" [project]="project()" [currentId]="iconId()" [canEdit]="host.canQueueEdit()"
+          (choose)="select($event)" (step)="step($event)" (toggleDone)="toggleDone()" (kit)="addKit($event)" />
+        <iconforge-draw-previews class="draw-previews" role="region" aria-labelledby="draw-preview-title" tabindex="0" [project]="project()" [currentId]="iconId()" />
         <aside id="draw-panel" class="draw-panel" [class.open]="sheetOpen()" aria-label="Pen and background picture">
           <star-button class="draw-sheet-close" variant="secondary" (pressed)="toggleSheet()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Close settings</star-button>
           <section aria-labelledby="draw-assists-title">
@@ -190,7 +204,7 @@ const storedGuides = (): boolean => {
               : 'A drawing aid: never exported or saved. This browser cannot store it, so it is gone when you reload.' }}</p>
           </section>
           <p class="hint" id="draw-keyboard-note">Drawing needs a mouse, trackpad, finger or pen. With a keyboard, press Done and use the Add shape
-            buttons in the editor, or Add path in Expert mode.</p>
+            buttons in the editor, or Add path in Expert mode. The [ and ] keys go to the previous and next icon.</p>
         </aside>
       </div>
       <p class="draw-announcement" role="status" aria-live="polite" data-draw-announcement>{{ announcement() }}</p>
@@ -208,6 +222,8 @@ export class DrawScreen implements OnDestroy {
   readonly undoKeys = { nativeButton: { attrs: { 'aria-keyshortcuts': 'Control+Z Meta+Z' } } };
   readonly redoKeys = { nativeButton: { attrs: { 'aria-keyshortcuts': 'Control+Shift+Z Meta+Shift+Z' } } };
 
+  /** The project as of the last refresh, for the tiles and the preview. */
+  readonly project = signal<ProjectV1 | null>(null);
   readonly iconId = signal<string | null>(null);
   readonly iconName = signal('');
   readonly viewBox = signal<ViewBox>([0, 0, 24, 24]);
@@ -225,7 +241,7 @@ export class DrawScreen implements OnDestroy {
   readonly sheetOpen = signal(false);
   readonly canUndoSnap = signal(false);
   readonly announcement = signal('');
-  readonly pending = signal<{ id: number; d: string }[]>([]);
+  readonly pending = signal<{ id: number; iconId: string; d: string }[]>([]);
   readonly picture = signal<BackgroundPicture | null>(null);
   readonly pictureUrl = signal('');
   readonly pictureError = signal('');
@@ -254,6 +270,8 @@ export class DrawScreen implements OnDestroy {
   private sequence = 0;
   private key = '';
   private destroyed = false;
+  /** Icons shown here, the latest last: where to go back to when undo removes the one on screen. */
+  private visited: string[] = [];
   private snap: { id: string; recognised: string; freehand: SceneNodeV1 } | null = null;
 
   private readonly onKeydown = (event: KeyboardEvent): void => {
@@ -264,6 +282,8 @@ export class DrawScreen implements OnDestroy {
     if (event.code === 'KeyB') this.setTool('pen');
     else if (event.code === 'KeyE') this.setTool('eraser');
     else if (event.code === 'KeyG') this.toggleGuides();
+    else if (event.code === 'BracketLeft') this.step(-1);
+    else if (event.code === 'BracketRight') this.step(1);
     else if (event.key === 'Escape' && this.input.drawing) this.abort();
     else if (event.key === 'Escape' && this.confirmingClear()) this.keep();
     else if (event.key === 'Escape' && this.sheetOpen()) this.toggleSheet();
@@ -295,6 +315,8 @@ export class DrawScreen implements OnDestroy {
     if (!project || !icon) return;
     const designSystem = project.designSystem;
     if (this.iconId() !== icon.id) { this.abort(); this.snap = null; this.confirmingClear.set(false); }
+    this.visited = [...this.visited.filter(id => id !== icon.id), icon.id];
+    this.project.set(project);
     this.iconId.set(icon.id);
     this.iconName.set(icon.name);
     if (this.viewBox().join() !== icon.viewBox.join()) this.viewBox.set([...icon.viewBox]);
@@ -316,6 +338,60 @@ export class DrawScreen implements OnDestroy {
     }
     const key = pictureKey(project.id, icon.id);
     if (key !== this.key) this.loadPicture(key);
+  }
+
+  /**
+   * Called before the editor reads the current icon again. When undo or redo has removed the icon on screen (a starter kit taken back),
+   * go back to the last one shown that is still there; with none, the editor leaves this screen.
+   */
+  keepIcon(): void {
+    const workspace = this.host.workspace;
+    if (workspace.icon) return;
+    const icons = workspace.project?.icons ?? [];
+    const back = [...this.visited].reverse().find(id => icons.some(icon => icon.id === id));
+    if (back) workspace.currentIconId = back;
+  }
+
+  // -------------------------------------------------------------------------------------------------------------- tiles
+
+  select(iconId: string): void {
+    if (iconId === this.iconId()) return;
+    this.host.select(iconId);
+    const icons = this.project()?.icons ?? [];
+    const index = icons.findIndex(icon => icon.id === iconId);
+    if (index >= 0) this.announce(`${icons[index]!.name}, ${index + 1} of ${icons.length}.`);
+  }
+
+  step(direction: 1 | -1): void {
+    const next = stepIcon(this.project()?.icons ?? [], this.iconId(), direction);
+    if (next) this.select(next);
+  }
+
+  toggleDone(): void {
+    const iconId = this.iconId();
+    if (!iconId) return;
+    void this.host.run(async () => {
+      const icon = this.host.workspace.project?.icons.find(item => item.id === iconId);
+      if (!icon) return;
+      await this.host.workspace.applyDrawEdits([doneEdit(iconId, !icon.done)]);
+      this.announce(icon.done ? `${icon.name} is no longer marked done.` : `${icon.name} marked done.`);
+    });
+  }
+
+  /** A starter kit's empty icons, as one undo step; the first of them is opened to draw. */
+  addKit(kit: StarterKit): void {
+    void this.host.run(async () => {
+      const workspace = this.host.workspace;
+      const project = workspace.project;
+      if (!project) return;
+      const plan = kitPlan(project, kit, uuidV7);
+      if (!plan.first) { this.announce('The set already has every icon of this kit.'); return; }
+      await workspace.applyDrawEdits(plan.edits);
+      workspace.currentIconId = plan.first;
+      workspace.selection.clear();
+      this.announce([`${plan.added} icons added from ${kit.name}.`, plan.skipped ? `${plan.skipped} were already in the set.` : '',
+        plan.replaced ? `The empty ${plan.replaced} was replaced.` : ''].filter(Boolean).join(' '));
+    });
   }
 
   // ----------------------------------------------------------------------------------------------------------- pointers
@@ -396,7 +472,7 @@ export class DrawScreen implements OnDestroy {
     const id = ++this.sequence;
     let ran = false;
     // The raw stroke stays on screen until its node is there.
-    this.pending.update(list => [...list, { id, d: previewPath(samples) }]);
+    this.pending.update(list => [...list, { id, iconId, d: previewPath(samples) }]);
     void this.host.run(async () => {
       ran = true;
       const project = this.host.workspace.project;

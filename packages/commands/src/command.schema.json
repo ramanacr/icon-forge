@@ -2804,6 +2804,11 @@
           "$ref": "#/$defs/IconMotionV1",
           "description": "Schema 1.1: a ready-made motion, exported as CSS (`motion.css`). Raster and font exports stay still."
         },
+        "done": {
+          "type": "boolean",
+          "const": true,
+          "description": "Schema 1.1: the author marked this icon as finished (Draw screen tiles). Workflow state only: no export reads it."
+        },
         "recipeRef": {
           "$ref": "#/$defs/UUID"
         },
@@ -3933,6 +3938,17 @@
             }
           ],
           "description": "Schema 1.1 motion; explicit null removes it."
+        },
+        "done": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "enum": [
+            true,
+            null
+          ],
+          "description": "Schema 1.1 done mark; explicit null removes it."
         },
         "aliases": {
           "type": "array",

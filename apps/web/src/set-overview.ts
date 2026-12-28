@@ -7,7 +7,7 @@ import { ChoiceStyles } from './choice-styles.js';
 import type { IconConsistencyWarning } from './consistency.js';
 import { IconForgeIcon } from './icons.generated.js';
 
-export interface OverviewItem { id: string; name: string; preview: string; warnings: IconConsistencyWarning[]; moreWarnings: number }
+export interface OverviewItem { id: string; name: string; preview: string; done?: boolean; warnings: IconConsistencyWarning[]; moreWarnings: number }
 
 /**
  * The Set overview on star-ng (ADR-029 R4): the search field and Make consistent, the virtualised grid of icon cards (each card a star
@@ -26,7 +26,8 @@ export interface OverviewItem { id: string; name: string; preview: string; warni
       <div class="overview-heading">
         <h2>Set overview</h2>
         <star-field label="Find icons">
-          <input starInput size="sm" type="search" [value]="query()" (input)="search.emit($event)">
+          <!-- aria-label too: a static attribute names the input from its first frame, before the field has bound its <label>. -->
+          <input starInput size="sm" type="search" aria-label="Find icons" [value]="query()" (input)="search.emit($event)">
         </star-field>
         <star-button variant="secondary" (pressed)="makeConsistent.emit()" [disabled]="!canMakeConsistent()"><ng-template starIcon="icon"><if-icon name="sliders-horizontal" /></ng-template>Make consistent{{ selected().size ? ' (' + selected().size + ' selected)' : '' }}</star-button>
       </div>
@@ -38,9 +39,10 @@ export interface OverviewItem { id: string; name: string; preview: string; warni
               <div class="overview-select">
                 <star-checkbox size="sm" [checked]="selected().has(item.id)" [ariaLabel]="'Select ' + item.name" (change)="toggle.emit(item.id)"></star-checkbox>
               </div>
-              <star-button class="overview-card" variant="secondary" [ariaLabel]="'Open ' + item.name" (pressed)="open.emit(item.id)">
+              <star-button class="overview-card" variant="secondary" [ariaLabel]="'Open ' + item.name + (item.done ? ', done' : '')" (pressed)="open.emit(item.id)">
                 <img [src]="item.preview" [alt]="item.name + ' preview'" decoding="async">
                 <span>{{ item.name }}</span>
+                @if (item.done) { <span class="overview-done"><if-icon name="check" />Done</span> }
                 @for (warning of item.warnings; track warning.code) {
                   <span class="overview-warning" [class.error]="warning.severity === 'error'">{{ warning.message }}</span>
                 }

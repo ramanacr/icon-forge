@@ -40,6 +40,18 @@ describe('project migrations', () => {
     expect(openProjectDocument({ ...current, schemaVersion: '1.0', icons: [icon] }).mode).toBe('read-write');
   });
 
+  it('keeps a done mark, needs no new version for it and accepts no other value', () => {
+    const icon = { id: '0198e09b-a810-7000-8000-000000000002', name: 'home', aliases: [], tags: [], viewBox: [0, 0, 24, 24],
+      nodes: [], variants: [], accessibility: { kind: 'decorative' }, provenanceIds: [] };
+    for (const schemaVersion of ['1.0', '1.1']) {
+      const opened = openProjectDocument({ ...current, schemaVersion, icons: [{ ...icon, done: true }] });
+      if (opened.mode !== 'read-write') throw new Error('Expected a writable document');
+      expect(opened.project).toEqual({ ...current, icons: [{ ...icon, done: true }] });
+    }
+    expect(() => openProjectDocument({ ...current, icons: [{ ...icon, done: false }] })).toThrow();
+    expect(() => openProjectDocument({ ...current, icons: [{ ...icon, done: 'yes' }] })).toThrow();
+  });
+
   it('applies ordered pure steps and validates the final quantized document', () => {
     const older = { ...current, schemaVersion: '0.9', designSystem: { ...current.designSystem, cornerRadius: 1.2345 } };
     const before = structuredClone(older);

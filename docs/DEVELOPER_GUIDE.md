@@ -180,6 +180,13 @@ The whole app uses StarNG (top bar, left rail, home screen, inspector, Set overv
 - **Budget.** `scripts/check-web-budgets.mjs` has a "Draw screen" bucket (the screen chunk, marker `data-draw-announcement`, plus the sketch engine chunk, marker `keyline-circle`; 40 KiB gzip), with a check that neither is in the shell.
 - **Tests.** `draw-model.test.ts`, `draw-background.test.ts` and `tests/web/draw.pw.ts` (all three engines: drawing, undo snap, eraser, guides, background picture, export, touch and pen, axe, CSP and Trusted Types).
 
+**Set tiles and preview (D3)** are part of the same lazy chunk; decisions are in ADR-037 (D3).
+
+- `draw-tiles-model.ts` has no Angular: the starter kits (`STARTER_KITS`, `kitPlan`), `stepIcon`, the strip windowing (`stripWindow`, `revealTile`; `TILE_WIDTH` and `TILE_GAP` must match `draw-screen.scss`) and `iconImage`, the one picture path (renderer, serialiser, `data:` image) for tiles and previews. A kit is a list of names; add one to `STARTER_KITS` (kebab-case, names only, never another set's artwork).
+- `draw-tiles.ts` (strip, actions, kit dialog) and `draw-previews.ts` only show the project and emit what was asked; `draw-screen.ts` turns that into commands. A new `[src]` binding must be added to the reviewed list in `tests/security/sinks.test.ts`.
+- **Done mark.** `IconV1.done?: true` (schema 1.1), set and cleared with `icon.updateMetadata` (`patch.done: true | null`). `icon.duplicate` drops it. No compiler reads it.
+- **Undo across icons.** `App.refresh` calls `DrawScreen.keepIcon()` first, so undoing a kit goes back to the last icon shown instead of leaving the screen. `draw-tiles-model.test.ts` covers kits, done marks (with the archive round trip) and the strip.
+
 ## Licence policy
 
 `scripts/license-policy.json` is the single source. Allowed: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0. `pnpm licenses:prod` checks shipped dependencies (the only exception is the unmodified resvg WASM, MPL-2.0). `pnpm licenses:all` checks the full tree against a reasoned dev-tool exception list (see [adr/WU-38-dev-tree-licences.md](adr/WU-38-dev-tree-licences.md)); a new package under another licence fails CI until listed with a reason. Bundled starter icons are first-party MIT (`apps/web/src/STARTER_ASSETS.md`; regenerate with `node scripts/generate-starter-library.mjs`).

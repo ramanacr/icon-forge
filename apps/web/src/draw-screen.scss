@@ -16,9 +16,10 @@ iconforge-draw-screen { display: block; flex: 1; min-height: 0; overflow: auto; 
 .draw-guides-toggle { margin-inline: var(--space-2); }
 .draw-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; }
 
-.draw-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; grid-template-rows: minmax(0, 1fr); }
+.draw-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 264px; grid-template-rows: minmax(0, 45fr) minmax(0, 55fr) auto;
+  grid-template-areas: 'stage preview' 'stage panel' 'tiles tiles'; }
 /* The canvas is the largest square the stage holds. */
-.draw-stage { container-type: size; min-width: 0; min-height: 0; display: grid; place-items: center; margin: var(--space-4); }
+.draw-stage { grid-area: stage; container-type: size; min-width: 0; min-height: 0; display: grid; place-items: center; margin: var(--space-4); }
 .draw-surface { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); background: var(--surface); box-shadow: var(--elevation-canvas); color: var(--canvas-ink);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
 .draw-surface[data-tool='eraser'] { cursor: cell; }
@@ -33,7 +34,7 @@ iconforge-draw-screen { display: block; flex: 1; min-height: 0; overflow: auto; 
 .draw-content [data-erasing] { opacity: .25; }
 .draw-preview { fill: none; stroke: var(--canvas-ink); opacity: .7; }
 
-.draw-panel { overflow-y: auto; padding: var(--space-4); background: var(--surface); border-left: 1px solid var(--border-subtle); }
+.draw-panel { grid-area: panel; min-height: 0; overflow-y: auto; padding: var(--space-4); background: var(--surface); border-left: 1px solid var(--border-subtle); }
 .draw-panel section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-bottom: var(--space-5); }
 .draw-panel h3 { margin: 0; font-size: 14px; }
 .draw-panel p { margin: 0; }
@@ -49,9 +50,66 @@ iconforge-draw-screen { display: block; flex: 1; min-height: 0; overflow: auto; 
 .draw-sheet-toggle, .draw-panel .draw-sheet-close { display: none; }
 .draw-announcement { margin: 0; padding: var(--space-1) var(--space-4); min-height: 1.9em; font-size: 13px; color: var(--text-muted); background: var(--surface); border-top: 1px solid var(--border-subtle); }
 
+
+// The set as tiles (D3): a strip that scrolls sideways, with the actions beside or under it.
+.draw-tiles { grid-area: tiles; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4);
+  background: var(--surface); border-top: 1px solid var(--border-subtle); }
+.draw-strip { flex: 1 1 320px; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; padding: 3px; overscroll-behavior-x: contain; }
+.draw-strip-space { flex: none; }
+.draw-tile { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 68px; padding: 4px; font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); cursor: pointer; }
+// Pictures are drawn in dark ink, so they sit on a light swatch in both themes.
+.draw-tile img { background: #fff; border-radius: 3px; object-fit: contain; }
+.draw-tile[aria-current='true'] { border-color: var(--focus); box-shadow: inset 0 0 0 2px var(--focus); font-weight: 600; }
+.draw-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; }
+.draw-tile-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.4; }
+.draw-tile-done { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #17663a; color: #fff; }
+.draw-tile-done if-icon { width: 12px; height: 12px; }
+.draw-tile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.draw-done-count { font-size: 13px; color: var(--text-muted); }
+
+.draw-kits { width: min(440px, calc(100vw - 16px)); max-height: min(640px, 85dvh); overflow-y: auto; padding: var(--space-4); color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-control); box-shadow: var(--elevation-canvas); }
+.draw-kits::backdrop { background: rgb(0 0 0 / .45); }
+.draw-kits h3 { margin: 0 0 var(--space-2); font-size: 16px; }
+.draw-kits p { margin: 0 0 var(--space-2); }
+.draw-kits ul { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-3); }
+.draw-kits li p { margin: var(--space-1) 0 0; }
+
+// The preview (D3): the icon at its real sizes and in sample interfaces, on a light and a dark surface whatever the app's theme.
+.draw-previews { grid-area: preview; display: block; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4); background: var(--surface);
+  border-left: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
+.draw-previews:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.draw-previews h3 { margin: 0 0 var(--space-2); font-size: 14px; }
+.draw-sample { margin-bottom: var(--space-2); padding: var(--space-2); border: 1px solid #c6ccd8; border-radius: var(--radius-control); background: #fff; color: #17233d; font-size: 12px; }
+.draw-sample.dark { background: #17233d; color: #fff; border-color: #4a5673; }
+.draw-sample-name { margin: 0 0 var(--space-1); font-weight: 600; }
+.draw-sizes { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-1); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
+.draw-sizes li { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.draw-sizes img, .draw-mock img { display: block; object-fit: contain; flex: none; }
+.draw-mock { display: grid; gap: var(--space-1); }
+.draw-mock-toolbar, .draw-mock-row, .draw-mock-tabs { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1); border-radius: 6px; background: #eef0f5; }
+.dark .draw-mock-toolbar, .dark .draw-mock-row, .dark .draw-mock-tabs { background: #243253; }
+.draw-mock-toolbar span { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 6px; }
+.draw-mock-toolbar span.on { background: #fff; border-color: #7b869f; }
+.dark .draw-mock-toolbar span.on { background: #17233d; }
+.draw-mock-row span, .draw-mock-tabs span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.draw-mock-tabs { justify-content: space-around; }
+.draw-mock-tabs > span { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; flex: 1; border-bottom: 2px solid transparent; }
+.draw-mock-tabs > span.on { border-bottom-color: currentColor; font-weight: 600; }
+
+// Room for the preview beside the canvas: it is free space there, since the canvas is as tall as the window allows.
+@media (min-width: 1100px) {
+  .draw-body { grid-template-columns: minmax(0, 1fr) 240px 264px; grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: 'stage preview panel' 'tiles preview panel'; }
+  .draw-previews { border-bottom: 0; }
+}
+
 @media (max-width: 720px) {
   .draw-screen { height: auto; }
-  .draw-body { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+  .draw-body { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: 'stage' 'tiles' 'preview'; }
+  .draw-tiles { padding: var(--space-2); }
+  .draw-strip { flex-basis: 100%; }
+  .draw-previews { overflow: visible; border-left: 0; }
   .draw-stage { margin: var(--space-2); height: min(calc(100vw - 16px), 70dvh); }
   .draw-sheet-toggle { display: inline-block; }
   .draw-panel { display: none; }

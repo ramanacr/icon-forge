@@ -38,10 +38,11 @@ Draw with a mouse, trackpad, finger or pen, much as you would write a letter. Ea
 
 1. **Draw new icon** (left rail) makes an empty icon and opens the Draw screen. To draw on the selected icon, use **Draw** above the canvas. Both are also in the command palette ("Draw icon", "Draw a new icon").
 
-On a phone, drawing is the one thing you can edit: the same buttons and commands work, and before there is a project, **Draw new icon** under the "Mobile preview only" line creates one. **Pen settings** opens the assists, pen and background picture as a sheet. One finger draws; a second finger cancels the stroke, so a pinch never leaves a mark. Exporting, saving to a file and the other edits still need a larger screen; your drawings are kept in the phone's browser, which may clear its storage, and there is no way yet to move them off the phone.
 2. Draw on the large canvas. The guides show the safe area, the centre lines and the circle, square, portrait and landscape keylines; hide them with **Show guides** (or G). The choice is remembered. Shapes already in the icon are shown, so new strokes can join them.
 3. When you lift the pen, the stroke is tidied: a near-straight line becomes a line, a rough circle, ellipse, rectangle or triangle becomes that shape, a tap becomes a dot, and everything else stays a smoothed freehand path. Ends snap to other strokes, guides and the grid.
 4. Press **Done** to return to the editor. Every stroke is an ordinary layer, saved as you go.
+
+On a phone, drawing is the one thing you can edit: the same buttons and commands work, and before there is a project, **Draw new icon** under the "Mobile preview only" line creates one. **Pen settings** opens the assists, pen and background picture as a sheet. The set tiles sit under the canvas and scroll sideways, with the preview below them. One finger draws; a second finger cancels the stroke, so a pinch never leaves a mark. Exporting, saving to a file and the other edits still need a larger screen; your drawings are kept in the phone's browser, which may clear its storage, and there is no way yet to move them off the phone.
 
 | Control | What it does |
 | --- | --- |
@@ -52,9 +53,19 @@ On a phone, drawing is the one thing you can edit: the same buttons and commands
 | **Assists** | Switch straightening, shape recognition and snapping to the grid, strokes or guides on or off, and set the smoothing |
 | **Pen** | Width, line ends and corners, taken from the set style. A note tells you when yours differ; **Use the set style** puts them back |
 
-Pen pressure is ignored. While a pen is in use, touches are ignored, so you can rest your hand on the screen. As in the rest of the editor, phones (a narrow touch screen) can browse and preview but not draw.
+Pen pressure is ignored. While a pen is in use, touches are ignored, so you can rest your hand on the screen.
 
 Drawing needs a pointing device. With a keyboard only, use the **Add shape** buttons in the editor, or **Add path** in Expert mode.
+
+### Draw a whole set
+
+The tiles under the canvas are your icons, in the order they were added. The one you are drawing is highlighted.
+
+- **Move between icons:** choose a tile, or use **Previous icon** and **Next icon** (the [ and ] keys). With the keyboard the tiles are one tab stop: the arrow keys, Home and End move between them and Enter opens one.
+- **Mark done** puts a check mark on the icon's tile (and on its card in the Set overview, which counts them). It is saved in the project file, can be undone, and changes nothing that is exported. Choose it again to clear it; a duplicated icon starts not done.
+- **Start from a kit** adds a set of named, empty icons to draw: **App basics** (home, search, settings, user, bell, plus, close, menu, check, trash, edit, share), **Commerce** (cart, bag, tag, credit-card, receipt, gift, truck, package, store, percent, heart, star) or **Media** (play, pause, stop, skip-back, skip-forward, volume, volume-off, microphone, camera, image, video, music). Kits are names only, with no artwork. Names you already have are skipped, an untouched first `icon-1` is replaced, and one **Undo** removes the whole kit.
+- **Preview** shows the icon at 16, 20, 24, 32 and 48 px and in a sample toolbar, list row and tab bar (with its neighbours in the set), on a light and a dark surface. It updates after every stroke.
+- **Export…** (not on phones) opens the usual [export dialog](#export). Tiles you have not drawn yet are exported as empty icons, as they are in any export: draw them, or **Undo** the kit before you start on it if you want fewer. The web app cannot delete a single icon yet.
 
 ### Background picture
 
@@ -253,5 +264,6 @@ Open the **command palette** with **Ctrl/Cmd+K** or the **Commands** button. Typ
 | Delete / Backspace on a focused layer | Remove layer |
 | Shift-click | Add to selection |
 | B / E / G on the Draw screen | Pen, eraser, show or hide guides |
+| [ / ] on the Draw screen | Previous or next icon of the set |
 
 Palette-only commands include adding each shape, Align/Distribute, Flip, Boolean operations, Outline stroke, grid and size preview toggles, Make consistent, Export, and "Go to icon <name>".

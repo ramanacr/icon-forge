@@ -52,6 +52,8 @@ export interface IconV1 {
   font?: { codepoint?: number; glyphName?: string; ligature?: string; advance?: number; lsb?: number };
   /** Schema 1.1: a ready-made motion, exported as CSS (`motion.css`). Raster and font exports stay still. */
   motion?: IconMotionV1;
+  /** Schema 1.1: the author marked this icon as finished (Draw screen tiles). Workflow state only: no export reads it. */
+  done?: true;
   recipeRef?: UUID;
   provenanceIds: UUID[];
   ruleOverrides?: Partial<Record<RuleCode, Severity>>;

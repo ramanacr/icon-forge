@@ -42,7 +42,12 @@ describe('no DOM or script injection sinks in shipped sources', () => {
       'apps/web/src/app.ts: icon.after',
       'apps/web/src/app.ts: icon.before',
       'apps/web/src/app.ts: sample.source',
+      'apps/web/src/draw-previews.ts: icon.src',
+      'apps/web/src/draw-previews.ts: icon.src',
+      'apps/web/src/draw-previews.ts: sample.current.src',
+      'apps/web/src/draw-previews.ts: sample.current.src',
       'apps/web/src/draw-screen.ts: pictureUrl()',
+      'apps/web/src/draw-tiles.ts: tile.src',
       'apps/web/src/font-lab.ts: glyph.sourceUrl',
       'apps/web/src/recipe-panel.ts: shot.url',
       'apps/web/src/set-overview.ts: item.preview',
@@ -51,6 +56,7 @@ describe('no DOM or script injection sinks in shipped sources', () => {
     // Each of those values is produced by this app from the canonical model: an SVG data URI or a blob URL.
     const app = text.get('apps/web/src/app.ts')!;
     expect(app).toMatch(/data:image\/svg\+xml/);
+    expect(text.get('apps/web/src/draw-tiles-model.ts')!).toMatch(/data:image\/svg\+xml/);
   });
 
   it('keeps remote origins out of the product code (local-first: nothing is fetched from third parties)', () => {

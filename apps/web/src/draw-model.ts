@@ -184,12 +184,18 @@ export function fitIconStroke(project: ProjectV1, icon: IconV1, samples: readonl
 /** A Draw screen edit: the same command types the pen and shape tools send, wrapped in an envelope by the workspace. */
 export type DrawEdit =
   | { type: 'node.add'; payload: { iconId: string; index: number; node: SceneNodeV1 } }
-  | { type: 'node.remove'; payload: { iconId: string; nodeIds: string[] } };
+  | { type: 'node.remove'; payload: { iconId: string; nodeIds: string[] } }
+  | { type: 'icon.add'; payload: { icon: IconV1 } }
+  | { type: 'icon.remove'; payload: { iconId: string } }
+  | { type: 'icon.updateMetadata'; payload: { iconId: string; patch: { done: true | null } } };
 
 export const addEdit = (iconId: string, index: number, node: SceneNodeV1): DrawEdit => ({ type: 'node.add', payload: { iconId, index, node } });
 export const removeEdit = (iconId: string, nodeIds: string[]): DrawEdit => ({ type: 'node.remove', payload: { iconId, nodeIds } });
 /** "Undo snap": swap the recognised node for the freehand fit at the same place, as one transaction (one undo step). */
 export const undoSnapEdits = (iconId: string, index: number, node: SceneNodeV1): DrawEdit[] => [removeEdit(iconId, [node.id]), addEdit(iconId, index, node)];
+
+/** "Mark done" and its opposite (D3): one command, one undo step. */
+export const doneEdit = (iconId: string, done: boolean): DrawEdit => ({ type: 'icon.updateMetadata', payload: { iconId, patch: { done: done ? true : null } } });
 
 /** The layers Clear and the eraser may remove: top-level and unlocked. */
 export const erasable = (nodes: readonly SceneNodeV1[]): SceneNodeV1[] => nodes.filter(node => !node.locked);

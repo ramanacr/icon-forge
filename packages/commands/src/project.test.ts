@@ -430,6 +430,23 @@ describe('project command handlers', () => {
       iconId: icon.id, patch: { motion: { ...spin, durationMs: 50 } } } })).toThrow();
   });
 
+  it('marks an icon done and not done as one reversible patch each; a duplicate is not done', () => {
+    const created = applyProjectCommand(null, { ...envelope, type: 'project.create', payload: { id, name: 'Set' } });
+    const added = applyProjectCommand(created.project, { ...envelope, type: 'icon.add', payload: { icon } });
+    const set = applyProjectCommand(added.project, { ...envelope, type: 'icon.updateMetadata', payload: { iconId: icon.id, patch: { done: true } } });
+    expect(set.project.icons[0]?.done).toBe(true);
+    expect(set.patches).toEqual([{ op: 'insert', path: ['icons', '0', 'done'], value: true }]);
+    expect(set.inversePatches).toEqual([{ op: 'remove', path: ['icons', '0', 'done'], value: true }]);
+    const copy = applyProjectCommand(set.project, { ...envelope, type: 'icon.duplicate',
+      payload: { iconId: icon.id, newIconId: '0198e09b-a810-7000-8000-000000000099', idMap: {} } });
+    expect(copy.project.icons[1]).not.toHaveProperty('done');
+    const cleared = applyProjectCommand(set.project, { ...envelope, type: 'icon.updateMetadata', payload: { iconId: icon.id, patch: { done: null } } });
+    expect(cleared.project.icons[0]).not.toHaveProperty('done');
+    expect(() => applyProjectCommand(added.project, { ...envelope, type: 'icon.updateMetadata', payload: { iconId: icon.id, patch: { done: null } } }))
+      .toThrow('icon.done.not-set');
+    expect(() => assertCommandEnvelope({ ...envelope, type: 'icon.updateMetadata', payload: { iconId: icon.id, patch: { done: false } } })).toThrow();
+  });
+
   it('upserts and removes an export profile with bounded inverse patches', () => {
     const created = applyProjectCommand(null, { ...envelope, type: 'project.create', payload: { id, name: 'Medical' } });
     const profile = { id: '0198e09b-a810-7000-8000-000000000040', name: 'web-icons', target: 'svg' as const,

@@ -787,6 +787,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   private refresh(): void {
+    this.drawScreen?.instance.keepIcon();
     const project = this.workspace.project;
     if (this.batchPreview() && this.batchPreview()!.revision !== project?.revision) this.batchPreview.set(null);
     const icon = this.workspace.icon;
@@ -975,15 +976,16 @@ export class App implements OnInit, OnDestroy {
         this.thumbnailCache.set(icon.id, preview);
       }
       const warnings = validation?.warnings.get(icon.id) ?? [];
-      return { id: icon.id, name: icon.name, preview, warnings: warnings.slice(0, 2),
+      return { id: icon.id, name: icon.name, preview, done: icon.done, warnings: warnings.slice(0, 2),
         moreWarnings: Math.max(0, warnings.length - 2) };
     }));
     this.overviewPadTop.set(window.padTop);
     this.overviewPadBottom.set(window.padBottom);
     const flagged = validation ? filtered.filter(icon => validation.warnings.has(icon.id)).length : 0;
+    const done = filtered.filter(icon => icon.done).length;
     this.overviewSummary.set(filtered.length
       ? `${filtered.length} ${filtered.length === 1 ? 'icon' : 'icons'}${validation
-        ? flagged ? `, ${flagged} with warnings` : ', no warnings' : ', checking…'}`
+        ? flagged ? `, ${flagged} with warnings` : ', no warnings' : ', checking…'}${done ? `, ${done} done` : ''}`
       : 'No matching icons');
   }
 
@@ -1398,7 +1400,8 @@ export class App implements OnInit, OnDestroy {
       const app = this;
       this.drawScreen.instance.open({ workspace: this.workspace, canQueueEdit: this.canQueueEdit, status: this.status, mod: this.mod,
         run: action => app.run(action), close: () => app.closeDraw(),
-        trace: this.tracerInBuild && !this.previewOnly() ? (file, event) => void app.openTraceImage(event, file) : null });
+        trace: this.tracerInBuild && !this.previewOnly() ? (file, event) => void app.openTraceImage(event, file) : null,
+        select: id => app.chooseIcon(id), export: this.previewOnly() ? null : event => app.openExportWizard(event) });
       this.appRef.tick();
       this.drawScreen.instance.refresh();
       this.drawScreen.location.nativeElement.querySelector('.draw-tools button')?.focus();

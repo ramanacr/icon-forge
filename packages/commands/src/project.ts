@@ -123,6 +123,8 @@ export type IconMetadataPatch = Partial<Pick<IconV1, 'aliases' | 'tags' | 'acces
   font?: IconV1['font'] | null;
   /** Schema 1.1 motion; explicit null removes it. */
   motion?: IconV1['motion'] | null;
+  /** Schema 1.1 done mark; explicit null removes it. */
+  done?: true | null;
 };
 
 export type HistoryCommand = EnvelopeBase & (
@@ -886,7 +888,7 @@ export function applyProjectCommand(project: ProjectV1 | null, command: ProjectC
           inversePatches.push({ op: 'replace', path: [...path, 'ruleOverrides'], before: after, after: before });
         }
       }
-      for (const field of ['font', 'motion'] as const) {
+      for (const field of ['font', 'motion', 'done'] as const) {
         if (!Object.hasOwn(patch, field)) continue;
         if (patch[field] === undefined) throw new TypeError(`icon.${field}.invalid`);
         const before = icons[index]![field];

@@ -571,4 +571,5 @@ No test was skipped, retried or loosened. Counts below are Firefox runs pinned w
 
 ## Sketch mode (Phase 10)
 
-- **Phase 10, D1 (2026-12-27): done.** `packages/sketch` stroke engine (fitting, straighten, shape recognition, snapping, keyline guides), 15 of 15 test strokes recognised, golden SVGs, strict import and `node.add` round trips; [ADR-037](adr/ADR-037-sketch-strokes.md). D2 (Draw screen) and D3 (set tiles) not started.
+- **Phase 10, D1 (2026-12-27): done.** `packages/sketch` stroke engine (fitting, straighten, shape recognition, snapping, keyline guides), 15 of 15 test strokes recognised, golden SVGs, strict import and `node.add` round trips; [ADR-037](adr/ADR-037-sketch-strokes.md). D2 and D3 are below.
+- **Phase 10, D2 (2026-12-28): done.** Draw screen (keyline guides, pen, eraser, Undo snap, assists, palm rejection), "Draw new icon", and a background picture to draw over that is kept in the browser and never exported; [ADR-037](adr/ADR-037-sketch-strokes.md). Deferred: partial erase, merging joined strokes, drawing on phones (preview only by product rule), a check with real stylus and trackpad hardware, and the manual AT run (flow F15). D3 (set tiles) not started.

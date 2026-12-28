@@ -19,6 +19,7 @@ export interface PaletteHost {
   readonly booleanReason: Value<string | null>; readonly outlineReason: Value<string | null>;
   readonly icons: Value<{ id: string; name: string }[]>; readonly activeIconId: Value<string | null>;
   runSaveProject(): void; runSaveProjectAs(): void; openExportWizard(): void; toggleOverview(): void; runAddIcon(): void; openTraceImage(origin?: Event): void;
+  openDraw(): void; runDrawNewIcon(): void;
   runUndo(): void; runRedo(): void; runGroup(): void; runUngroup(): void; runDeleteSelection(): void;
   runAddRectangle(outline?: boolean): void; runAddRoundedRectangle(): void; runAddEllipse(outline?: boolean): void;
   runAddLine(): void; runAddPolygon(): void; runAddPolyline(): void; runAddPath(): void;
@@ -75,6 +76,9 @@ const ENTRIES: Entry[] = [
   { id: 'project.overview', title: 'Toggle set overview', group: 'Project', keywords: 'grid all icons', check: needProject, run: host => host.toggleOverview() },
   { id: 'project.consistent', title: 'Make consistent…', group: 'Project', keywords: 'batch style normalize stroke radius paint', check: needEdit, run: host => host.runMakeConsistent() },
   { id: 'icon.add', title: 'Add icon', group: 'Project', keywords: 'new blank', check: needEdit, run: host => host.runAddIcon() },
+  { id: 'icon.draw', title: 'Draw icon', group: 'Project', keywords: 'sketch freehand pen pencil', check: needEdit, run: host => host.openDraw() },
+  { id: 'icon.drawNew', title: 'Draw a new icon', group: 'Project', keywords: 'sketch freehand pen blank',
+    check: host => needProject(host) ?? (host.canQueueEdit() ? null : 'Editing is unavailable (read-only or recovering).'), run: host => host.runDrawNewIcon() },
   // The tracer is left out of release builds until its legal review is recorded (types/build-flags.d.ts).
   ...(__ICONFORGE_TRACER__ ? [{ id: 'icon.trace', title: 'Trace image…', group: 'Project', keywords: 'bitmap png jpeg webp import vectorize convert raster logo', check: host => needProject(host) ?? (host.canEdit() ? null : 'Editing is unavailable (read-only, busy or recovering).'), run: host => host.openTraceImage() } satisfies Entry] : []),
   { id: 'history.undo', title: 'Undo', group: 'Edit', keywords: 'revert history', shortcut: key('KeyZ', { mod: true }), check: needEdit, run: host => host.runUndo() },

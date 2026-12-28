@@ -218,6 +218,9 @@ importers:
       '@iconforge/rules':
         specifier: workspace:*
         version: link:../../packages/rules
+      '@iconforge/sketch':
+        specifier: workspace:*
+        version: link:../../packages/sketch
       '@iconforge/trace':
         specifier: workspace:*
         version: link:../../packages/trace

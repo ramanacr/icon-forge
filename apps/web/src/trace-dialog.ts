@@ -220,7 +220,8 @@ export class TraceDialog {
 
   sizeText = size;
 
-  open(host: TraceHost, origin?: Event | HTMLElement | null): void {
+  /** `file` skips the picker: the Draw screen hands over its background picture ("Trace it automatically instead"). */
+  open(host: TraceHost, origin?: Event | HTMLElement | null, file?: File): void {
     const wasOpen = this.isOpen();
     if (!wasOpen) this.focusReturn.capture(origin);
     this.hostRef = host;
@@ -230,6 +231,7 @@ export class TraceDialog {
     this.grid.set(preset === 16 || preset === 32 ? preset : 24);
     this.session.update(round => round + 1);
     this.isOpen.set(true);
+    if (file) void this.load(file);
   }
 
   close(): void {

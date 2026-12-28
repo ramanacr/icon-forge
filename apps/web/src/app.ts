@@ -49,7 +49,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
   selector: 'iconforge-root',
   template: `
     <main class="shell">
-      <header class="topbar">
+      <header class="topbar" [hidden]="drawing()">
         <strong class="brand">IconForge</strong>
         <span class="project-name">{{ projectName() }}</span>
         @if (hasProject()) {
@@ -100,17 +100,18 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           (applyUpdate)="runApplyUpdate()" (dismissUpdate)="dismissUpdate()" (saveProject)="runSaveProject()" (reloadAnyway)="reloadForUpdate()"
           (notNow)="confirmUpdateReload.set(false)" (toggleRecovered)="showRecovered.set(!showRecovered())" (dismissRecovered)="dismissRecovered()" />
       }
-      @if (showHomeScreen()) {
+      @if (showHomeScreen() && !drawing()) {
         @defer (on immediate) {
           <iconforge-home [disabled]="busy() || previewOnly()" [hasProject]="hasProject()" [recent]="recent()"
             (start)="runStart($event.kind, $event.choices)" (importSet)="runImportSet($event.event, $event.choices)"
             (openSaved)="openProjectInput.click()" (openRecent)="runOpenRecent($event)" (back)="showHome.set(false)" />
         }
       }
-      <div class="layout" [hidden]="showHomeScreen()">
+      <div class="layout" [hidden]="showHomeScreen() || drawing()">
         <aside class="sidebar" aria-label="Project assets">
           <h2>Icons</h2>
           <star-button class="rail-action" variant="secondary" fullWidth (pressed)="runAddIcon()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Add icon</star-button>
+          <star-button class="rail-action" variant="secondary" fullWidth (pressed)="runDrawNewIcon($event)" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Draw new icon</star-button>
           <star-button class="rail-action" variant="secondary" fullWidth (pressed)="toggleStarters()" [disabled]="!hasProject()"><ng-template starIcon="icon">@if (showStarters()) { <if-icon name="caret-up" /> } @else { <if-icon name="books" /> }</ng-template>{{ showStarters() ? 'Hide starters' : 'Pick starter' }}</star-button>
           @if (showStarters()) {
             @defer (on immediate) {
@@ -158,6 +159,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           <div class="toolbar">
             <star-button variant="secondary" (pressed)="toggleOverview()" [disabled]="!hasProject()"><ng-template starIcon="icon">@if (showOverview()) { <if-icon name="pencil-simple" /> } @else { <if-icon name="stack" /> }</ng-template>{{ showOverview() ? 'Return to editor' : 'Set overview' }}</star-button>
             @if (!showOverview()) {
+              <star-button variant="secondary" (pressed)="openDraw($event)" [disabled]="!canEdit() || !hasIcon()"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Draw</star-button>
               @for (group of toolGroups(); track group.label) {
                 <div class="tool-group" role="group" [attr.aria-label]="group.label">
                   @for (tool of group.tools; track tool.label) {
@@ -473,6 +475,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
           </div>
         </star-dialog>
       }
+      <ng-container #drawHost />
       <ng-container #paletteHost />
       <ng-container #traceHost />
     </main>`,
@@ -488,6 +491,10 @@ export class App implements OnInit, OnDestroy {
   @ViewChild('paletteHost', { read: ViewContainerRef }) paletteHost?: ViewContainerRef;
   private palette: ComponentRef<CommandPalette> | null = null;
   @ViewChild('traceHost', { read: ViewContainerRef }) traceHost?: ViewContainerRef;
+  @ViewChild('drawHost', { read: ViewContainerRef }) drawHost?: ViewContainerRef;
+  private drawScreen: ComponentRef<import('./draw-screen.js').DrawScreen> | null = null;
+  readonly drawing = signal(false);
+  private drawReturn = new FocusReturn();
   /** False in release builds until the tracer's legal review is recorded (types/build-flags.d.ts, BLOCKERS.md H-06). */
   readonly tracerInBuild = __ICONFORGE_TRACER__;
   private traceDialog: ComponentRef<InstanceType<Awaited<ReturnType<typeof loadTraceDialog>>['TraceDialog']>> | null = null;
@@ -523,6 +530,7 @@ export class App implements OnInit, OnDestroy {
   protected num(value: number | null): string { return value === null ? '' : String(value); }
   private readonly onPhoneMediaChange = (): void => {
     this.previewOnly.set(this.phoneMedia.matches);
+    if (this.phoneMedia.matches) this.closeDraw();
     if (this.workspace) this.refresh();
   };
   private dragFrame: { pointerId: number; startX: number; startY: number; scaleX: number; scaleY: number;
@@ -853,6 +861,9 @@ export class App implements OnInit, OnDestroy {
     this.refreshOverview(project);
     this.refreshSizePreview(project, icon);
     this.renderCanvas();
+    // Undo can remove the icon being drawn (a new icon's own add): leave the Draw screen then.
+    if (this.drawScreen && !icon) this.closeDraw();
+    else this.drawScreen?.instance.refresh();
   }
 
   private renderCanvas(): void {
@@ -1362,11 +1373,43 @@ export class App implements OnInit, OnDestroy {
     } catch (error) { this.error.set(this.message(error)); }
   }
 
+  /** Draw (ADR-037, lazy): the screen and the sketch engine load on first use. */
+  async openDraw(origin?: Event): Promise<void> {
+    if (!this.canQueueEdit() || !this.hasIcon() || !this.drawHost || this.drawing()) return;
+    this.drawReturn.capture(origin);
+    this.drawing.set(true);
+    try {
+      const { DrawScreen } = await import('./draw-screen.js');
+      if (!this.drawing()) return;
+      this.showHome.set(false);
+      this.drawScreen = this.drawHost.createComponent(DrawScreen);
+      const app = this;
+      this.drawScreen.instance.open({ workspace: this.workspace, canQueueEdit: this.canQueueEdit, status: this.status, mod: this.mod,
+        run: action => app.run(action), close: () => app.closeDraw(),
+        trace: this.tracerInBuild ? (file, event) => void app.openTraceImage(event, file) : null });
+      this.appRef.tick();
+      this.drawScreen.instance.refresh();
+      this.drawScreen.location.nativeElement.querySelector('.draw-tools button')?.focus();
+    } catch (error) { this.closeDraw(); this.error.set(this.message(error)); }
+  }
+  closeDraw(): void {
+    if (!this.drawing()) return;
+    this.drawScreen?.destroy();
+    this.drawScreen = null;
+    this.drawing.set(false);
+    this.appRef.tick();
+    this.drawReturn.restore();
+  }
+  runDrawNewIcon(origin?: Event): void {
+    const invoker = FocusReturn.invokerOf(origin);
+    void this.run(() => this.workspace.addIcon()).then(() => this.openDraw(invoker ? ({ currentTarget: invoker } as unknown as Event) : undefined));
+  }
+
   /**
    * Trace image (ADR-030, lazy): the dialog, its worker and the tracer load on first use. The traced SVG comes back through
    * `addTracedIcon` and enters as an ordinary `icon.importSvg` command.
    */
-  async openTraceImage(origin?: Event): Promise<void> {
+  async openTraceImage(origin?: Event, file?: File): Promise<void> {
     if (!this.canEdit() || !this.traceHost) return;
     // A build-time constant: when it is false the bundler drops this block, and with it the dialog, its worker and the tracer.
     if (__ICONFORGE_TRACER__) {
@@ -1380,7 +1423,7 @@ export class App implements OnInit, OnDestroy {
           gridSize: () => this.workspace.project?.designSystem.grid.width ?? 24,
           canEdit: () => this.canEdit() || this.traceBusy,
           addTracedIcon: (svg, fileName, tracedFrom) => this.addTracedIcon(svg, fileName, tracedFrom),
-        }, invoker);
+        }, invoker, file);
       } catch (error) { this.error.set(this.message(error)); }
     }
   }

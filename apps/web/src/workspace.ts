@@ -8,6 +8,7 @@ import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloa
   requestPersistentStorage, pickProjectFileHandle, pickProjectFileToOpen, saveProjectFile, type StorageDurability, type WritableProjectHandle } from '@iconforge/persistence';
 import { nameTracedLayers, quantize, quantizeMatrix, type ComponentV1, type IconMotionV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type TracedFromV1, type VariantV1 } from '@iconforge/project-model';
 import { evaluateIconRules, proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
+import type { DrawEdit } from './draw-model.js';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
 import { assertComponentRenders, cloneWithFreshIds, findNode, overridesForEdit, slugName, unboundParameters, variantScene } from './components-model.js';
@@ -559,6 +560,22 @@ export class BrowserWorkspace {
     if (!name || name.length > 120) throw new TypeError('Project name must be 1–120 characters');
     if (name === project.name) return;
     await this.persist({ ...this.base(project.id), type: 'project.rename', payload: { name } });
+  }
+
+  /**
+   * Draw screen edits (ADR-037): one command is one journal entry and one undo step; several commit as one transaction, so "undo snap"
+   * (remove and add) is one step too.
+   */
+  async applyDrawEdits(edits: readonly DrawEdit[]): Promise<void> {
+    const project = this.project;
+    if (!project || !edits.length) throw new TypeError('Create a project first');
+    const commands = edits.map((edit, index): CommandEnvelopeV1 => ({ ...this.base(project.id), ...edit,
+      expectedRevision: this.dispatcher.revision + index }));
+    if (commands.length === 1) await this.persist(commands[0]!);
+    else {
+      await this.persistTransaction(commands);
+      if (this.project) this.selection.reconcile(this.project);
+    }
   }
 
   async addIcon(): Promise<void> {

@@ -84,4 +84,29 @@ Results on 2026-12-27: 15 of 15 strokes recognised as expected; a 2000-sample st
 - A rough rectangle whose sides bow outwards can lose to the ellipse; a rounded rectangle with a radius near half its short side is taken for an ellipse or circle.
 - Polygon vertices are rounded to the grid one by one, so a triangle drawn deliberately off-grid moves by up to a quarter unit; turn grid snapping off to keep it.
 - Pressure is accepted and ignored: the set style fixes the stroke width.
-- Stroke joins are reported (`snaps[].endpoint`) but not merged into one path; D2 decides whether to merge.
+- Stroke joins are reported (`snaps[].endpoint`) but not merged into one path; D2 keeps them separate (below).
+
+## D2: the Draw screen (2026-12-28)
+- **A full-window view**, not a dialog or a tool in the editor canvas: the canvas takes the free height, and the editor is hidden until **Done**. It is a lazy component with its own budget bucket.
+- **One command per stroke** (`node.add`), queued with every other edit, so a stroke drawn while the last is saving is not lost. **Undo snap** is `node.remove` plus `node.add` of `result.freehand` with the same id and index, in one transaction (one undo step).
+- **Eraser**: whole layers only, one `node.remove` per gesture, hit-testing the flattened geometry (filled shapes also inside). Partial erase is deferred: it needs path splitting. **Clear all** removes every unlocked shape, since the model does not record which shapes were drawn.
+- **Joins are not merged.** Each stroke stays a layer, which keeps undo, the eraser and editing per stroke; round joins and caps make joined ends look continuous.
+- **Input**: pointer events with capture and coalesced events; pressure ignored. Palm rejection ignores touch while a pen is down and for 700 ms after it was last seen, and a pen takes over a stroke a resting palm began.
+- **Engine on the main thread.** Over 95 strokes in Chromium, `fitStroke` took 1.4 ms (median), 4.9 ms (95th percentile) and 11 ms (maximum), so a worker is not worth its round trip.
+- **Background picture** (a drawing aid): persisted per icon in IndexedDB, outside the project, so it survives a reload and can never be exported or shared with a project file. The cost is that removing an icon leaves its picture behind; the user guide says so.
+- **Phones** stay preview only, following the existing product rule; the layout works down to 390 px in a window with a fine pointer.
+
+### Thresholds with pointer input
+Strokes driven through the browser along jittered paths, three trials each, at three noise levels (wobble and jitter in icon units: mouse 0.1 and 0.05, trackpad 0.25 and 0.1, rough 0.4 and 0.18):
+
+| Stroke | mouse | trackpad | rough |
+| --- | --- | --- | --- |
+| line, diagonal | line 3/3 | line 3/3 | line 3/3 |
+| circle | circle 3/3 | circle 3/3 | circle 1/3 |
+| square, triangle | recognised 3/3 | recognised 3/3 | recognised 3/3 |
+| check mark | polyline 3/3 | polyline 3/3 | polyline 1/3 |
+| house roof, house body | polyline 3/3 | polyline 3/3 and 2/3 | polyline 3/3 and 2/3 |
+| door (4 × 6 units) | polyline 3/3 | freehand 3/3 | freehand 3/3 |
+| heart | freehand 3/3 (correct) | freehand 3/3 | freehand 3/3 |
+
+The misses fall back to the freehand path, which keeps what was drawn, rather than to a wrong shape, so the thresholds are unchanged. This is simulated input: a check with real trackpads and styluses is still open.

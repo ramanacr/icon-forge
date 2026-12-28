@@ -42,6 +42,7 @@ describe('no DOM or script injection sinks in shipped sources', () => {
       'apps/web/src/app.ts: icon.after',
       'apps/web/src/app.ts: icon.before',
       'apps/web/src/app.ts: sample.source',
+      'apps/web/src/draw-screen.ts: pictureUrl()',
       'apps/web/src/font-lab.ts: glyph.sourceUrl',
       'apps/web/src/recipe-panel.ts: shot.url',
       'apps/web/src/set-overview.ts: item.preview',

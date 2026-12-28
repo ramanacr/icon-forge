@@ -32,6 +32,34 @@ IconForge follows your system's light or dark setting. The moon button (**Dark t
 
 **Pick starter** (sidebar) opens a searchable picker with a category filter and paging. The library has 448 original, MIT-licensed icons in 14 categories. Choosing one adds it to the project with its source and licence recorded as provenance. Starters follow the project's grid.
 
+## Draw an icon
+
+Draw with a mouse, trackpad, finger or pen, much as you would write a letter. Each stroke becomes a clean vector stroke in the set's style.
+
+1. **Draw new icon** (left rail) makes an empty icon and opens the Draw screen. To draw on the selected icon, use **Draw** above the canvas. Both are also in the command palette ("Draw icon", "Draw a new icon").
+2. Draw on the large canvas. The guides show the safe area, the centre lines and the circle, square, portrait and landscape keylines; hide them with **Show guides** (or G). The choice is remembered. Shapes already in the icon are shown, so new strokes can join them.
+3. When you lift the pen, the stroke is tidied: a near-straight line becomes a line, a rough circle, ellipse, rectangle or triangle becomes that shape, a tap becomes a dot, and everything else stays a smoothed freehand path. Ends snap to other strokes, guides and the grid.
+4. Press **Done** to return to the editor. Every stroke is an ordinary layer, saved as you go.
+
+| Control | What it does |
+| --- | --- |
+| Pen (B), Eraser (E) | The eraser removes whole shapes that you tap or drag across, in one undo step. Locked layers stay |
+| Undo, Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) | One stroke at a time |
+| **Undo snap** | After a recognised shape: replaces it with your freehand stroke. One undo brings the shape back |
+| **Clear all** | Removes every unlocked shape of the icon, after asking. Undo restores them |
+| **Assists** | Switch straightening, shape recognition and snapping to the grid, strokes or guides on or off, and set the smoothing |
+| **Pen** | Width, line ends and corners, taken from the set style. A note tells you when yours differ; **Use the set style** puts them back |
+
+Pen pressure is ignored. While a pen is in use, touches are ignored, so you can rest your hand on the screen. As in the rest of the editor, phones (a narrow touch screen) can browse and preview but not draw.
+
+Drawing needs a pointing device. With a keyboard only, use the **Add shape** buttons in the editor, or **Add path** in Expert mode.
+
+### Background picture
+
+To draw over a photo, sketch or logo, choose **Add background picture** on the Draw screen (or drop a file on the canvas): PNG, JPEG or WebP, up to 20 MB and 4096 × 4096 pixels. It shows at 30 % opacity. Adjust **Picture opacity** and **Picture size**, turn on **Move picture** and drag it (or use the arrow keys on that button), **Fit to canvas**, untick **Show picture**, or **Remove picture**. To have IconForge trace it for you, choose **Trace it automatically instead**, which opens [Trace image](#trace-an-image) with the same file.
+
+**Privacy.** The picture is a drawing aid only. It is never added to the icon, never exported, never written to the project file or recovery data, and never leaves your device. It is kept in this browser's storage (IndexedDB, database `iconforge-draw`), one per icon, until you choose **Remove picture** or clear the site's data. Removing an icon or a project does not remove its picture, so remove pictures you do not want to keep, above all on a shared computer. If the browser cannot store it, the picture lasts until you close the page, and the screen says so.
+
 ## Drawing shapes
 
 Add shapes from the toolbar or the [command palette](#keyboard-shortcuts): rectangle, rounded rectangle (uses the set corner radius), ellipse, outlined rectangle and ellipse (stroked), line, polygon, polyline, and path (Expert only).
@@ -222,5 +250,6 @@ Open the **command palette** with **Ctrl/Cmd+K** or the **Commands** button. Typ
 | Arrow keys on a focused layer | Move one unit |
 | Delete / Backspace on a focused layer | Remove layer |
 | Shift-click | Add to selection |
+| B / E / G on the Draw screen | Pen, eraser, show or hide guides |
 
 Palette-only commands include adding each shape, Align/Distribute, Flip, Boolean operations, Outline stroke, grid and size preview toggles, Make consistent, Export, and "Go to icon <name>".

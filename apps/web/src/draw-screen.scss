@@ -1,0 +1,56 @@
+// Draw screen (ADR-037, D2). Loads with the lazy draw chunk, not the initial stylesheet; the slider partial is pulled in here for the same
+// reason (the checkbox partial comes from <iconforge-choice-styles>).
+@use '@star-ng/ui/styles/controls/slider';
+
+.topbar[hidden] { display: none; }
+/* The screen is a whole page of its own: it scrolls inside itself when the window is short or narrow. */
+iconforge-draw-screen { display: block; flex: 1; min-height: 0; overflow: auto; }
+.draw-screen { display: flex; flex-direction: column; min-height: 100%; height: 100%; background: var(--surface-page); }
+.draw-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border-subtle); }
+.draw-header h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.draw-status { flex: 1; min-width: 0; font-size: 13px; color: var(--text-muted); text-align: end; }
+.draw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border-subtle); }
+.draw-screen .star-btn { min-width: 44px; min-height: 44px; }
+.draw-screen star-checkbox { display: inline-flex; align-items: center; min-height: 44px; }
+.draw-screen star-checkbox label { min-height: 44px; align-items: center; }
+.draw-guides-toggle { margin-inline: var(--space-2); }
+.draw-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; }
+
+.draw-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; grid-template-rows: minmax(0, 1fr); }
+/* The canvas is the largest square the stage holds. */
+.draw-stage { container-type: size; min-width: 0; min-height: 0; display: grid; place-items: center; margin: var(--space-4); }
+.draw-surface { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); background: var(--surface); box-shadow: var(--elevation-canvas); color: var(--canvas-ink);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.draw-surface[data-tool='eraser'] { cursor: cell; }
+.draw-surface[data-tool='move'] { cursor: move; }
+.draw-picture, .draw-grid, .draw-guides, .draw-content, .draw-preview { pointer-events: none; }
+.draw-grid line { stroke: var(--canvas-grid); stroke-width: .025; }
+.draw-guides line, .draw-guides rect, .draw-guides circle { fill: none; stroke: var(--canvas-safe); }
+.draw-guides line { stroke-dasharray: .2 .3; }
+.draw-guides [data-guide='safe-area'] { stroke-dasharray: .5 .25; }
+.draw-guides [data-guide='keyline-portrait'], .draw-guides [data-guide='keyline-landscape'] { stroke-dasharray: .15 .2; }
+.draw-guides text { fill: var(--text-muted); stroke: var(--surface); stroke-width: .12em; paint-order: stroke; font-family: var(--font-ui); }
+.draw-content [data-erasing] { opacity: .25; }
+.draw-preview { fill: none; stroke: var(--canvas-ink); opacity: .7; }
+
+.draw-panel { overflow-y: auto; padding: var(--space-4); background: var(--surface); border-left: 1px solid var(--border-subtle); }
+.draw-panel section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-bottom: var(--space-5); }
+.draw-panel h3 { margin: 0; font-size: 14px; }
+.draw-panel p { margin: 0; }
+.draw-panel star-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.draw-panel select.star-input, .draw-panel star-input-number input { min-height: 44px; }
+.draw-panel input[type='range'] { min-height: 44px; }
+.draw-panel star-button { display: block; }
+.draw-panel .star-btn { width: 100%; white-space: normal; }
+.draw-checks { display: grid; }
+.draw-picture-actions { display: grid; gap: var(--space-2); }
+.draw-file { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.draw-error { color: var(--danger-text); font-size: 13px; font-weight: 600; }
+.draw-announcement { margin: 0; padding: var(--space-1) var(--space-4); min-height: 1.9em; font-size: 13px; color: var(--text-muted); background: var(--surface); border-top: 1px solid var(--border-subtle); }
+
+@media (max-width: 720px) {
+  .draw-screen { height: auto; }
+  .draw-body { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+  .draw-stage { margin: var(--space-2); height: min(calc(100vw - 16px), 70dvh); }
+  .draw-panel { overflow: visible; border-left: 0; border-top: 1px solid var(--border-subtle); }
+}

@@ -3,6 +3,7 @@ import { canonicalJson, type ExportProfileV1, type ProjectV1 } from '@iconforge/
 
 /** Export wizard model (UX_FLOWS step 8; WIREFRAMES "Export dialog"). Pure: the UI renders what this returns. */
 import { fontExportWarnings, fontOptionsOf, fontProfileFor } from './font-lab-model.js';
+import { isEmptyIcon } from './icon-actions.js';
 import { DEFAULT_ADVANCED, EXPORT_TARGETS, RASTER_UNAVAILABLE_REASON, defaultPackageName, type ExportAdvanced, type ExportTarget } from './export-cards.js';
 export * from './export-cards.js';
 
@@ -14,6 +15,8 @@ export interface ExportPlan {
   /** `exact` for compiled targets; `upper-bound` for the project file, which is compressed on save. */
   sizeKind: 'exact' | 'upper-bound';
   warnings: string[];
+  /** Icons with no shapes: left out of a compiled export unless `includeEmpty` (ADR-037). */
+  emptyIcons?: number;
   licence: LicenceImpact;
   /** Present when the compiler refused to build; nothing can be downloaded. */
   error: string | null;
@@ -126,13 +129,18 @@ type Prepared = { done: ExportPlan } | { scoped: ProjectV1; target: CompiledTarg
   framework?: FrameworkPackageOptions };
 type PlanBase = Omit<ExportPlan, 'filename' | 'files' | 'totalBytes' | 'warnings' | 'error'>;
 
-function prepare(project: ProjectV1, target: ExportTarget, advanced: ExportAdvanced, attachmentBytes: number): Prepared {
+function prepare(input: ProjectV1, target: ExportTarget, advanced: ExportAdvanced, attachmentBytes: number): Prepared {
+  // The project file is the whole project; every other target is a build, which skips empty icons unless asked.
+  const emptyIcons = target === 'project' ? 0 : input.icons.filter(isEmptyIcon).length;
+  const project = emptyIcons && !advanced.includeEmpty ? { ...input, icons: input.icons.filter(icon => !isEmptyIcon(icon)) } : input;
   const licence = analyseLicences(project);
-  const base: PlanBase = { target, licence, artifacts: null, manifestBytes: null, archive: null, sizeKind: 'exact' };
+  const base: PlanBase = { target, licence, ...(emptyIcons ? { emptyIcons } : {}), artifacts: null, manifestBytes: null, archive: null, sizeKind: 'exact' };
   const card = EXPORT_TARGETS.find(item => item.target === target);
   if (!card || card.unavailable) return { done: failure(base, [], card?.unavailable ?? 'Unknown export target.') };
   const warnings = [...licenceWarnings(licence), ...(target === 'font' ? fontExportWarnings(project) : [])];
-  if (!project.icons.length) return { done: failure(base, warnings, 'Add at least one icon before exporting.') };
+  if (!project.icons.length) {
+    return { done: failure(base, warnings, emptyIcons ? 'Every icon is empty. Draw something, or include empty icons.' : 'Add at least one icon before exporting.') };
+  }
   if (target === 'project') {
     const bytes = new TextEncoder().encode(canonicalJson(project)).length + attachmentBytes;
     const filename = `${safeName(project.name)}.iconproj`;
@@ -144,7 +152,8 @@ function prepare(project: ProjectV1, target: ExportTarget, advanced: ExportAdvan
 }
 
 function settled(project: ProjectV1, prepared: Exclude<Prepared, { done: ExportPlan }>, build: CompiledExport): ExportPlan {
-  return planFromBuild(project, prepared.target, build, prepared.warnings, prepared.licence);
+  const plan = planFromBuild(project, prepared.target, build, prepared.warnings, prepared.licence);
+  return prepared.base.emptyIcons ? { ...plan, emptyIcons: prepared.base.emptyIcons } : plan;
 }
 
 function failed(prepared: Exclude<Prepared, { done: ExportPlan }>, error: unknown): ExportPlan {

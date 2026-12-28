@@ -9,6 +9,7 @@ import { DexieProjectRepository, ProjectWriteLock, downloadArchiveBytes, downloa
 import { nameTracedLayers, quantize, quantizeMatrix, type ComponentV1, type IconMotionV1, type IconV1, type MatrixV1, type ParamValueV1, type ProjectV1, type ProvenanceRecordV1, type SceneNodeV1, type TracedFromV1, type VariantV1 } from '@iconforge/project-model';
 import { evaluateIconRules, proposeRuleFix, type RuleDiagnostic } from '@iconforge/rules';
 import type { DrawEdit } from './draw-model.js';
+import { neighbourAfterRemove, normalizeIconName, renameProblem } from './icon-actions.js';
 import { loadStarterLibrary, starterSvg, type StarterIconName } from './starter-library.js';
 import { previewBatchInWorker } from './batch-preview.js';
 import { assertComponentRenders, cloneWithFreshIds, findNode, overridesForEdit, slugName, unboundParameters, variantScene } from './components-model.js';
@@ -591,16 +592,26 @@ export class BrowserWorkspace {
     this.selection.clear();
   }
 
-  async renameIcon(requestedName: string): Promise<void> {
+  async renameIcon(requestedName: string, iconId = this.currentIconId): Promise<void> {
     const project = this.project;
-    const icon = this.icon;
+    const icon = project?.icons.find(item => item.id === iconId);
     if (!project || !icon) throw new TypeError('Select an icon first');
-    const name = requestedName.trim().toLowerCase().replace(/[\s_]+/g, '-');
-    if (name.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
-      throw new TypeError('Icon name must use letters, numbers and hyphens');
-    }
+    // Only the shape of the name is checked here: the model refuses a duplicate.
+    const problem = renameProblem([], icon.id, requestedName);
+    if (problem) throw new TypeError(problem);
+    const name = normalizeIconName(requestedName);
     if (name === icon.name) return;
     await this.persist({ ...this.base(project.id), type: 'icon.rename', payload: { iconId: icon.id, name } });
+  }
+
+  /** Removes one icon (ADR-037), one undo step. When it was the current one, its neighbour becomes current. */
+  async removeIcon(iconId: string): Promise<void> {
+    const project = this.project;
+    if (!project?.icons.some(icon => icon.id === iconId)) throw new TypeError('That icon no longer exists');
+    const next = neighbourAfterRemove(project.icons, iconId);
+    const current = this.currentIconId === iconId;
+    await this.persist({ ...this.base(project.id), type: 'icon.remove', payload: { iconId } });
+    if (current) { this.currentIconId = next; this.selection.clear(); }
   }
 
   async setIconAccessibility(kind: IconV1['accessibility']['kind'], requestedLabel: string): Promise<void> {
@@ -1594,8 +1605,8 @@ export class BrowserWorkspace {
     return true;
   }
 
-  /** Re-plans at click time so a stale dialog can never download an out-of-date build. */
-  async downloadExport(target: ExportTarget, advanced: ExportAdvanced): Promise<void> {
+  /** The file a download or a share gets. Re-plans at call time, so a stale dialog can never export an out-of-date build. */
+  async buildExport(target: ExportTarget, advanced: ExportAdvanced): Promise<{ filename: string; bytes: Uint8Array }> {
     let plan = await this.planExport(target, advanced);
     if (plan.error) throw new TypeError(plan.error);
     if (target === 'font' && plan.assignedCodepoints && await this.persistFontCodepoints(plan.assignedCodepoints)) {
@@ -1603,8 +1614,17 @@ export class BrowserWorkspace {
       plan = await this.planExport(target, advanced);
       if (plan.error) throw new TypeError(plan.error);
     }
-    if (target === 'project') { await this.downloadProject(); return; }
-    await downloadArchiveBytes(plan.filename, plan.archive!);
+    if (target !== 'project') return { filename: plan.filename, bytes: plan.archive! };
+    const project = this.project!;
+    let file = { filename: plan.filename, bytes: new Uint8Array() as Uint8Array };
+    await saveProjectFile(project, { attachments: await this.repository.loadOriginals(project.id),
+      download: async (filename, bytes) => { file = { filename, bytes }; } });
+    return file;
+  }
+
+  async downloadExport(target: ExportTarget, advanced: ExportAdvanced): Promise<void> {
+    const file = await this.buildExport(target, advanced);
+    await downloadArchiveBytes(file.filename, file.bytes);
   }
 
   pickProjectToOpen(): ReturnType<typeof pickProjectFileToOpen> { return pickProjectFileToOpen(); }

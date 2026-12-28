@@ -337,7 +337,7 @@ test('the palette opens Draw, and a narrow window stacks the canvas over the set
   await expect.poll(() => shapes(page)).toEqual(['ellipse']);
 });
 
-const tiles = (page: Page) => page.getByRole('toolbar', { name: 'Icons in this set' }).getByRole('button');
+const tiles = (page: Page) => page.getByRole('toolbar', { name: 'Icons in this set' }).locator('button.draw-tile');
 const tile = (page: Page, name: string) => tiles(page).and(page.getByRole('button', { name: new RegExp(`^${name}, \\d+ of \\d+`) }));
 const heading = (page: Page, name: string) => page.getByRole('heading', { name: `Draw ${name}`, exact: true });
 const picker = (page: Page) => page.getByRole('dialog', { name: 'Start from a kit' });
@@ -563,7 +563,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await button(page, 'Close settings').tap();
 
     // A starter kit: the strip scrolls sideways, the page does not, and Previous and Next are in reach.
-    await expect(button(page, 'Export…')).toHaveCount(0);
+    await expect(button(page, 'Export…')).toBeVisible();
     await button(page, 'Start from a kit').tap();
     await noScroll();
     expect(await smallButtons()).toEqual([]);

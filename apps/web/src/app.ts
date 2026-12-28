@@ -6,7 +6,7 @@ import { beginnerCapabilities, type BeginnerCapabilities } from './capabilities.
 import { assertBrowserCapabilities } from './browser-capabilities.js';
 import type { IconConsistencyWarning } from './consistency.js';
 import { filterStarters, loadStarterLibrary, starterCategories, type StarterEntry, type StarterIconName } from './starter-library.js';
-import { DEFAULT_ADVANCED, exportCards, formatBytes, licenceImpactSummary, type ExportAdvanced, type ExportTarget } from './export-cards.js';
+import { DEFAULT_ADVANCED, exportCards, type ExportAdvanced, type ExportTarget } from './export-cards.js';
 import type { Framework } from '@iconforge/compiler-core';
 import type { ExportPlan } from './export-wizard.js';
 import { overviewWindow } from './overview-window.js';
@@ -32,6 +32,8 @@ import { ExpertTools } from './expert-tools.js';
 import { Home, type StartChoices } from './home.js';
 import { SetOverview } from './set-overview.js';
 import { ExportOptions } from './export-options.js';
+import { ExportPlanView } from './export-plan.js';
+import { ExportShare } from './export-share.js';
 import { Notices } from './notices.js';
 import { StarterPicker } from './starter-picker.js';
 import { setThemePreference, storedThemePreference, type ThemePreference } from './theme.js';
@@ -60,7 +62,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
         <span class="status" role="status">{{ status() }}</span>
         @if (storageWarning()) {
           <span class="storage-warning" role="status">Browser storage may be cleared</span>
-          <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save to file</star-button>
+          <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canSave()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save to file</star-button>
         }
         @if (fileReminder()) { <span class="file-reminder" role="status">Save a project file to back up recent changes</span> }
         @if (readOnly()) {
@@ -79,12 +81,14 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
         <label class="file-pick star-btn star-btn--secondary star-btn--md"><if-icon name="upload-simple" />Open project file
           <input #openProjectInput type="file" accept=".iconproj,application/zip" (click)="onOpenProjectClick($event)" (change)="runOpenProject($event)" [disabled]="busy() || previewOnly()">
         </label>
-        <star-button variant="primary" (pressed)="openExportWizard($event)" [disabled]="!hasProject() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
+        @if (!previewOnly()) { <star-button variant="primary" (pressed)="openExportWizard($event)" [disabled]="!hasProject() || busy()"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button> }
         <star-button variant="secondary" (pressed)="runExport()" [disabled]="!hasIcon() || previewOnly()"><ng-template starIcon="icon"><if-icon name="file-svg" /></ng-template>Export SVG</star-button>
         <star-button variant="secondary" (pressed)="runDownloadSprite()" [disabled]="!canExportSprite() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="stack" /></ng-template>Download sprite</star-button>
+        @if (!previewOnly()) {
         <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save project</star-button>
         <star-button variant="secondary" (pressed)="runSaveProjectAs()" [disabled]="!canEdit()"><ng-template starIcon="icon"><if-icon name="floppy-disk-back" /></ng-template>Save as…</star-button>
         <star-button variant="secondary" (pressed)="runDownloadProject()" [disabled]="!hasProject() || busy() || previewOnly()"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download project</star-button>
+        }
         <div class="theme-group" role="group" aria-label="Theme">
           @for (option of themeOptions; track option.preference) {
             <star-button [variant]="themePreference() === option.preference ? 'primary' : 'secondary'" iconOnly [ariaLabel]="option.label" [ifTooltip]="option.label"
@@ -94,8 +98,12 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
         </div>
       </header>
       @if (previewOnly() && !drawing()) {
-        <div class="mobile-preview"><p role="status">Mobile preview only. You can draw icons here.</p>
+        <div class="mobile-preview"><p role="status">Mobile preview only. You can draw and export icons here.</p>
           @if (showHomeScreen()) { <star-button variant="primary" (pressed)="runDrawNewIcon($event)" [disabled]="busy() || (hasProject() && !canDraw())"><ng-template starIcon="icon"><if-icon name="pencil-simple" /></ng-template>Draw new icon</star-button> }
+          @if (hasProject()) {
+            <star-button variant="secondary" (pressed)="openExportWizard($event)" [disabled]="busy()"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
+            <star-button variant="secondary" (pressed)="runSaveProject()" [disabled]="!canSave()"><ng-template starIcon="icon"><if-icon name="floppy-disk" /></ng-template>Save project file</star-button>
+          }
         </div>
       }
       @defer (when updateReady() || !!recovered() || !!notice() || !!error()) {
@@ -185,7 +193,9 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
             <iconforge-set-overview [shown]="showOverview()" [query]="overviewQuery()" [summary]="overviewSummary()" [items]="overviewItems()"
               [padTop]="overviewPadTop()" [padBottom]="overviewPadBottom()" [selected]="selectedIcons()" [canMakeConsistent]="canEdit() && hasIcon()"
               (search)="setOverviewQuery($event)" (makeConsistent)="runMakeConsistent()" (scrolled)="renderOverviewWindow()" (toggle)="toggleIconSelection($event)"
-              (open)="chooseIcon($event)" (viewport)="attachOverviewViewport($event)" />
+              (open)="chooseIcon($event)" (viewport)="attachOverviewViewport($event)"
+              [icons]="icons()" [editable]="drawable() && !previewOnly()" [canEdit]="canEdit()" [removedName]="removedIcon()?.name ?? ''"
+              (rename)="runRenameIconById($event)" (remove)="runRemoveIcon($event)" (undo)="runUndoRemove()" (dismiss)="removedIcon.set(null)" />
           }
           @if (variantName()) {
             <p class="variant-banner" role="status">Editing variant {{ variantName() }}: edits change only this variant. Finish in the Variants dock.</p>
@@ -460,21 +470,16 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
                 (packageVersion)="setExportText('packageVersion', $event)" (elementPrefix)="setExportText('elementPrefix', $event)" />
             }
           }
-          @if (exportPlanning()) { <p class="hint" role="status">Preparing export…</p> }
-          @if (exportPlan(); as plan) {
-            @if (plan.error) { <p class="export-error" role="alert">{{ plan.error }}</p> }
-            @for (warning of plan.warnings; track warning) { <p class="export-warning" role="status">Warning: {{ warning }}</p> }
-            @if (!plan.error) {
-              <h3>Files</h3>
-              <ul class="export-files" tabindex="0" aria-label="Files in this export">
-                @for (file of plan.files; track file.path) { <li>{{ file.path }} <span>{{ formatBytes(file.bytes) }}</span></li> }
-              </ul>
-              <p class="export-size" role="status">{{ plan.sizeKind === 'exact' ? 'Total size' : 'Estimated size (up to)' }}: {{ formatBytes(plan.totalBytes) }}</p>
-              <p class="export-licence">Licences: {{ licenceSummary(plan) }}</p>
-            }
+          @defer (on immediate) {
+            <iconforge-export-plan [plan]="exportPlan()" [planning]="exportPlanning()" [includeEmpty]="exportAdvanced().includeEmpty"
+              (includeEmptyChange)="setIncludeEmpty($event)" />
           }
           <div starDialogFooter class="star-dialog__footer">
             <star-button variant="primary" (pressed)="runExportWizard()" [disabled]="busy() || exportPlanning() || !exportPlan() || !!exportPlan()?.error"><ng-template starIcon="icon"><if-icon name="download-simple" /></ng-template>Download</star-button>
+            @defer (on immediate) {
+              <iconforge-export-share [plan]="exportPlan()" [busy]="busy()" [build]="buildExport" (shared)="closeExportWizard()"
+                (fallback)="runExportWizard('This browser could not share the file, so it was downloaded.')" />
+            }
             <star-button variant="secondary" (pressed)="closeExportWizard()">Close</star-button>
           </div>
         </star-dialog>
@@ -483,7 +488,7 @@ interface ToolButton { label: () => string; icon: IconName; run: () => void; off
       <ng-container #paletteHost />
       <ng-container #traceHost />
     </main>`,
-  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon, StarField, StarInput, StarInputNumber, IfTooltip, ExpertTools, Home, Notices, StarterPicker, SetOverview, ExportOptions],
+  imports: [StarButton, StarDialog, StarDialogHeaderActions, StarIconTemplate, IconForgeIcon, StarField, StarInput, StarInputNumber, IfTooltip, ExpertTools, Home, Notices, StarterPicker, SetOverview, ExportOptions, ExportPlanView, ExportShare],
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('canvas') canvas?: ElementRef<HTMLElement>;
@@ -512,8 +517,6 @@ export class App implements OnInit, OnDestroy {
   readonly exportTarget = signal<ExportTarget>('svg');
   readonly exportAdvanced = signal<ExportAdvanced>(DEFAULT_ADVANCED);
   readonly exportPlan = signal<ExportPlan | null>(null);
-  readonly formatBytes = formatBytes;
-  readonly licenceSummary = (plan: ExportPlan): string => licenceImpactSummary(plan.licence);
   private workspace!: BrowserWorkspace;
   private renderIconSvg!: typeof import('@iconforge/editor-core')['renderIconSvg'];
   private editorCore!: typeof import('@iconforge/editor-core');
@@ -572,6 +575,10 @@ export class App implements OnInit, OnDestroy {
   /** Drawing is allowed on phones too (ADR-037), where the rest of the editor is preview only. */
   readonly drawable = signal(false);
   readonly canDraw = computed(() => this.drawable() && !this.busy());
+  /** Saving the project file works on a phone too (ADR-037). */
+  readonly canSave = computed(() => this.canEdit() || (this.previewOnly() && this.canDraw()));
+  /** The icon last deleted from the Set overview, while its removal is the last edit (so Undo means it). */
+  readonly removedIcon = signal<{ name: string; revision: number } | null>(null);
   /** The editing toolbar (ADR-029 R3): data, so one template renders every icon-only button. `label` is a function because the grid toggle's text follows its state. */
   private tool(label: string | (() => string), icon: IconName, run: () => void, off: () => boolean,
     options: { keys?: string; attrs?: Record<string, string> } = {}): ToolButton {
@@ -789,6 +796,7 @@ export class App implements OnInit, OnDestroy {
   private refresh(): void {
     this.drawScreen?.instance.keepIcon();
     const project = this.workspace.project;
+    if (this.removedIcon() && this.removedIcon()!.revision !== project?.revision) this.removedIcon.set(null);
     if (this.batchPreview() && this.batchPreview()!.revision !== project?.revision) this.batchPreview.set(null);
     const icon = this.workspace.icon;
     this.ruleDiagnostics.set(this.workspace.ruleFindings);
@@ -1189,6 +1197,17 @@ export class App implements OnInit, OnDestroy {
       this.showHome.set(false);
     }, 'Open failed');
   }
+  runRenameIconById({ id, name }: { id: string; name: string }): void { void this.run(() => this.workspace.renameIcon(name, id)); }
+  runRemoveIcon(id: string): void {
+    void this.run(async () => {
+      const name = this.workspace.project?.icons.find(icon => icon.id === id)?.name;
+      if (name === undefined) return;
+      await this.workspace.removeIcon(id);
+      if (this.selectedIcons().has(id)) this.toggleIconSelection(id);
+      this.removedIcon.set({ name, revision: this.workspace.project!.revision });
+    });
+  }
+  runUndoRemove(): void { void this.run(() => this.workspace.undo()); }
   runAddIcon(): void { void this.run(() => this.workspace.addIcon()); }
   runRenameProject(name: string): void { void this.run(() => this.workspace.renameProject(name)); }
   runAddStarter(name: StarterIconName): void { void this.run(() => this.workspace.addStarterIcon(name)); }
@@ -1401,7 +1420,7 @@ export class App implements OnInit, OnDestroy {
       this.drawScreen.instance.open({ workspace: this.workspace, canQueueEdit: this.canQueueEdit, status: this.status, mod: this.mod,
         run: action => app.run(action), close: () => app.closeDraw(),
         trace: this.tracerInBuild && !this.previewOnly() ? (file, event) => void app.openTraceImage(event, file) : null,
-        select: id => app.chooseIcon(id), export: this.previewOnly() ? null : event => app.openExportWizard(event) });
+        select: id => app.chooseIcon(id), export: event => app.openExportWizard(event) });
       this.appRef.tick();
       this.drawScreen.instance.refresh();
       this.drawScreen.location.nativeElement.querySelector('.draw-tools button')?.focus();
@@ -1641,10 +1660,15 @@ export class App implements OnInit, OnDestroy {
       .catch(error => { if (sequence === this.exportPlanSeq) this.error.set(this.message(error)); })
       .finally(() => { if (sequence === this.exportPlanSeq) this.exportPlanning.set(false); });
   }
-  runExportWizard(): void {
+  setIncludeEmpty(includeEmpty: boolean): void {
+    this.exportAdvanced.update(value => ({ ...value, includeEmpty }));
+    this.refreshExportPlan();
+  }
+  readonly buildExport = () => this.workspace.buildExport(this.exportTarget(), this.exportAdvanced());
+  runExportWizard(notice = ''): void {
     this.busy.set(true);
     void this.workspace.downloadExport(this.exportTarget(), this.exportAdvanced())
-      .then(() => this.closeExportWizard())
+      .then(() => { this.closeExportWizard(); if (notice) this.workspace.notice = notice; })
       .catch(error => this.error.set(this.message(error)))
       .finally(() => { this.busy.set(false); this.refresh(); });
   }
@@ -1664,7 +1688,7 @@ export class App implements OnInit, OnDestroy {
         if (error instanceof Error && error.name === 'AbortError') return;
         throw error;
       }
-    }, 'File save failed');
+    }, 'File save failed', 'Saving…', this.drawable());
   }
   runSaveProjectAs(): void { this.runSaveProject(true); }
   runDownloadSprite(): void {

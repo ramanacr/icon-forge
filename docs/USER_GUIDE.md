@@ -1,6 +1,6 @@
 # User Guide
 
-IconForge runs in your browser. Projects are stored locally (IndexedDB) and can be saved as `.iconproj` files. Nothing is sent to a server. Supported browsers: current Chromium-based browsers, Firefox and Safari (WebKit). Phone-sized touch screens show a preview-only editor, except for the [Draw screen](#draw-an-icon), where you can draw.
+IconForge runs in your browser. Projects are stored locally (IndexedDB) and can be saved as `.iconproj` files. Nothing is sent to a server. Supported browsers: current Chromium-based browsers, Firefox and Safari (WebKit). Phone-sized touch screens show a preview-only editor; you can still [draw](#draw-an-icon) and [export](#on-a-phone).
 
 Contents: [Start a project](#start-a-project) · [Modes](#beginner-and-expert-modes) · [Starter library](#starter-library) · [Shapes](#drawing-shapes) · [Import SVG](#import-svg) · [Style and Make Consistent](#style-and-make-consistent) · [Validation](#validation-and-fixes) · [Components and variants](#components-and-variants) · [Boolean and Outline stroke](#boolean-and-outline-stroke) · [SVG source editor](#svg-source-editor) · [Recipes and AI proposals](#recipes-and-ai-proposals) · [Font Lab](#font-lab) · [Export](#export) · [Saving](#saving-and-recovery) · [Offline](#offline-and-install) · [Shortcuts](#keyboard-shortcuts)
 
@@ -42,7 +42,7 @@ Draw with a mouse, trackpad, finger or pen, much as you would write a letter. Ea
 3. When you lift the pen, the stroke is tidied: a near-straight line becomes a line, a rough circle, ellipse, rectangle or triangle becomes that shape, a tap becomes a dot, and everything else stays a smoothed freehand path. Ends snap to other strokes, guides and the grid.
 4. Press **Done** to return to the editor. Every stroke is an ordinary layer, saved as you go.
 
-On a phone, drawing is the one thing you can edit: the same buttons and commands work, and before there is a project, **Draw new icon** under the "Mobile preview only" line creates one. **Pen settings** opens the assists, pen and background picture as a sheet. The set tiles sit under the canvas and scroll sideways, with the preview below them. One finger draws; a second finger cancels the stroke, so a pinch never leaves a mark. Exporting, saving to a file and the other edits still need a larger screen; your drawings are kept in the phone's browser, which may clear its storage, and there is no way yet to move them off the phone.
+On a phone, the Draw screen is the one place you can edit: the same buttons and commands work, and before there is a project, **Draw new icon** under the "Mobile preview only" line creates one. **Pen settings** opens the assists, pen and background picture as a sheet. The set tiles sit under the canvas and scroll sideways, with the preview below them. One finger draws; a second finger cancels the stroke, so a pinch never leaves a mark. Other edits still need a larger screen. Your drawings are kept in the phone's browser, which may clear its storage, so [save a project file or export](#on-a-phone) what matters.
 
 | Control | What it does |
 | --- | --- |
@@ -65,13 +65,14 @@ The tiles under the canvas are your icons, in the order they were added. The one
 - **Mark done** puts a check mark on the icon's tile (and on its card in the Set overview, which counts them). It is saved in the project file, can be undone, and changes nothing that is exported. Choose it again to clear it; a duplicated icon starts not done.
 - **Start from a kit** adds a set of named, empty icons to draw: **App basics** (home, search, settings, user, bell, plus, close, menu, check, trash, edit, share), **Commerce** (cart, bag, tag, credit-card, receipt, gift, truck, package, store, percent, heart, star) or **Media** (play, pause, stop, skip-back, skip-forward, volume, volume-off, microphone, camera, image, video, music). Kits are names only, with no artwork. Names you already have are skipped, an untouched first `icon-1` is replaced, and one **Undo** removes the whole kit.
 - **Preview** shows the icon at 16, 20, 24, 32 and 48 px and in a sample toolbar, list row and tab bar (with its neighbours in the set), on a light and a dark surface. It updates after every stroke.
-- **Export…** (not on phones) opens the usual [export dialog](#export). Tiles you have not drawn yet are exported as empty icons, as they are in any export: draw them, or **Undo** the kit before you start on it if you want fewer. The web app cannot delete a single icon yet.
+- **Delete or rename an icon:** the **⋯** button under a tile (or right-click or press and hold the tile) opens **Options for …** with a name field, **Rename** and **Delete icon**. On a focused tile, Delete removes it and F2 renames it. A toast offers **Undo** until your next edit (Ctrl/Cmd+Z works too). Names use letters, numbers and hyphens and are unique in the set. The only icon cannot be deleted from Draw. The same options are on every card of the **Set overview** (the **⋯** button, right-click, Delete or F2).
+- **Export…** opens the usual [export dialog](#export). Tiles you have not drawn yet are [left out](#export) unless you ask for them.
 
 ### Background picture
 
 To draw over a photo, sketch or logo, choose **Add background picture** on the Draw screen (or drop a file on the canvas): PNG, JPEG or WebP, up to 20 MB and 4096 × 4096 pixels. It shows at 30 % opacity. Adjust **Picture opacity** and **Picture size**, turn on **Move picture** and drag it (or use the arrow keys on that button), **Fit to canvas**, untick **Show picture**, or **Remove picture**. To have IconForge trace it for you, choose **Trace it automatically instead**, which opens [Trace image](#trace-an-image) with the same file.
 
-**Privacy.** The picture is a drawing aid only. It is never added to the icon, never exported, never written to the project file or recovery data, and never leaves your device. It is kept in this browser's storage (IndexedDB, database `iconforge-draw`), one per icon, until you choose **Remove picture** or clear the site's data. Removing an icon or a project does not remove its picture, so remove pictures you do not want to keep, above all on a shared computer. If the browser cannot store it, the picture lasts until you close the page, and the screen says so.
+**Privacy.** The picture is a drawing aid only. It is never added to the icon, never exported, never written to the project file or recovery data, and never leaves your device. It is kept in this browser's storage (IndexedDB, database `iconforge-draw`), one per icon, until you choose **Remove picture** or clear the site's data. Deleting an icon or removing a project does not remove its picture (undoing a delete brings the icon back with it), so remove pictures you do not want to keep, above all on a shared computer. If the browser cannot store it, the picture lasts until you close the page, and the screen says so.
 
 ## Drawing shapes
 
@@ -227,11 +228,19 @@ Expert inspector buttons (also in the palette):
 | ICO | Multi-size ICO per icon (16, 24, 32, 48, 64, 128, 256; default 16, 32, 48, 256) |
 | Icon font | OTF/TTF/WOFF2, CSS and demo page; settings come from Font Lab |
 
-Advanced options include SVG precision (0 to 3 decimals; default 3) and sprite ID prefix (default `if-`). The wizard lists every file with sizes, warnings (such as unknown licences) and a licence summary. `LICENSES.txt`, `ATTRIBUTIONS.md` and `manifest.json` are included. If compilation fails, nothing is offered for download, so you never get a partial package. If the raster engine cannot load, PNG and ICO are disabled with a reason; editing and other exports still work. Browser output is byte-identical to the [CLI's](CLI_AND_MCP.md#compile-alias-export).
+Advanced options include SVG precision (0 to 3 decimals; default 3) and sprite ID prefix (default `if-`). **Empty icons** (no shapes, such as starter-kit tiles you have not drawn) are left out of every target except the project file, with a note such as "3 empty icons skipped"; tick **Include empty icons** to export them too. The project file always holds every icon. The [CLI](CLI_AND_MCP.md#compile-alias-export) compiles every icon in the project, so its output matches the browser's when the set has no empty icons or you include them.
+
+The wizard lists every file with sizes, warnings (such as unknown licences) and a licence summary. `LICENSES.txt`, `ATTRIBUTIONS.md` and `manifest.json` are included. If compilation fails, nothing is offered for download, so you never get a partial package. If the raster engine cannot load, PNG and ICO are disabled with a reason; editing and other exports still work. For the same icons, browser output is byte-identical to the [CLI's](CLI_AND_MCP.md#compile-alias-export).
 
 **Framework packages** builds React, Angular, Vue and web component packages in one ZIP. Tick the frameworks you want and give the npm package name (left blank, it is made from the project name, such as `medical-icons`); each framework gets its own package, such as `medical-icons-react`. *Advanced settings* hold the precision, the version (default 0.1.0) and the element prefix for web components and Angular selectors (default `if`). Nothing is published: you check and publish the packages yourself. The CLI builds the same packages (`compile --framework`, see [CLI and MCP](CLI_AND_MCP.md#framework-packages)).
 
-The sidebar also has quick **Export SVG** and **Download sprite** buttons for the active icon and the set.
+The sidebar also has quick **Export SVG** and **Download sprite** buttons for the active icon and the set. **Download sprite** includes empty icons.
+
+Where the browser can share files, **Share…** beside **Download** hands the same file to the system's share sheet. Some browsers offer sharing but refuse ZIP files (Chromium on Android does); the file is then downloaded instead, with a message.
+
+### On a phone
+
+**Export…** is on the Draw screen and under the "Mobile preview only" line, with the same targets and settings; the dialog fills the screen. **Save project file** under the same line saves the `.iconproj` (a download), which you can open on a computer.
 
 ## Saving and recovery
 

@@ -1,0 +1,34 @@
+// Export dialog additions (ADR-037); loads with the lazy `iconforge-export-extras` chunk. Rules are unlayered, like styles.css.
+iconforge-export-plan { display: block; }
+.export-files { margin: 0 0 var(--space-3); padding-left: var(--space-5); max-height: 180px; overflow: auto; font-size: 13px; }
+.export-files:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.export-files span { color: var(--text-muted); }
+.export-warning { color: var(--warning); font-size: 13px; }
+.export-error { color: var(--danger-text); background: var(--danger-surface); padding: var(--space-2); }
+.export-empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); font-size: 13px; }
+.export-empty p { margin: 0; font-weight: 600; }
+
+// On a phone the dialog is a full-screen sheet: one column, a scrolling body, 44 px targets and nothing wider than the screen.
+@media (max-width: 600px) and (pointer: coarse) {
+  dialog.export-dialog, dialog.export-dialog[open] { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; inset: 0; }
+  dialog.export-dialog .star-dialog__surface { height: 100%; }
+  dialog.export-dialog .star-dialog__body { flex: 1; min-height: 0; overflow-x: hidden; padding-inline: var(--space-4); overscroll-behavior: contain; }
+  dialog.export-dialog .star-dialog__header { padding-inline: var(--space-4); }
+  dialog.export-dialog .star-dialog__footer { flex-wrap: wrap; padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border-subtle); }
+  dialog.export-dialog .star-dialog__footer star-button { flex: 1 1 auto; }
+  dialog.export-dialog .star-dialog__footer .star-btn { width: 100%; }
+  dialog.export-dialog iconforge-export-share { display: contents; }
+  dialog.export-dialog .export-targets { grid-template-columns: minmax(0, 1fr); }
+  // The note on empty icons stays in view above the footer until the list is scrolled to it.
+  dialog.export-dialog iconforge-export-plan { display: contents; }
+  dialog.export-dialog .export-empty { position: sticky; bottom: 0; z-index: 1; margin-inline: calc(-1 * var(--space-4)); padding: var(--space-2) var(--space-4);
+    background: var(--surface); border-top: 1px solid var(--border-subtle); }
+  // The whole card is the radio's target, so the circle itself stays small.
+  dialog.export-dialog .export-card { grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--space-2); align-items: center; }
+  dialog.export-dialog .export-card input { grid-row: span 2; width: 22px; height: 22px; min-width: 0; min-height: 0; }
+  dialog.export-dialog .export-files { max-height: none; overflow-wrap: anywhere; }
+  dialog.export-dialog summary, dialog.export-dialog select, dialog.export-dialog input:not([type='checkbox'], [type='radio']), dialog.export-dialog star-checkbox label { min-height: 44px; }
+  dialog.export-dialog summary { display: flex; align-items: center; }
+  dialog.export-dialog star-checkbox label { align-items: center; }
+}

@@ -3,6 +3,7 @@ import { Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, co
 import { StarButton } from '@star-ng/ui/button';
 import { StarIconTemplate } from '@star-ng/ui/core';
 import type { ProjectV1 } from '@iconforge/project-model';
+import { IconMenu } from './icon-menu.js';
 import { STARTER_KITS, TILE_GAP, TILE_WIDTH, iconImage, imageKey, revealTile, stripWindow, type StarterKit } from './draw-tiles-model.js';
 import { LazyIcon } from './icons-lazy.generated.js';
 import { IconForgeIcon } from './icons.generated.js';
@@ -17,19 +18,23 @@ interface Tile { id: string; name: string; label: string; done: boolean; src: st
  */
 @Component({
   selector: 'iconforge-draw-tiles',
-  imports: [StarButton, StarIconTemplate, IconForgeIcon, LazyIcon, IfTooltip],
+  imports: [StarButton, StarIconTemplate, IconForgeIcon, LazyIcon, IfTooltip, IconMenu],
   encapsulation: ViewEncapsulation.None,
   template: `
     <div #strip class="draw-strip" role="toolbar" aria-label="Icons in this set" [style.gap.px]="gap" (scroll)="measure()" (keydown)="onStripKey($event)">
       @if (view().padStart) { <span class="draw-strip-space" [style.width.px]="view().padStart - gap"></span> }
       @for (tile of view().tiles; track tile.id) {
-        <button type="button" class="draw-tile" [class.done]="tile.done" [style.width.px]="tileWidth" [attr.data-icon-id]="tile.id"
-          [attr.aria-current]="tile.id === currentId() ? 'true' : null" [attr.aria-label]="tile.label" [tabindex]="tile.id === view().tabStop ? 0 : -1"
-          (click)="choose.emit(tile.id)">
-          <img [src]="tile.src" alt="" width="40" height="40" draggable="false">
-          <span class="draw-tile-name" aria-hidden="true">{{ tile.name }}</span>
-          @if (tile.done) { <span class="draw-tile-done" aria-hidden="true"><if-icon name="check" /></span> }
-        </button>
+        <div class="draw-tile-cell" [style.width.px]="tileWidth">
+          <button type="button" class="draw-tile" [class.done]="tile.done" [attr.data-icon-id]="tile.id"
+            [attr.aria-current]="tile.id === currentId() ? 'true' : null" [attr.aria-label]="tile.label" [tabindex]="tile.id === view().tabStop ? 0 : -1"
+            (click)="choose.emit(tile.id)" (contextmenu)="openMenu(tile, $event)">
+            <img [src]="tile.src" alt="" width="40" height="40" draggable="false">
+            <span class="draw-tile-name" aria-hidden="true">{{ tile.name }}</span>
+            @if (tile.done) { <span class="draw-tile-done" aria-hidden="true"><if-icon name="check" /></span> }
+          </button>
+          <button type="button" class="draw-tile-more" [attr.data-menu-for]="tile.id" [attr.aria-label]="'Options for ' + tile.name" aria-haspopup="dialog"
+            [tabindex]="tile.id === view().tabStop ? 0 : -1" [disabled]="!canEdit()" (click)="openMenu(tile, $event)"><if-lazy-icon name="dots-three" /></button>
+        </div>
       }
       @if (view().padEnd) { <span class="draw-strip-space" [style.width.px]="view().padEnd - gap"></span> }
     </div>
@@ -45,6 +50,7 @@ interface Tile { id: string; name: string; label: string; done: boolean; src: st
         (pressed)="openKits()"><ng-template starIcon="icon"><if-icon name="plus" /></ng-template>Start from a kit</star-button>
       <span class="draw-done-count">{{ view().done }} of {{ view().count }} done</span>
     </div>
+    <iconforge-icon-menu [icons]="project()?.icons ?? []" [removable]="view().count > 1" (renamed)="rename.emit($event)" (removed)="remove.emit($event)" />
     <dialog #kitDialog class="draw-kits" aria-labelledby="draw-kits-title" (close)="focusKitButton()">
       <h3 id="draw-kits-title">Start from a kit</h3>
       <p>A kit adds named, empty icons to draw. Names you already have are left alone, and one Undo removes the whole kit.</p>
@@ -67,6 +73,9 @@ export class DrawTiles implements OnDestroy {
   readonly step = output<1 | -1>();
   readonly toggleDone = output<void>();
   readonly kit = output<StarterKit>();
+  readonly rename = output<{ id: string; name: string }>();
+  readonly remove = output<string>();
+  private readonly menu = viewChild.required(IconMenu);
 
   readonly kits = STARTER_KITS;
   readonly gap = TILE_GAP;
@@ -127,12 +136,28 @@ export class DrawTiles implements OnDestroy {
     this.measure();
   }
 
-  /** Arrow keys, Home and End move between tiles (a toolbar); Enter or Space opens one. */
+  openMenu(tile: { id: string; name: string }, event: Event, edit = false): void {
+    event.preventDefault();
+    if (this.canEdit()) this.menu().open(tile, event, edit);
+  }
+
+  /** Puts the focus on the current tile, once it has rendered (after a delete, whose tile had it). */
+  focusCurrent(): void {
+    afterNextRender(() => this.tile(this.currentId() ?? '')?.focus(), { injector: this.injector });
+  }
+
+  /** Arrow keys, Home and End move between tiles (a toolbar); Enter or Space opens one, Delete removes it and F2 renames it. */
   onStripKey(event: KeyboardEvent): void {
     const icons = this.project()?.icons ?? [];
     const id = (event.target as HTMLElement).getAttribute('data-icon-id');
     const at = icons.findIndex(icon => icon.id === id);
     if (at < 0 || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'F2') { this.openMenu(icons[at]!, event, true); return; }
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      if (this.canEdit() && icons.length > 1) this.remove.emit(icons[at]!.id);
+      return;
+    }
     const to = event.key === 'ArrowLeft' ? at - 1 : event.key === 'ArrowRight' ? at + 1 : event.key === 'Home' ? 0
       : event.key === 'End' ? icons.length - 1 : null;
     if (to === null) return;

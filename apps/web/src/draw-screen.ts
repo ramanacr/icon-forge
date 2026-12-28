@@ -16,6 +16,7 @@ import { DEFAULT_PEN, StrokeInput, addEdit, clientToGrid, describeStroke, doneEd
 import { DrawPreviews } from './draw-previews.js';
 import { kitPlan, stepIcon, type StarterKit } from './draw-tiles-model.js';
 import { DrawTiles } from './draw-tiles.js';
+import { UndoToast } from './icon-menu.js';
 import { LazyIcon } from './icons-lazy.generated.js';
 import { IconForgeIcon } from './icons.generated.js';
 import { IfTooltip } from './tooltip.js';
@@ -32,8 +33,8 @@ export interface DrawHost {
   readonly trace: ((file: File, origin: Event) => void) | null;
   /** Makes another icon of the set the one being drawn. */
   select(iconId: string): void;
-  /** Opens the editor's Export dialog, or null where exporting is not offered (phones). */
-  readonly export: ((origin: Event) => void) | null;
+  /** Opens the editor's Export dialog. */
+  export(origin: Event): void;
   close(): void;
 }
 
@@ -57,16 +58,14 @@ const storedGuides = (): boolean => {
   styleUrl: './draw-screen.scss',
   encapsulation: ViewEncapsulation.None,
   imports: [StarButton, StarIconTemplate, StarCheckbox, StarField, StarInputNumber, StarSlider, ChoiceStyles, DrawPreviews, DrawTiles, IconForgeIcon,
-    LazyIcon, IfTooltip],
+    LazyIcon, IfTooltip, UndoToast],
   template: `
     <iconforge-choice-styles />
     <section class="draw-screen" data-draw-screen aria-labelledby="draw-title" (dragover)="onDragOver($event)" (drop)="onDrop($event)">
       <header class="draw-header">
         <h2 id="draw-title">Draw <span class="draw-name">{{ iconName() }}</span></h2>
         <span class="draw-status" role="status">{{ host.status() }}@if (!host.canQueueEdit()) { · Editing is unavailable: press Done to see why. }</span>
-        @if (host.export) {
-          <star-button class="draw-export" variant="secondary" [pt]="{ nativeButton: { attrs: { 'aria-haspopup': 'dialog' } } }" (pressed)="host.export($event)"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
-        }
+        <star-button class="draw-export" variant="secondary" [pt]="{ nativeButton: { attrs: { 'aria-haspopup': 'dialog' } } }" (pressed)="host.export($event)"><ng-template starIcon="icon"><if-icon name="export" /></ng-template>Export…</star-button>
         <star-button variant="primary" (pressed)="host.close()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Done</star-button>
       </header>
       <div class="draw-tools" role="group" aria-label="Drawing tools">
@@ -135,7 +134,8 @@ const storedGuides = (): boolean => {
           </svg>
         </div>
         <iconforge-draw-tiles class="draw-tiles" [project]="project()" [currentId]="iconId()" [canEdit]="host.canQueueEdit()"
-          (choose)="select($event)" (step)="step($event)" (toggleDone)="toggleDone()" (kit)="addKit($event)" />
+          (choose)="select($event)" (step)="step($event)" (toggleDone)="toggleDone()" (kit)="addKit($event)"
+          (rename)="renameIcon($event)" (remove)="removeIcon($event)" />
         <iconforge-draw-previews class="draw-previews" role="region" aria-labelledby="draw-preview-title" tabindex="0" [project]="project()" [currentId]="iconId()" />
         <aside id="draw-panel" class="draw-panel" [class.open]="sheetOpen()" aria-label="Pen and background picture">
           <star-button class="draw-sheet-close" variant="secondary" (pressed)="toggleSheet()"><ng-template starIcon="icon"><if-icon name="check" /></ng-template>Close settings</star-button>
@@ -208,6 +208,7 @@ const storedGuides = (): boolean => {
         </aside>
       </div>
       <p class="draw-announcement" role="status" aria-live="polite" data-draw-announcement>{{ announcement() }}</p>
+      <iconforge-undo-toast [message]="removedMessage()" (undo)="undoRemove()" (dismiss)="removed.set(null)" />
     </section>`,
 })
 export class DrawScreen implements OnDestroy {
@@ -245,6 +246,13 @@ export class DrawScreen implements OnDestroy {
   readonly picture = signal<BackgroundPicture | null>(null);
   readonly pictureUrl = signal('');
   readonly pictureError = signal('');
+  /** The last deleted icon and the revision its removal made: Undo is offered only while that is still the last edit. */
+  readonly removed = signal<{ id: string; name: string; revision: number } | null>(null);
+  readonly removedMessage = computed(() => {
+    const removed = this.removed();
+    return removed && removed.revision === this.project()?.revision ? `${removed.name} deleted.` : '';
+  });
+  @ViewChild(DrawTiles) tiles?: DrawTiles;
   readonly persisted = signal(true);
 
   readonly unit = computed(() => Math.min(this.viewBox()[2], this.viewBox()[3]) / 24);
@@ -391,6 +399,37 @@ export class DrawScreen implements OnDestroy {
       workspace.selection.clear();
       this.announce([`${plan.added} icons added from ${kit.name}.`, plan.skipped ? `${plan.skipped} were already in the set.` : '',
         plan.replaced ? `The empty ${plan.replaced} was replaced.` : ''].filter(Boolean).join(' '));
+    });
+  }
+
+  renameIcon({ id, name }: { id: string; name: string }): void {
+    void this.host.run(async () => {
+      await this.host.workspace.renameIcon(name, id);
+      this.announce(`Renamed to ${name}.`);
+    });
+  }
+
+  removeIcon(id: string): void {
+    void this.host.run(async () => {
+      const workspace = this.host.workspace;
+      const name = workspace.project?.icons.find(icon => icon.id === id)?.name;
+      if (name === undefined) return;
+      await workspace.removeIcon(id);
+      this.removed.set({ id, name, revision: workspace.project!.revision });
+      this.announcement.set('');
+      this.tiles?.focusCurrent();
+    });
+  }
+
+  undoRemove(): void {
+    const removed = this.removed();
+    if (!removed) return;
+    void this.host.run(async () => {
+      await this.host.workspace.undo();
+      this.removed.set(null);
+      this.host.select(removed.id);
+      this.announce(`${removed.name} is back.`);
+      this.tiles?.focusCurrent();
     });
   }
 

@@ -180,10 +180,6 @@ dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
 .export-card:has(input:checked) { border-color: var(--selection-border); background: var(--selection-surface); }
 .export-card input[type="radio"] { align-self: start; margin: 0; }
 .export-card.disabled { color: var(--text-muted); }
-.export-files { margin: 0 0 var(--space-3); padding-left: var(--space-5); max-height: 180px; overflow: auto; font-size: 13px; }
-.export-files span { color: var(--text-muted); }
-.export-warning { color: var(--warning); font-size: 13px; }
-.export-error { color: var(--danger-text); background: var(--danger-surface); padding: var(--space-2); }
 .mode-switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .mode-switch[aria-checked="true"]:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .path-handles { pointer-events: all; }
@@ -256,7 +252,6 @@ dialog.export-dialog .star-dialog__footer > * { min-height: 44px; }
    hidden axe still reports the root as a scrollable region with no focusable content (scrollable-region-focusable). */
 html:has(dialog.export-dialog[open]), html:has(dialog.export-dialog[open]) body { overflow: hidden; }
 /* The file list scrolls past 180 px, so it is a keyboard stop (scrollable-region-focusable). */
-.export-files:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* Shared tooltip (tooltip.ts): one element in the top layer. It is a fixed dark label in both themes (white on #101827 is 17:1) with
    a border so it stays visible on the dark surface. The ::before bridges the 8 px gap to the control so the pointer can move onto the

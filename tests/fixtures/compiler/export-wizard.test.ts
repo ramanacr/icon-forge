@@ -104,3 +104,37 @@ describe('export wizard model', () => {
     expect(plan({ packageName: '@acme/icons', packageVersion: '2.0.0' }).error).toBeNull();
   });
 });
+
+describe('empty icons (ADR-037)', () => {
+  const empty = (n: number) => ({ ...project.icons[0]!, id: `0198e09b-a810-7000-8000-0000000fe00${n}`, name: `blank-${n}`, nodes: [], variants: [],
+    provenanceIds: [] });
+  const withEmpty = { ...project, icons: [...project.icons, empty(1), empty(2)] };
+  const paths = (target: 'svg' | 'sprite', icons: typeof project, includeEmpty = false) =>
+    planExport(icons, target, { ...DEFAULT_ADVANCED, includeEmpty }).files.map(file => file.path);
+
+  it('leaves them out of a build and says how many, so the files equal those of the set without them', () => {
+    const plan = planExport(withEmpty, 'svg');
+    expect(plan.error).toBeNull();
+    expect(plan.emptyIcons).toBe(2);
+    expect(plan.manifestBytes).toEqual(planExport(project, 'svg').manifestBytes);
+    expect(planExport(project, 'svg').emptyIcons).toBeUndefined();
+  });
+
+  it('includes them on request', () => {
+    expect(paths('svg', withEmpty, true)).toContain('blank-1.svg');
+    expect(paths('svg', withEmpty)).not.toContain('blank-1.svg');
+    expect(planExport(withEmpty, 'svg', { ...DEFAULT_ADVANCED, includeEmpty: true }).emptyIcons).toBe(2);
+  });
+
+  it('always keeps them in the project file', () => {
+    const plan = planExport(withEmpty, 'project');
+    expect(plan.emptyIcons).toBeUndefined();
+    expect(plan.totalBytes).toBeGreaterThan(planExport(project, 'project').totalBytes);
+  });
+
+  it('refuses a build when every icon is empty', () => {
+    const plan = planExport({ ...project, icons: [empty(1)] }, 'sprite');
+    expect(plan.error).toBe('Every icon is empty. Draw something, or include empty icons.');
+    expect(plan.emptyIcons).toBe(1);
+  });
+});

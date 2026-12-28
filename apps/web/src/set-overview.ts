@@ -5,6 +5,8 @@ import { StarIconTemplate } from '@star-ng/ui/core';
 import { StarField, StarInput } from '@star-ng/ui/field';
 import { ChoiceStyles } from './choice-styles.js';
 import type { IconConsistencyWarning } from './consistency.js';
+import { IconMenu, UndoToast } from './icon-menu.js';
+import { LazyIcon } from './icons-lazy.generated.js';
 import { IconForgeIcon } from './icons.generated.js';
 
 export interface OverviewItem { id: string; name: string; preview: string; done?: boolean; warnings: IconConsistencyWarning[]; moreWarnings: number }
@@ -17,7 +19,7 @@ export interface OverviewItem { id: string; name: string; preview: string; done?
  */
 @Component({
   selector: 'iconforge-set-overview',
-  imports: [ChoiceStyles, StarButton, StarCheckbox, StarIconTemplate, StarField, StarInput, IconForgeIcon],
+  imports: [ChoiceStyles, StarButton, StarCheckbox, StarIconTemplate, StarField, StarInput, IconForgeIcon, LazyIcon, IconMenu, UndoToast],
   styleUrl: './set-overview.scss',
   encapsulation: ViewEncapsulation.None,
   template: `
@@ -38,8 +40,13 @@ export interface OverviewItem { id: string; name: string; preview: string; done?
             <div class="overview-item">
               <div class="overview-select">
                 <star-checkbox size="sm" [checked]="selected().has(item.id)" [ariaLabel]="'Select ' + item.name" (change)="toggle.emit(item.id)"></star-checkbox>
+                @if (editable()) {
+                  <button type="button" class="overview-more" [attr.aria-label]="'Options for ' + item.name" aria-haspopup="dialog" [disabled]="!canEdit()"
+                    (click)="openMenu(item, $event)"><if-lazy-icon name="dots-three" /></button>
+                }
               </div>
-              <star-button class="overview-card" variant="secondary" [ariaLabel]="'Open ' + item.name + (item.done ? ', done' : '')" (pressed)="open.emit(item.id)">
+              <star-button class="overview-card" variant="secondary" [ariaLabel]="'Open ' + item.name + (item.done ? ', done' : '')" (pressed)="open.emit(item.id)"
+                (keydown)="onCardKey(item, $event)" (contextmenu)="openMenu(item, $event)">
                 <img [src]="item.preview" [alt]="item.name + ' preview'" decoding="async">
                 <span>{{ item.name }}</span>
                 @if (item.done) { <span class="overview-done"><if-icon name="check" />Done</span> }
@@ -52,7 +59,9 @@ export interface OverviewItem { id: string; name: string; preview: string; done?
           }
         </div>
       </div>
-      <p class="hint">Scroll or use Page Up, Page Down, Home and End. Search to jump to an icon.</p>
+      <p class="hint">Scroll or use Page Up, Page Down, Home and End. Search to jump to an icon.@if (editable()) { On a focused icon, Delete removes it and F2 renames it.}</p>
+      <iconforge-icon-menu [icons]="icons()" (renamed)="rename.emit($event)" (removed)="remove.emit($event)" />
+      @if (shown()) { <iconforge-undo-toast [message]="removedName() ? removedName() + ' deleted.' : ''" (undo)="undo.emit()" (dismiss)="dismiss.emit()" /> }
     </section>`,
 })
 export class SetOverview {
@@ -71,9 +80,34 @@ export class SetOverview {
   readonly open = output<string>();
   /** The scroll viewport, once it exists: the shell reads its size and scroll position to window the grid. */
   readonly viewport = output<HTMLElement>();
+  /** Delete and rename (ADR-037): offered where the editor takes edits (`editable`), off while it is busy (`canEdit`). */
+  readonly editable = input(false);
+  readonly canEdit = input(false);
+  /** Every icon of the set (not only the rendered cards), to check a new name against. */
+  readonly icons = input<readonly { id: string; name: string }[]>([]);
+  readonly removedName = input('');
+  readonly rename = output<{ id: string; name: string }>();
+  readonly remove = output<string>();
+  readonly undo = output<void>();
+  readonly dismiss = output<void>();
+  private readonly menu = viewChild.required(IconMenu);
   private readonly viewportRef = viewChild.required<ElementRef<HTMLElement>>('viewport');
 
   constructor() { afterNextRender(() => this.viewport.emit(this.viewportRef().nativeElement)); }
+
+  protected openMenu(item: { id: string; name: string }, event: Event, edit = false): void {
+    event.preventDefault();
+    if (this.editable() && this.canEdit()) this.menu().open(item, event, edit);
+  }
+
+  protected onCardKey(item: { id: string; name: string }, event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'F2') this.openMenu(item, event, true);
+    else if ((event.key === 'Delete' || event.key === 'Backspace') && this.editable() && this.canEdit()) {
+      event.preventDefault();
+      this.remove.emit(item.id);
+    }
+  }
 
   protected onKeydown(event: KeyboardEvent): void {
     const viewport = this.viewportRef().nativeElement;

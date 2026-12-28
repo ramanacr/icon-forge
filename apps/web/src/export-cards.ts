@@ -26,6 +26,8 @@ export const FRAMEWORK_CHOICES: readonly { framework: Framework; label: string }
 
 export interface ExportAdvanced {
   precision: 0 | 1 | 2 | 3; idPrefix: string;
+  /** Compiled targets leave out icons with no shapes unless this is set (ADR-037). The project file always holds them. */
+  includeEmpty: boolean;
   pngSizes: number[]; icoSizes: number[]; theme: 'light' | 'dark';
   /** Percent of the output width left empty on every side of a PNG. */
   padding: number;
@@ -34,7 +36,7 @@ export interface ExportAdvanced {
 }
 export const PNG_SIZE_CHOICES: readonly number[] = [16, 24, 32, 48, 64, 96, 128, 192, 256, 512];
 export const ICO_SIZE_CHOICES: readonly number[] = [16, 24, 32, 48, 64, 128, 256];
-export const DEFAULT_ADVANCED: ExportAdvanced = { precision: 3, idPrefix: 'if-', pngSizes: [16, 32, 48, 64, 128, 256],
+export const DEFAULT_ADVANCED: ExportAdvanced = { includeEmpty: false, precision: 3, idPrefix: 'if-', pngSizes: [16, 32, 48, 64, 128, 256],
   icoSizes: [16, 32, 48, 256], theme: 'light', padding: 0,
   frameworks: ['react', 'angular', 'vue', 'web-component'], packageName: '', packageVersion: '0.1.0', elementPrefix: 'if' };
 

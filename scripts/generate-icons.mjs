@@ -21,8 +21,8 @@ export const ICON_NAMES = [
 ];
 /** Icons that only the lazy Expert chunks draw (`<if-lazy-icon>`): they are bundled with those chunks, not the initial bundle (500 kB budget). Keep it sorted. */
 export const LAZY_ICON_NAMES = [
-  'arrow-clockwise', 'arrow-left', 'arrows-out-cardinal', 'bezier-curve', 'caret-left', 'caret-right', 'check-circle', 'crosshair-simple', 'eraser', 'exclude', 'info', 'intersect', 'link-simple', 'link-simple-break', 'magnifying-glass', 'package',
-  'paper-plane-tilt', 'path', 'shapes', 'sparkle', 'subtract', 'union', 'warning-circle', 'wrench',
+  'arrow-clockwise', 'arrow-left', 'arrows-out-cardinal', 'bezier-curve', 'caret-left', 'caret-right', 'check-circle', 'crosshair-simple', 'dots-three', 'eraser', 'exclude', 'info', 'intersect', 'link-simple', 'link-simple-break', 'magnifying-glass', 'package',
+  'paper-plane-tilt', 'path', 'shapes', 'share-network', 'sparkle', 'subtract', 'union', 'warning-circle', 'wrench',
 ];
 
 const ELEMENTS = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
